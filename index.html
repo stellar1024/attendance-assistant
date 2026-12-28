@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F4F5F7" id="meta-theme-color">
+  <meta name="description" content="考勤统计助手：把打卡截图变成可信的工时数据。本地 OCR、规则化考勤、IndexedDB 本地存储，离线可用，数据不上传。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="考勤助手">
+  <title>考勤统计助手</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" id="favicon-svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" id="favicon-png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/base.css">
+  <link rel="stylesheet" href="./css/views.css">
+</head>
+<body>
+  <a class="skip-link" href="#app-main" data-i18n="a11y.skip">跳到主要内容</a>
+
+  <div class="app-shell" id="app">
+    <!-- 侧栏 -->
+    <aside class="sidebar" id="sidebar" aria-label="主导航">
+      <div class="sidebar-head">
+        <a class="brand" href="#/dashboard" data-nav-link="dashboard">
+          <span class="brand-logo" id="brand-logo"></span>
+          <span class="brand-text">
+            <span class="brand-name" data-i18n="app.name">考勤统计助手</span>
+            <span class="brand-tag" data-i18n="app.tagline">把打卡截图变成可信的工时数据</span>
+          </span>
+        </a>
+        <button type="button" class="icon-btn sidebar-close" id="sidebar-close" aria-label="关闭导航" data-i18n-attr="aria-label:top.closeMenu">
+          <span data-icon="x" data-icon-size="18"></span>
+        </button>
+      </div>
+
+      <nav class="nav" id="nav" aria-label="主导航">
+        <a class="nav-item" href="#/dashboard" data-nav-link="dashboard">
+          <span class="nav-ic" data-icon="dashboard" data-icon-size="18"></span>
+          <span class="nav-label" data-i18n="nav.dashboard">工作台</span>
+        </a>
+        <a class="nav-item" href="#/records" data-nav-link="records">
+          <span class="nav-ic" data-icon="calendar" data-icon-size="18"></span>
+          <span class="nav-label" data-i18n="nav.records">考勤记录</span>
+        </a>
+        <a class="nav-item" href="#/analytics" data-nav-link="analytics">
+          <span class="nav-ic" data-icon="chart" data-icon-size="18"></span>
+          <span class="nav-label" data-i18n="nav.analytics">统计分析</span>
+        </a>
+        <a class="nav-item" href="#/tools" data-nav-link="tools">
+          <span class="nav-ic" data-icon="timer" data-icon-size="18"></span>
+          <span class="nav-label" data-i18n="nav.tools">效率工具</span>
+        </a>
+        <a class="nav-item" href="#/settings" data-nav-link="settings">
+          <span class="nav-ic" data-icon="settings" data-icon-size="18"></span>
+          <span class="nav-label" data-i18n="nav.settings">设置</span>
+        </a>
+      </nav>
+
+      <div class="nav-group-label" data-i18n="nav.quick">快捷操作</div>
+      <div class="sidebar-quick">
+        <button type="button" class="quick-btn" id="quick-ocr">
+          <span class="quick-ic" data-icon="scan" data-icon-size="17"></span>
+          <span data-i18n="nav.shortcut">截图识别</span>
+        </button>
+        <button type="button" class="quick-btn" id="quick-add">
+          <span class="quick-ic" data-icon="plus" data-icon-size="17"></span>
+          <span data-i18n="nav.addRecord">补录记录</span>
+        </button>
+      </div>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="privacy-card">
+        <span class="privacy-card-ic" data-icon="shieldCheck" data-icon-size="18"></span>
+        <div class="privacy-card-text">
+          <div class="privacy-card-title" data-i18n="nav.privacyTitle">数据只在这台设备</div>
+          <div class="privacy-card-desc" data-i18n="nav.privacyDesc">无账号、无上传、无追踪</div>
+        </div>
+      </div>
+      <div class="sidebar-foot">
+        <button type="button" class="sidebar-link" id="sidebar-about">
+          <span data-icon="info" data-icon-size="14"></span>
+          <span data-i18n="nav.about">计算口径与关于</span>
+        </button>
+        <span class="sidebar-version" id="sidebar-version"></span>
+      </div>
+    </aside>
+    <div class="sidebar-scrim" id="sidebar-scrim" hidden></div>
+
+    <!-- 主区域 -->
+    <div class="main-col">
+      <header class="topbar" id="topbar">
+        <button type="button" class="icon-btn topbar-menu" id="menu-btn" aria-label="打开导航" data-i18n-attr="aria-label:top.menu">
+          <span data-icon="list" data-icon-size="19"></span>
+        </button>
+        <h1 class="topbar-title" id="page-title">工作台</h1>
+        <div class="topbar-spacer"></div>
+        <button type="button" class="top-chip" id="svc-chip" data-svc-state="checking">
+          <span class="top-chip-dot"></span>
+          <span class="top-chip-text" id="svc-chip-text" data-i18n="top.checking">检测本机提醒服务</span>
+        </button>
+        <button type="button" class="icon-btn" id="theme-btn" aria-label="切换深色 / 浅色" data-i18n-attr="aria-label:top.toggleTheme,title:top.toggleTheme">
+          <span id="theme-ic" data-icon="sun" data-icon-size="18"></span>
+        </button>
+        <button type="button" class="icon-btn" id="locale-btn" aria-label="切换语言" data-i18n-attr="aria-label:top.toggleLocale,title:top.toggleLocale">
+          <span class="locale-badge" id="locale-badge">中</span>
+        </button>
+      </header>
+
+      <main class="main" id="app-main" tabindex="-1">
+        <div class="boot-screen" id="boot-screen">
+          <div class="boot-card">
+            <span class="boot-logo" id="boot-logo"></span>
+            <div class="boot-title" data-i18n="common.loading">加载中…</div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" aria-live="polite" aria-atomic="false"></div>
+  <div id="lock-root"></div>
+
+  <noscript>
+    <div class="noscript">
+      <h1>考勤统计助手</h1>
+      <p>本应用需要启用 JavaScript 才能在本机完成 OCR 识别、工时计算与数据存储。</p>
+      <p>Attendance Assistant needs JavaScript enabled to run OCR, calculations, and local storage on this device.</p>
+    </div>
+  </noscript>
+
+  <script src="./vendor/echarts.min.js" defer></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

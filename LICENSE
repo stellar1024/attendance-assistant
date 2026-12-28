@@ -1,0 +1,52 @@
+MIT License with Non-Commercial Restriction (MIT-NC)
+
+Copyright (c) 2026 stellar1024
+Project: 考勤统计助手 (Attendance Assistant)
+Repository: https://github.com/stellar1024/attendance-assistant
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software for non-commercial purposes without restriction, including
+without limitation the rights to use, copy, modify, merge, publish, distribute
+and sublicense copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+1. The above copyright notice and this permission notice (including this
+   Non-Commercial Restriction) shall be included in all copies or substantial
+   portions of the Software.
+
+2. NON-COMMERCIAL USE ONLY. The Software and any derivative works based on it
+   may NOT be used, in whole or in part, for any commercial purpose. Without
+   limiting the foregoing, commercial purposes include, but are not limited
+   to: selling, renting, licensing or sublicensing the Software or derivative
+   works; integrating it into a product or service offered for a fee;
+   providing paid hosting, SaaS, consulting, deployment or support services
+   based on it; and internal commercial deployment by an enterprise for its
+   business operations. Any such use requires the prior written permission of
+   the copyright holder.
+
+3. Personal, educational, academic and other non-commercial use — including
+   personal attendance tracking, learning, research, and distribution of
+   non-commercial modifications that remain under this same license — is
+   permitted.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+中文说明（仅供参考，以英文条款为准）
+
+本项目在 MIT 许可的基础上增加了非商业限制，合称 MIT-NC：
+
+- 你可以免费使用、复制、修改、合并、发布与分发本项目，包括个人考勤管理、学习、研究与其它非营利用途；
+- 不得将本项目或其衍生作品用于任何商业目的（如对外收费、商业产品集成、企业内部商业部署、提供付费托管或咨询服务等），除非事先获得版权持有人的书面许可；
+- 分发本项目或衍生作品时，必须保留上述版权声明、许可声明与非商业限制条款；
+- 软件按「原样」提供，不附带任何明示或暗示的担保。
+
+如需商业授权，请通过仓库 Issues 联系作者。

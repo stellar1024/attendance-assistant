@@ -1,0 +1,124 @@
+import { BUILTIN_HOLIDAYS } from './holidays-data.js';
+import { todayStr } from './calc.js';
+
+export const APP_VERSION = '1.0.0';
+export const DB_NAME = 'attendance-assistant';
+export const DB_VERSION = 1;
+export const DEFAULT_SERVICE_PORT = 47821;
+export const REPO_URL = 'https://github.com/stellar1024/attendance-assistant';
+
+export function uid(prefix = 'id') {
+  const rnd = (globalThis.crypto && crypto.getRandomValues)
+    ? Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('')
+    : Math.random().toString(16).slice(2, 10);
+  return `${prefix}-${Date.now().toString(36)}-${rnd}`;
+}
+
+export function clone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+export function defaultReminders() {
+  return [
+    {
+      id: 'builtin-work-start',
+      builtin: 'workStart',
+      label: '上班提醒',
+      time: '08:50',
+      days: [1, 2, 3, 4, 5],
+      enabled: false,
+    },
+    {
+      id: 'builtin-work-end',
+      builtin: 'workEnd',
+      label: '下班提醒',
+      time: '18:05',
+      days: [1, 2, 3, 4, 5],
+      enabled: false,
+    },
+  ];
+}
+
+export function defaultQuickLinks() {
+  return [
+    { id: 'link-wecom', name: '企业微信', nameEn: 'WeCom', url: 'https://work.weixin.qq.com', builtin: true },
+    { id: 'link-feishu', name: '飞书', nameEn: 'Feishu', url: 'https://www.feishu.cn', builtin: true },
+    { id: 'link-dingtalk', name: '钉钉', nameEn: 'DingTalk', url: 'https://www.dingtalk.com', builtin: true },
+    { id: 'link-tax', name: '个税', nameEn: 'IIT Portal', url: 'https://etax.chinatax.gov.cn', builtin: true },
+  ];
+}
+
+export function createDefaultSettings() {
+  return {
+    version: 1,
+    profile: { name: '' },
+    locale: 'zh',
+    theme: 'system',
+    logo: null,
+    work: {
+      start: '09:00',
+      end: '18:00',
+      flexEnd: '09:30',
+      breakEnabled: true,
+      breakStart: '12:00',
+      breakEnd: '13:00',
+      standardMinutes: 480,
+      overtimeCountsInTotal: false,
+      overtimeThreshold: 30,
+      workdays: [1, 2, 3, 4, 5],
+    },
+    payday: { day: 10, adjust: 'previous' },
+    periods: [],
+    holidays: clone(BUILTIN_HOLIDAYS),
+    reminders: defaultReminders(),
+    quickLinks: defaultQuickLinks(),
+    localServiceUrl: `http://127.0.0.1:${DEFAULT_SERVICE_PORT}`,
+    trackingStartDate: todayStr(),
+    lastBackupAt: null,
+    onboarded: false,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/** 导入备份时补齐缺失字段，保证旧备份可用 */
+export function normalizeSettings(input = {}) {
+  const base = createDefaultSettings();
+  const s = input && typeof input === 'object' ? input : {};
+  const merged = {
+    ...base,
+    ...s,
+    profile: { ...base.profile, ...(s.profile || {}) },
+    work: { ...base.work, ...(s.work || {}) },
+    payday: { ...base.payday, ...(s.payday || {}) },
+    periods: Array.isArray(s.periods) ? s.periods : [],
+    holidays: Array.isArray(s.holidays) ? s.holidays : base.holidays,
+    reminders: Array.isArray(s.reminders) ? s.reminders : base.reminders,
+    quickLinks: Array.isArray(s.quickLinks) ? s.quickLinks : base.quickLinks,
+  };
+  merged.work.workdays = Array.isArray(merged.work.workdays) && merged.work.workdays.length
+    ? merged.work.workdays.filter((d) => d >= 1 && d <= 7)
+    : [1, 2, 3, 4, 5];
+  merged.work.standardMinutes = clampNumber(merged.work.standardMinutes, 30, 1440, 480);
+  merged.work.overtimeThreshold = clampNumber(merged.work.overtimeThreshold ?? 30, 0, 240, 30);
+  merged.work.start = validTime(merged.work.start) ? merged.work.start : '09:00';
+  merged.work.end = validTime(merged.work.end) ? merged.work.end : '18:00';
+  merged.work.flexEnd = validTime(merged.work.flexEnd) ? merged.work.flexEnd : merged.work.start;
+  merged.work.breakStart = validTime(merged.work.breakStart) ? merged.work.breakStart : '12:00';
+  merged.work.breakEnd = validTime(merged.work.breakEnd) ? merged.work.breakEnd : '13:00';
+  merged.payday.day = clampNumber(merged.payday.day, 1, 31, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(merged.trackingStartDate || ''))) merged.trackingStartDate = todayStr();
+  if (!['previous', 'none'].includes(merged.payday.adjust)) merged.payday.adjust = 'previous';
+  if (!['zh', 'en'].includes(merged.locale)) merged.locale = 'zh';
+  if (!['light', 'dark', 'system'].includes(merged.theme)) merged.theme = 'system';
+  return merged;
+}
+
+function clampNumber(n, min, max, fallback) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(v)));
+}
+
+export function validTime(v) {
+  return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+}

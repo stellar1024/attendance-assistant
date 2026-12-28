@@ -1,0 +1,32 @@
+# 依赖与构建产物
+node_modules/
+dist/
+
+# 本地临时数据与日志
+*.log
+tmp/
+.tmp/
+*.tmp
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+
+# 编辑器与系统文件
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+
+# 本机服务默认数据目录（当以 --data-dir . 启动时）
+jobs.json
+fired.json
+notifications.log
+
+# 测试运行产物
+tests/.pytest_cache/
+playwright-report/
+test-results/

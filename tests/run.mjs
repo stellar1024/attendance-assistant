@@ -1,0 +1,1243 @@
+#!/usr/bin/env node
+/**
+ * 考勤统计助手 · 单元测试（零依赖）
+ *
+ * 运行：node tests/run.mjs   或   npm test
+ *
+ * 覆盖范围：
+ *   1. 基础时间/日期工具
+ *   2. 考勤计算引擎（迟到、弹性、早退、加班阈值、请假、分时段标准、节假日/调休、汇总、发薪日）
+ *   3. OCR 文本解析与置信度分级
+ *   4. 设置归一化与备份校验
+ *   5. 番茄钟 / 倒计时运行时状态机
+ *   6. 本机提醒服务的 HTTP API、任务调度与静态资源安全（真实启动子进程）
+ */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  timeToMinutes, minutesToTime, overlap, unionIntervals, overlapUnion, formatHM, hasRecordContent,
+  isValidDateStr, addDays, daysInMonth, monthRange, yearRange, isoWeekday, mondayIndex, daysBetween,
+  compareDates, createEngine, statusGroupOf, LEAVE_TYPES,
+} from '../js/calc.js';
+import { createDefaultSettings, normalizeSettings, validTime, clone, APP_VERSION, DB_NAME } from '../js/defaults.js';
+import { parseOcrText, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
+import * as rt from '../js/runtime.js';
+import { buildBackupPayload, validateBackup } from '../js/db.js';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* -------------------------------------------------------------------------- */
+/*                                 迷你测试框架                                */
+/* -------------------------------------------------------------------------- */
+const TESTS = [];
+function test(name, fn) { TESTS.push({ name, fn }); }
+function section(title) { TESTS.push({ section: title }); }
+
+function eq(actual, expected, msg = '') {
+  assert.deepEqual(actual, expected, msg);
+}
+function ok(cond, msg = '') {
+  assert.ok(cond, msg);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              1. 基础时间/日期工具                           */
+/* -------------------------------------------------------------------------- */
+section('基础时间 / 日期工具');
+
+test('timeToMinutes / minutesToTime 互转与非法值', () => {
+  eq(timeToMinutes('09:00'), 540);
+  eq(timeToMinutes('18:30'), 1110);
+  eq(timeToMinutes('00:00'), 0);
+  eq(timeToMinutes('24:00'), null);
+  eq(timeToMinutes('9:5'), null);
+  eq(timeToMinutes(''), null);
+  eq(timeToMinutes(null), null);
+  eq(minutesToTime(540), '09:00');
+  eq(minutesToTime(1110), '18:30');
+  eq(minutesToTime(0), '00:00');
+  eq(minutesToTime(1440), '00:00'); // 按 24 小时取模
+});
+
+test('区间交集与并集', () => {
+  eq(overlap(540, 1080, 720, 780), 60);
+  eq(overlap(540, 700, 720, 780), 0);
+  eq(overlap(700, 800, 720, 780), 60);
+  eq(unionIntervals([[540, 600], [590, 660], [700, 720]]), [[540, 660], [700, 720]]);
+  eq(unionIntervals([[600, 600], [700, 650]]), []);
+  eq(overlapUnion([[540, 600], [700, 800]], 560, 720), 40 + 20);
+});
+
+test('formatHM 与 hasRecordContent', () => {
+  eq(formatHM(0), '0m');
+  eq(formatHM(45), '45m');
+  eq(formatHM(480), '8h');
+  eq(formatHM(510), '8h30m');
+  eq(formatHM(-30), '30m'); // 差额方向由界面单独标注，格式化取绝对值
+  ok(!hasRecordContent(null));
+  ok(!hasRecordContent({ date: '2026-12-24', type: 'auto', clockIn: '', clockOut: '', note: '' }));
+  ok(hasRecordContent({ date: '2026-12-24', type: 'auto', clockIn: '09:00' }));
+  ok(hasRecordContent({ date: '2026-12-24', type: 'leave' }));
+  ok(hasRecordContent({ date: '2026-12-24', type: 'auto', note: '补卡' }));
+});
+
+test('日期工具：校验、加减、月份范围与星期', () => {
+  ok(isValidDateStr('2026-12-28'));
+  ok(isValidDateStr('2028-02-29'));
+  ok(!isValidDateStr('2026-02-29'));
+  ok(!isValidDateStr('2026-13-01'));
+  ok(!isValidDateStr('2026-1-1'));
+  eq(addDays('2026-12-31', 1), '2027-01-01');
+  eq(addDays('2026-03-01', -1), '2026-02-28');
+  eq(daysInMonth(2026, 1), 28);
+  eq(daysInMonth(2024, 1), 29);
+  eq(monthRange(2026, 11), { start: '2026-12-01', end: '2026-12-31' });
+  eq(monthRange(2026, 1), { start: '2026-02-01', end: '2026-02-28' });
+  eq(yearRange(2026), { start: '2026-01-01', end: '2026-12-31' });
+  eq(isoWeekday('2026-12-28'), 1); // 周一
+  eq(isoWeekday('2026-12-27'), 7); // 周日
+  eq(mondayIndex('2026-12-01'), 1); // 周二 → 距周一 1 天
+  eq(daysBetween('2026-12-28', '2027-01-01'), 4);
+  eq(daysBetween('2027-01-01', '2026-12-28'), -4);
+  ok(compareDates('2026-12-01', '2026-12-02') < 0);
+});
+
+test('状态分组映射', () => {
+  eq(statusGroupOf('normal'), 'normal');
+  eq(statusGroupOf('working'), 'normal');
+  eq(statusGroupOf('overtime'), 'overtime');
+  eq(['late', 'early', 'late_early', 'short'].map(statusGroupOf), ['irregular', 'irregular', 'irregular', 'irregular']);
+  eq(['missing', 'absent'].map(statusGroupOf), ['absent', 'absent']);
+  eq(statusGroupOf('leave'), 'leave');
+  eq(statusGroupOf('rest'), 'rest');
+  eq(statusGroupOf('holiday'), 'rest');
+  eq(statusGroupOf('upcoming'), 'upcoming');
+  eq(statusGroupOf('pending'), 'pending');
+  eq(statusGroupOf('unknown-status'), 'upcoming'); // 未识别状态按「未到日期」保守处理
+  eq(LEAVE_TYPES, ['annual', 'comp', 'personal', 'sick', 'other']);
+});
+
+/* -------------------------------------------------------------------------- */
+/*                              2. 考勤计算引擎                                */
+/* -------------------------------------------------------------------------- */
+section('考勤计算引擎');
+
+/** 构造引擎：默认 09:00–18:00、弹性截止 09:30、午休 12:00–13:00、标准 8h、加班阈值 30 分钟 */
+function makeEngine(overrides = {}) {
+  const base = createDefaultSettings();
+  const settings = normalizeSettings({
+    ...base,
+    ...overrides,
+    work: { ...base.work, ...(overrides.work || {}) },
+    payday: { ...base.payday, ...(overrides.payday || {}) },
+    trackingStartDate: overrides.trackingStartDate || '2026-01-01',
+  });
+  return { engine: createEngine(settings), settings };
+}
+const TODAY = '2026-12-28';
+const rec = (date, extra = {}) => ({ date, type: 'auto', ...extra });
+const calc = (engine, date, extra) => engine.calcRecord(rec(date, extra), TODAY);
+
+test('标准工作日：09:00–18:00 记 8h，状态正常，余额为 0', () => {
+  const { engine } = makeEngine();
+  const r = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '18:00' });
+  eq(r.worked, 480);
+  eq(r.breakMinutes, 60);
+  eq(r.expected, 480);
+  eq(r.counted, 480);
+  eq(r.balance, 0);
+  eq(r.late, 0);
+  eq(r.early, 0);
+  eq(r.overtime, 0);
+  eq(r.status, 'normal');
+  eq(r.settled, true);
+  eq(r.recommendedEnd, timeToMinutes('18:00'));
+});
+
+test('迟到：超过弹性截止 09:30 的部分计入迟到分钟', () => {
+  const { engine } = makeEngine();
+  const r = calc(engine, '2026-12-24', { clockIn: '09:42', clockOut: '18:50' });
+  eq(r.late, 12);
+  eq(r.status, 'late');
+  eq(r.statusGroup, 'irregular');
+  eq(r.flags.abnormal, true);
+  // 在岗 9h08m − 午休 1h = 8h08m（488 分钟），未达 30 分钟加班阈值 → 不计加班，计入工时按应出勤封顶
+  eq(r.worked, 488);
+  eq(r.rawOvertime, 8);
+  eq(r.overtime, 0);
+  eq(r.counted, 480);
+  eq(r.balance, 0);
+});
+
+test('弹性上班：09:20 到岗不迟到，推荐下班顺延至 18:20', () => {
+  const { engine } = makeEngine();
+  const r = calc(engine, '2026-12-24', { clockIn: '09:20', clockOut: '18:20' });
+  eq(r.late, 0);
+  eq(r.worked, 480);
+  eq(r.status, 'normal');
+  eq(r.recommendedEnd, timeToMinutes('18:20'));
+  // 09:30 恰好踩线不算迟到
+  eq(calc(engine, '2026-12-24', { clockIn: '09:30', clockOut: '18:30' }).late, 0);
+  eq(calc(engine, '2026-12-24', { clockIn: '09:31', clockOut: '18:31' }).late, 1);
+});
+
+test('早退：17:30 下班早退 30 分钟，欠工时 30 分钟', () => {
+  const { engine } = makeEngine();
+  const r = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '17:30' });
+  eq(r.early, 30);
+  eq(r.status, 'early');
+  eq(r.worked, 450);
+  eq(r.counted, 450);
+  eq(r.balance, -30);
+  eq(r.flags.abnormal, true);
+});
+
+test('加班阈值：未达 30 分钟不计加班，达到阈值全额计入', () => {
+  const { engine } = makeEngine();
+  const below = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '18:20' });
+  eq(below.rawOvertime, 20);
+  eq(below.overtime, 0);
+  eq(below.status, 'normal');
+  eq(below.counted, 480);
+
+  const hit = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '19:00' });
+  eq(hit.rawOvertime, 60);
+  eq(hit.overtime, 60);
+  eq(hit.overtimeCounted, 0); // 默认加班不计入总量
+  eq(hit.counted, 480);
+  eq(hit.balance, 0);
+  eq(hit.status, 'overtime');
+});
+
+test('加班计入总量 / 阈值可配置为首个分钟即算', () => {
+  const { engine } = makeEngine({ work: { overtimeCountsInTotal: true } });
+  const r = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '19:00' });
+  eq(r.overtime, 60);
+  eq(r.overtimeCounted, 60);
+  eq(r.counted, 540);
+  eq(r.balance, 60);
+
+  const { engine: e0 } = makeEngine({ work: { overtimeThreshold: 0 } });
+  const r0 = calc(e0, '2026-12-24', { clockIn: '09:00', clockOut: '18:20' });
+  eq(r0.overtime, 20);
+  eq(r0.status, 'overtime');
+});
+
+test('请假：全天病假不记缺勤，应出勤为 0', () => {
+  const { engine } = makeEngine();
+  const r = calc(engine, '2026-12-22', { type: 'leave', leaveType: 'sick', leaveMode: 'full' });
+  eq(r.leaveMinutes, 480);
+  eq(r.leaveApplied, 480);
+  eq(r.expected, 0);
+  eq(r.counted, 0);
+  eq(r.balance, 0);
+  eq(r.status, 'leave');
+  eq(r.flags.absent, false);
+  eq(r.flags.missing, false);
+  eq(r.flags.abnormal, false);
+  eq(r.settled, true);
+});
+
+test('请假：上午 / 下午 / 自定义时段按工作时段扣减（午休不计入请假）', () => {
+  const { engine } = makeEngine();
+  const am = calc(engine, '2026-12-23', { type: 'leave', leaveType: 'personal', leaveMode: 'am' });
+  eq(am.leaveMinutes, 180); // 09:00–12:00
+  eq(am.expected, 300);
+  eq(am.status, 'missing'); // 半天请假但完全没有打卡 → 缺卡
+
+  const pm = calc(engine, '2026-12-23', { type: 'leave', leaveType: 'personal', leaveMode: 'pm' });
+  eq(pm.leaveMinutes, 300); // 13:00–18:00
+  eq(pm.expected, 180);
+
+  const custom = calc(engine, '2026-12-23', {
+    type: 'leave', leaveMode: 'custom', leaveSegments: [{ start: '10:00', end: '12:00' }],
+  });
+  eq(custom.leaveMinutes, 120);
+  eq(custom.expected, 360);
+
+  // 跨午休的自定义时段：只扣工作时段 09:00–13:00 中的 3 小时
+  const across = calc(engine, '2026-12-23', {
+    type: 'leave', leaveMode: 'custom', leaveSegments: [{ start: '10:00', end: '14:00' }],
+  });
+  eq(across.leaveMinutes, 180);
+});
+
+test('请假：上午请假、下午到岗 13:00–18:00 记正常，不判迟到早退', () => {
+  const { engine } = makeEngine();
+  const r = calc(engine, '2026-12-23', {
+    type: 'leave', leaveType: 'personal', leaveMode: 'am', clockIn: '13:00', clockOut: '18:00',
+  });
+  eq(r.expected, 300);
+  eq(r.worked, 300);
+  eq(r.counted, 300);
+  eq(r.late, 0);
+  eq(r.early, 0);
+  eq(r.status, 'normal');
+  eq(r.balance, 0);
+});
+
+test('请假：下午请假，坐满 3 小时后推荐下班为 13:00（请假开始时刻）', () => {
+  const { engine } = makeEngine();
+  const r = calc(engine, '2026-12-24', {
+    type: 'leave', leaveType: 'annual', leaveMode: 'pm', clockIn: '09:00',
+  });
+  eq(r.expected, 180);
+  eq(r.recommendedEnd, timeToMinutes('13:00'));
+});
+
+test('推荐下班：上班 + 标准工时 + 休息，且不早于正常下班参照点', () => {
+  const { engine } = makeEngine();
+  eq(calc(engine, '2026-12-24', { clockIn: '09:00' }).recommendedEnd, 1080); // 18:00
+  eq(calc(engine, '2026-12-24', { clockIn: '09:20' }).recommendedEnd, 1100); // 18:20
+  eq(calc(engine, '2026-12-24', { clockIn: '08:30' }).recommendedEnd, 1080); // 早到也按 18:00 参照
+  eq(calc(engine, '2026-12-24', {}).recommendedEnd, null); // 未打卡无法推荐
+});
+
+test('单条记录的休息时段覆盖：09:00–18:30 休 12:30–13:30 记 8h30m → 加班 30 分钟', () => {
+  const { engine } = makeEngine();
+  const r = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '18:30', breakStart: '12:30', breakEnd: '13:30' });
+  eq(r.breakMinutes, 60);
+  eq(r.worked, 510);
+  eq(r.overtime, 30);
+  eq(r.status, 'overtime');
+});
+
+test('周末 / 法定节假日 / 调休工作日', () => {
+  const { engine } = makeEngine();
+  // 周六加班：全部工时算加班，默认不计入总量
+  const sat = calc(engine, '2026-12-26', { clockIn: '10:00', clockOut: '18:00' });
+  eq(sat.meta.kind, 'weekend');
+  eq(sat.scheduled, false);
+  eq(sat.expected, 0);
+  eq(sat.worked, 420);
+  eq(sat.overtime, 420);
+  eq(sat.counted, 0);
+  eq(sat.status, 'overtime');
+  // 周末有加班并计入总量
+  const { engine: e2 } = makeEngine({ work: { overtimeCountsInTotal: true } });
+  eq(calc(e2, '2026-12-26', { clockIn: '10:00', clockOut: '18:00' }).counted, 420);
+  // 周末无记录 → 休息
+  eq(calc(engine, '2026-12-26', {}).status, 'rest');
+  // 法定节假日：2026-01-01 元旦（周四）
+  const hol = calc(engine, '2026-01-01', {});
+  eq(hol.meta.kind, 'holiday');
+  eq(hol.meta.holidayName, '元旦');
+  eq(hol.status, 'holiday');
+  eq(hol.scheduled, false);
+  // 调休工作日：2026-01-04（周日但需上班）
+  const mk = calc(engine, '2026-01-04', {});
+  eq(mk.meta.kind, 'makeup');
+  eq(mk.scheduled, true);
+  eq(mk.expected, 480);
+  eq(mk.status, 'absent');
+  eq(mk.flags.absent, true);
+  // 手动把工作日标成休息日
+  const rest = calc(engine, '2026-12-24', { type: 'rest' });
+  eq(rest.scheduled, false);
+  eq(rest.status, 'rest');
+  eq(rest.expected, 0);
+  // 手动把周末标成工作日
+  const workSun = calc(engine, '2026-12-27', { type: 'work', clockIn: '09:00', clockOut: '18:00' });
+  eq(workSun.scheduled, true);
+  eq(workSun.expected, 480);
+  eq(workSun.status, 'normal');
+});
+
+test('分时段工时标准：指定日期范围内按 7h 计算', () => {
+  const { engine } = makeEngine({
+    periods: [{ id: 'p-summer', name: '暑期', start: '2026-07-01', end: '2026-08-31', dailyMinutes: 420 }],
+  });
+  const inP = calc(engine, '2026-07-15', { clockIn: '09:00', clockOut: '17:00' });
+  eq(inP.meta.periodName, '暑期');
+  eq(inP.standard, 420);
+  eq(inP.expected, 420);
+  eq(inP.worked, 420);
+  eq(inP.status, 'normal');
+  eq(inP.recommendedEnd, timeToMinutes('17:00'));
+  const outP = calc(engine, '2026-09-15', { clockIn: '09:00', clockOut: '17:00' });
+  eq(outP.standard, 480);
+  eq(outP.meta.periodName, '');
+  eq(outP.early, 60);
+  // 边界日期包含在内
+  eq(calc(engine, '2026-08-31', {}).standard, 420);
+  eq(calc(engine, '2026-09-01', {}).standard, 480);
+});
+
+test('未结算 / 未来 / 缺勤 / 缺卡 / 时间倒置', () => {
+  const { engine } = makeEngine();
+  const future = calc(engine, '2026-12-29', {});
+  eq(future.status, 'upcoming');
+  eq(future.settled, false);
+  eq(future.flags.absent, false);
+
+  const todayNone = calc(engine, '2026-12-28', {});
+  eq(todayNone.status, 'pending');
+  eq(todayNone.settled, false);
+  eq(todayNone.flags.absent, false);
+
+  const absent = calc(engine, '2026-12-17', {});
+  eq(absent.status, 'absent');
+  eq(absent.flags.absent, true);
+  eq(absent.settled, true);
+  eq(absent.balance, -480);
+
+  const missingOut = calc(engine, '2026-12-17', { clockIn: '09:00' });
+  eq(missingOut.status, 'missing');
+  eq(missingOut.flags.missing, true);
+  eq(missingOut.flags.absent, false);
+  eq(missingOut.worked, 0);
+
+  const missingIn = calc(engine, '2026-12-17', { clockOut: '18:00' });
+  eq(missingIn.status, 'missing');
+
+  const invalid = calc(engine, '2026-12-17', { clockIn: '18:00', clockOut: '09:00' });
+  eq(invalid.invalidTime, true);
+  eq(invalid.status, 'missing');
+  eq(invalid.worked, 0);
+  eq(invalid.overtime, 0);
+});
+
+test('进行中的今天：只打卡上班 → working / late，且不计缺勤', () => {
+  const { engine } = makeEngine();
+  const onTime = calc(engine, '2026-12-28', { clockIn: '09:05' });
+  eq(onTime.status, 'working');
+  eq(onTime.inProgress, true);
+  eq(onTime.settled, false);
+  eq(onTime.late, 0);
+  const late = calc(engine, '2026-12-28', { clockIn: '09:45' });
+  eq(late.status, 'late');
+  eq(late.late, 15);
+  eq(late.flags.abnormal, true);
+});
+
+test('统计起始日：之前无记录的日期不计入统计，有记录仍正常计算', () => {
+  const { engine } = makeEngine({ trackingStartDate: '2026-12-01' });
+  const before = engine.calcRecord(rec('2026-11-30'), TODAY);
+  eq(before.tracked, false);
+  eq(before.settled, false);
+  eq(before.status, 'rest');
+  const beforeWithRec = engine.calcRecord(rec('2026-11-30', { clockIn: '09:00', clockOut: '18:00' }), TODAY);
+  eq(beforeWithRec.tracked, true);
+  eq(beforeWithRec.status, 'normal');
+  eq(beforeWithRec.counted, 480);
+});
+
+test('区间汇总：出勤、加班、异常、请假与平均上下班时间', () => {
+  const { engine } = makeEngine();
+  const records = [
+    rec('2026-12-21', { clockIn: '09:42', clockOut: '18:50' }), // 迟到
+    rec('2026-12-22', { type: 'leave', leaveType: 'sick', leaveMode: 'full' }),
+    rec('2026-12-23', { type: 'leave', leaveType: 'personal', leaveMode: 'am', clockIn: '13:00', clockOut: '18:00' }),
+    rec('2026-12-24', { clockIn: '09:00', clockOut: '18:00' }),
+    rec('2026-12-25', { clockIn: '09:00', clockOut: '19:00' }), // 加班 60 分钟
+  ];
+  const s = engine.summarizePeriod('2026-12-21', '2026-12-27', records, TODAY);
+  eq(s.days.length, 7);
+  eq(s.expected, 480 + 0 + 300 + 480 + 480);
+  eq(s.counted, 480 + 0 + 300 + 480 + 480);
+  eq(s.balance, 0);
+  eq(s.overtime, 60);
+  eq(s.overtimeDays, 1);
+  eq(s.lateDays, 1);
+  eq(s.earlyDays, 0);
+  eq(s.abnormalDays, 1);
+  eq(s.absentDays, 0);
+  eq(s.missingDays, 0);
+  eq(s.shortDays, 0);
+  eq(s.attendanceDays, 4);
+  eq(s.workdaysTotal, 5);
+  eq(s.settledWorkdays, 4);
+  eq(s.leaveRecords, 2);
+  eq(s.leaveMinutes, 480 + 180);
+  eq(s.leaveDays, 1.375);
+  eq(s.leaveByType.sick, 480);
+  eq(s.leaveByType.personal, 180);
+  eq(s.statusCounts, { normal: 2, overtime: 1, irregular: 1, absent: 0, leave: 1, pending: 0 });
+  eq(s.avgDaily, 1740 / 4);
+  eq(s.avgIn, 611); // (09:42 + 13:00 + 09:00 + 09:00) / 4
+  eq(s.avgOut, 1108); // (18:50 + 18:00 + 18:00 + 19:00) / 4
+  eq(s.latestOut, timeToMinutes('19:00'));
+  eq(s.longestDay, { date: '2026-12-25', worked: 540 });
+});
+
+test('发薪日：周末提前到最近工作日，且支持「不调整」', () => {
+  const { engine } = makeEngine({ payday: { day: 10, adjust: 'previous' } });
+  const jan = engine.paydayForMonth(2026, 0); // 2026-01-10 周六 → 01-09 周五
+  eq(jan.rawDate, '2026-01-10');
+  eq(jan.date, '2026-01-09');
+  eq(jan.adjusted, true);
+  const feb = engine.paydayForMonth(2026, 1); // 2026-02-10 周二
+  eq(feb.date, '2026-02-10');
+  eq(feb.adjusted, false);
+  const may = engine.paydayForMonth(2026, 4); // 2026-05-10 周日，05-09 为调休工作日 → 05-09
+  eq(may.date, '2026-05-09');
+  eq(may.adjusted, true);
+
+  eq(engine.getNextPayday('2026-01-05'), { ...jan, daysUntil: 4, isToday: false });
+  eq(engine.getNextPayday('2026-01-09'), { ...jan, daysUntil: 0, isToday: true });
+  const next = engine.getNextPayday('2026-01-10');
+  eq(next.rawDate, '2026-02-10');
+  eq(next.daysUntil, 31);
+
+  // 31 号发薪遇小月按当月最后一天
+  const { engine: e31 } = makeEngine({ payday: { day: 31, adjust: 'none' } });
+  eq(e31.paydayForMonth(2026, 1).date, '2026-02-28');
+  eq(e31.paydayForMonth(2026, 0).date, '2026-01-31');
+  // 不调整时周末不发
+  const { engine: eNone } = makeEngine({ payday: { day: 10, adjust: 'none' } });
+  eq(eNone.paydayForMonth(2026, 0).date, '2026-01-10');
+});
+
+test('节假日分组与即将到来的假期 / 调休日', () => {
+  const { engine } = makeEngine();
+  const groups2026 = engine.getHolidayGroups().filter((g) => g.start.startsWith('2026'));
+  eq(groups2026.map((g) => g.name), ['元旦', '春节', '清明节', '劳动节', '端午节', '中秋节', '国庆节']);
+  eq(groups2026[0], { name: '元旦', start: '2026-01-01', end: '2026-01-03', days: 3 });
+  eq(groups2026.find((g) => g.name === '国庆节').days, 7);
+  const upcoming = engine.getUpcomingHolidays('2026-12-28', 4);
+  eq(upcoming[0].name, '元旦');
+  eq(upcoming[0].start, '2027-01-01');
+  eq(upcoming[0].daysUntil, 4);
+  eq(upcoming[1].daysUntil, 39);
+  eq(upcoming[1].days, 9);
+  const makeup = engine.getUpcomingMakeupDays('2026-12-28', 4);
+  eq(makeup[0].date, '2027-01-31');
+  eq(makeup[0].daysUntil, 34);
+  eq(makeup.length, 4);
+});
+
+test('日历网格：整周对齐、覆盖整月、首尾连续', () => {
+  const { engine } = makeEngine();
+  const grid = engine.monthGridDates(2026, 11); // 2026 年 12 月
+  eq(grid.length % 7, 0);
+  eq(grid.length, 35);
+  eq(grid[0], '2026-11-30');
+  eq(grid[1], '2026-12-01');
+  ok(grid.includes('2026-12-31'));
+  eq(isoWeekday(grid[0]), 1);
+  ok(grid.every((d, i) => i === 0 || addDays(grid[i - 1], 1) === d));
+  const oct = engine.monthGridDates(2026, 9);
+  eq(oct.length, 35);
+  eq(oct[0], '2026-09-28');
+  ok(oct.includes('2026-10-31'));
+});
+
+/* -------------------------------------------------------------------------- */
+/*                              3. OCR 文本解析                                */
+/* -------------------------------------------------------------------------- */
+section('OCR 文本解析与置信度分级');
+
+test('OCR 字符混淆清理', () => {
+  eq(normalizeOcrText('O9:O2 打卡'), '09:02 打卡');
+  eq(normalizeOcrText('09:O2'), '09:02');
+  eq(normalizeOcrText('09:l2'), '09:12');
+  eq(normalizeOcrText('18:l5'), '18:15');
+  eq(normalizeOcrText('2026／12／26　09：04'), '2026/12/26 09:04');
+});
+
+test('日期提取：完整日期、中文日期、紧凑 8 位、月日与非法日期', () => {
+  eq(extractDate('2026-12-26 打卡', '2026-12-28'), { date: '2026-12-26', explicit: true, kind: 'full' });
+  eq(extractDate('2026年12月26日', '2026-12-28').date, '2026-12-26');
+  eq(extractDate('2026/12/26', '2026-12-28').date, '2026-12-26');
+  eq(extractDate('打卡 20261226', '2026-12-28').date, '2026-12-26');
+  eq(extractDate('12月24日 星期四', '2026-12-28'), { date: '2026-12-24', explicit: true, kind: 'month-day' });
+  // 12 月的日期在 1 月看应落到上一年
+  eq(extractDate('12月24日', '2027-01-05').date, '2026-12-24');
+  eq(extractDate('12/24', '2026-12-28').date, '2026-12-24');
+  eq(extractDate('没有日期 09:00 18:00', '2026-12-28'), { date: '', explicit: false, kind: 'none' });
+  eq(extractDate('2026-02-30 无效', '2026-12-28').date, '');
+});
+
+test('解析带标签的打卡文本', () => {
+  const p = parseOcrText('2026-12-26\n上班 09:04\n下班 18:12', { today: TODAY });
+  eq(p.date, '2026-12-26');
+  eq(p.clockIn, '09:04');
+  eq(p.clockOut, '18:12');
+  eq(p.dateExplicit, true);
+  eq(p.inExplicit, true);
+  eq(p.outExplicit, true);
+  eq(p.candidates, { in: ['09:04'], out: ['18:12'], free: [] });
+});
+
+test('标签与时间分行、同分行同时出现上下班标签', () => {
+  const p1 = parseOcrText('2026年12月26日 打卡记录\n上班打卡\n09:04\n下班打卡\n18:12', { today: TODAY });
+  eq(p1.date, '2026-12-26');
+  eq(p1.clockIn, '09:04');
+  eq(p1.clockOut, '18:12');
+  eq(p1.inExplicit, true);
+  eq(p1.outExplicit, true);
+
+  const p2 = parseOcrText('2026-12-26 上班 09:04 下班 18:12', { today: TODAY });
+  eq(p2.clockIn, '09:04');
+  eq(p2.clockOut, '18:12');
+
+  const p3 = parseOcrText('下班时间 18:12\n上班时间 09:04', { today: TODAY });
+  eq(p3.clockIn, '09:04');
+  eq(p3.clockOut, '18:12');
+});
+
+test('无标签时间按先后顺序推断，中文时间写法可识别', () => {
+  const p = parseOcrText('12月24日\n09:03 18:09', { today: TODAY });
+  eq(p.date, '2026-12-24');
+  eq(p.clockIn, '09:03');
+  eq(p.clockOut, '18:09');
+  eq(p.inExplicit, false);
+  eq(p.outExplicit, false);
+
+  const cn = parseOcrText('2026-12-24\n上班 9点4分\n下班 18时12分', { today: TODAY });
+  eq(cn.clockIn, '09:04');
+  eq(cn.clockOut, '18:12');
+  eq(cn.inExplicit, true);
+  eq(cn.outExplicit, true);
+});
+
+test('只有上班时间时下班留空；相同时间不当作上下班', () => {
+  const p = parseOcrText('2026-12-23\n上班 09:01\n未打下班卡', { today: TODAY });
+  eq(p.clockIn, '09:01');
+  eq(p.clockOut, '');
+  eq(p.outExplicit, false);
+
+  const same = parseOcrText('2026-12-23\n上班 09:01 下班 09:01', { today: TODAY });
+  eq(same.clockIn, '09:01');
+  eq(same.clockOut, '');
+});
+
+test('置信度分级：高 / 中 / 低与原因码', () => {
+  const good = parseOcrText('2026-12-26\n上班 09:04\n下班 18:12', { today: TODAY });
+  eq(assessOcrResult(good, 90, TODAY), { level: 'high', reasons: [], ocrConfidence: 90 });
+
+  const noOut = parseOcrText('2026-12-23\n上班 09:01', { today: TODAY });
+  eq(assessOcrResult(noOut, 86, TODAY), { level: 'medium', reasons: ['missingClockOut'], ocrConfidence: 86 });
+
+  const noDate = parseOcrText('上班 09:01\n下班 18:00', { today: TODAY });
+  eq(assessOcrResult(noDate, 88, TODAY), { level: 'low', reasons: ['missingDate'], ocrConfidence: 88 });
+
+  const future = parseOcrText('2027-01-05\n上班 09:01\n下班 18:00', { today: TODAY });
+  eq(assessOcrResult(future, 90, TODAY), { level: 'low', reasons: ['futureDate'], ocrConfidence: 90 });
+
+  const noIn = parseOcrText('2026-12-20\n下班 18:00', { today: TODAY });
+  eq(assessOcrResult(noIn, 90, TODAY), { level: 'low', reasons: ['missingClockIn'], ocrConfidence: 90 });
+
+  const order = parseOcrText('2026-12-20\n上班 18:00\n下班 08:00', { today: TODAY });
+  eq(order.clockIn, '18:00');
+  eq(order.clockOut, '08:00');
+  const ao = assessOcrResult(order, 90, TODAY);
+  eq(ao.level, 'low');
+  ok(ao.reasons.includes('timeOrder'));
+
+  const inferred = parseOcrText('2026-12-24\n09:03 18:09', { today: TODAY });
+  eq(assessOcrResult(inferred, 90, TODAY), { level: 'medium', reasons: ['inferred'], ocrConfidence: 90 });
+
+  const blurry = parseOcrText('2026-12-24\n09:03 18:09', { today: TODAY });
+  eq(assessOcrResult(blurry, 55, TODAY).level, 'low');
+  ok(assessOcrResult(blurry, 55, TODAY).reasons.includes('lowOcr'));
+  eq(assessOcrResult(good, 70, TODAY), { level: 'medium', reasons: ['mediumOcr'], ocrConfidence: 70 });
+  // 多个原因同时出现时取最严格等级
+  const multi = assessOcrResult(noDate, 50, TODAY);
+  eq(multi.level, 'low');
+  eq(multi.reasons, ['missingDate', 'lowOcr']);
+  const none = parseOcrText('今日无有效信息', { today: TODAY });
+  eq(none.clockIn, '');
+  eq(none.clockOut, '');
+  eq(assessOcrResult(none, 50, TODAY).reasons, ['missingDate', 'missingClockIn', 'missingClockOut', 'lowOcr']);
+});
+
+/* -------------------------------------------------------------------------- */
+/*                          4. 设置归一化与备份校验                            */
+/* -------------------------------------------------------------------------- */
+section('设置归一化 / 备份校验');
+
+test('默认设置包含完整规则与内置节假日', () => {
+  const s = createDefaultSettings();
+  eq(APP_VERSION, '1.0.0');
+  eq(DB_NAME, 'attendance-assistant');
+  eq(s.work, {
+    start: '09:00', end: '18:00', flexEnd: '09:30', breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
+    standardMinutes: 480, overtimeCountsInTotal: false, overtimeThreshold: 30, workdays: [1, 2, 3, 4, 5],
+  });
+  eq(s.payday, { day: 10, adjust: 'previous' });
+  eq(s.locale, 'zh');
+  eq(s.theme, 'system');
+  ok(s.holidays.length > 60);
+  eq(s.reminders.length, 2);
+  eq(s.quickLinks.length, 4);
+  eq(s.onboarded, false);
+  eq(s.localServiceUrl, 'http://127.0.0.1:47821');
+  ok(validTime('09:00') && validTime('23:59'));
+  ok(!validTime('24:00') && !validTime('9:00') && !validTime('') && !validTime(null));
+});
+
+test('normalizeSettings 修正非法字段并补齐缺失项', () => {
+  const n = normalizeSettings({
+    work: { start: '25:00', end: 'bad', flexEnd: '', breakStart: '9:00', standardMinutes: 99999, overtimeThreshold: -10, workdays: [0, 8, 3] },
+    payday: { day: 99, adjust: 'weird' },
+    locale: 'fr',
+    theme: 'neon',
+    trackingStartDate: '2026/01/01',
+    periods: 'oops',
+    reminders: null,
+  });
+  eq(n.work.start, '09:00');
+  eq(n.work.end, '18:00');
+  eq(n.work.flexEnd, '09:00');
+  eq(n.work.breakStart, '12:00');
+  eq(n.work.standardMinutes, 1440);
+  eq(n.work.overtimeThreshold, 0);
+  eq(n.work.workdays, [3]);
+  eq(n.payday.day, 31);
+  eq(n.payday.adjust, 'previous');
+  eq(n.locale, 'zh');
+  eq(n.theme, 'system');
+  ok(/^\d{4}-\d{2}-\d{2}$/.test(n.trackingStartDate));
+  eq(n.periods, []);
+  eq(n.reminders.length, 2);
+
+  const n2 = normalizeSettings({ work: { standardMinutes: 1, overtimeThreshold: 999, workdays: [] } });
+  eq(n2.work.standardMinutes, 30);
+  eq(n2.work.overtimeThreshold, 240);
+  eq(n2.work.workdays, [1, 2, 3, 4, 5]);
+
+  const n3 = normalizeSettings({ locale: 'en', theme: 'dark', payday: { day: 25, adjust: 'none' } });
+  eq(n3.locale, 'en');
+  eq(n3.theme, 'dark');
+  eq(n3.payday.day, 25);
+  eq(n3.payday.adjust, 'none');
+
+  // 幂等：归一化两次结果不变
+  eq(normalizeSettings(n2), n2);
+});
+
+test('clone 深拷贝，修改副本不影响原对象', () => {
+  const a = { list: [1, { x: 2 }] };
+  const b = clone(a);
+  b.list[1].x = 9;
+  eq(a.list[1].x, 2);
+});
+
+test('备份载荷与校验：正常备份、损坏 JSON、错误应用、清洗非法记录', () => {
+  const s = normalizeSettings({ ...createDefaultSettings(), profile: { name: '知夏' } });
+  const records = [
+    { date: '2026-12-24', type: 'auto', clockIn: '09:00', clockOut: '18:00', note: '正常' },
+    { date: '2026-12-22', type: 'leave', leaveType: 'sick', leaveMode: 'full' },
+  ];
+  const payload = buildBackupPayload(s, records);
+  eq(payload.app, 'attendance-assistant');
+  eq(payload.schema, 1);
+  eq(payload.appVersion, APP_VERSION);
+  eq(payload.records.length, 2);
+  eq(payload.settings.profile.name, '知夏');
+  ok(typeof payload.exportedAt === 'string' && !Number.isNaN(Date.parse(payload.exportedAt)));
+
+  const res = validateBackup(JSON.stringify(payload));
+  eq(res.ok, true);
+  eq(res.records.length, 2);
+  eq(res.records.map((r) => r.date), ['2026-12-22', '2026-12-24']);
+  eq(res.settings.profile.name, '知夏');
+  eq(res.records[1].clockIn, '09:00');
+
+  const bad = validateBackup('{not json');
+  eq(bad, { ok: false, error: 'invalidJson' });
+  eq(validateBackup(null), { ok: false, error: 'invalidFormat' });
+  eq(validateBackup({ app: 'other-app', records: [] }), { ok: false, error: 'wrongApp' });
+  eq(validateBackup({ app: 'attendance-assistant' }), { ok: false, error: 'missingRecords' });
+
+  // 记录清洗：非法日期丢弃、未知类型归为 auto、非法请假模式归为 full、按日期排序
+  const cleaned = validateBackup({
+    app: 'attendance-assistant',
+    records: [
+      { date: 'bad-date' },
+      { date: '2026-12-25', type: 'weird', leaveMode: 'xx', clockIn: 123 },
+      { date: '2026-12-01', type: 'leave', leaveType: 'annual', leaveMode: 'pm', leaveSegments: [{ start: '13:00', end: '18:00' }, { bad: 1 }] },
+    ],
+  });
+  ok(cleaned.ok);
+  eq(cleaned.records.map((r) => r.date), ['2026-12-01', '2026-12-25']);
+  eq(cleaned.records[0].leaveMode, 'pm');
+  eq(cleaned.records[0].leaveSegments.length, 1);
+  eq(cleaned.records[1].type, 'auto');
+  eq(cleaned.records[1].clockIn, '');
+  eq(cleaned.settings, null);
+
+  // 没有 settings 字段的旧备份不会报错
+  const noSettings = validateBackup({ records: [{ date: '2026-12-24' }] });
+  ok(noSettings.ok);
+  eq(noSettings.settings, null);
+  // 带 settings 的备份会经过归一化，保证旧备份可用
+  const withOldSettings = validateBackup({ records: [], settings: { work: { start: '08:30' } } });
+  eq(withOldSettings.settings.work.start, '08:30');
+  eq(withOldSettings.settings.work.end, '18:00');
+  ok(Array.isArray(withOldSettings.settings.holidays) && withOldSettings.settings.holidays.length > 0);
+});
+
+/* -------------------------------------------------------------------------- */
+/*                          5. 番茄钟 / 倒计时 运行时                           */
+/* -------------------------------------------------------------------------- */
+section('计时器运行时状态机');
+
+const T0 = new Date('2026-12-28T10:00:00');
+const at = (ms) => new Date(T0.getTime() + ms);
+
+test('默认运行时与番茄钟开始 / 暂停 / 继续 / 结束流转', () => {
+  const r = rt.defaultRuntime(T0);
+  eq(r.pomodoro.mode, 'focus');
+  eq(r.pomodoro.status, 'idle');
+  eq(r.pomodoro.remainingMs, 25 * 60000);
+  eq(r.countdown.durationMs, 10 * 60000);
+  eq(r.focusDone.date, '2026-12-28');
+
+  rt.startOrResumePomodoro(r, T0);
+  eq(r.pomodoro.status, 'running');
+  eq(r.pomodoro.endAt, T0.getTime() + 25 * 60000);
+  eq(rt.tickRuntime(r, at(10 * 60000)), []);
+  eq(r.pomodoro.remainingMs, 15 * 60000);
+
+  rt.pausePomodoro(r, at(10 * 60000));
+  eq(r.pomodoro.status, 'paused');
+  eq(r.pomodoro.endAt, null);
+  eq(r.pomodoro.remainingMs, 15 * 60000);
+  // 暂停期间不流逝
+  eq(rt.tickRuntime(r, at(30 * 60000)), []);
+  eq(r.pomodoro.remainingMs, 15 * 60000);
+
+  rt.startOrResumePomodoro(r, at(30 * 60000));
+  eq(r.pomodoro.status, 'running');
+  eq(r.pomodoro.endAt, at(30 * 60000).getTime() + 15 * 60000);
+
+  // 到点结束 → 进入短休息，完成 1 个番茄
+  const ended = rt.tickRuntime(r, at(45 * 60000));
+  eq(ended, [{ type: 'pomodoro', endedMode: 'focus' }]);
+  eq(r.pomodoro.status, 'idle');
+  eq(r.pomodoro.mode, 'short');
+  eq(r.pomodoro.cycles, 1);
+  eq(r.focusDone.count, 1);
+  eq(r.pomodoro.totalMs, 5 * 60000);
+  eq(r.pomodoro.remainingMs, 5 * 60000);
+  eq(r.pomodoro.endAt, null);
+  // 再次 tick 不重复产出结束事件
+  eq(rt.tickRuntime(r, at(46 * 60000)), []);
+});
+
+test('番茄钟：4 个专注后进入长休息，长休息结束回到专注', () => {
+  const r = rt.defaultRuntime(T0);
+  let now = 0;
+  for (let i = 0; i < 4; i += 1) {
+    r.pomodoro.mode = 'focus';
+    r.pomodoro.cycles = i;
+    rt.startOrResumePomodoro(r, at(now));
+    now += 25 * 60000;
+    eq(rt.tickRuntime(r, at(now)), [{ type: 'pomodoro', endedMode: 'focus' }]);
+    eq(r.pomodoro.mode, i === 3 ? 'long' : 'short');
+    eq(r.pomodoro.cycles, i + 1);
+    // 休息结束
+    rt.startOrResumePomodoro(r, at(now));
+    now += rt.pomodoroModeMs(r.pomodoro.mode);
+    eq(rt.tickRuntime(r, at(now)), [{ type: 'pomodoro', endedMode: i === 3 ? 'long' : 'short' }]);
+    eq(r.pomodoro.mode, 'focus');
+    if (i === 3) eq(r.pomodoro.cycles, 0);
+  }
+  eq(r.focusDone.count, 4);
+});
+
+test('番茄钟：切换模式、重置与跨天专注计数', () => {
+  const r = rt.defaultRuntime(T0);
+  rt.startOrResumePomodoro(r, T0);
+  rt.switchPomodoroMode(r, 'long');
+  eq(r.pomodoro.mode, 'long');
+  eq(r.pomodoro.status, 'idle');
+  eq(r.pomodoro.remainingMs, 15 * 60000);
+  rt.switchPomodoroMode(r, 'nope');
+  eq(r.pomodoro.mode, 'long');
+
+  rt.switchPomodoroMode(r, 'focus');
+  rt.startOrResumePomodoro(r, at(23 * 3600000)); // 23:00 开始，25 分钟后跨天
+  const end = new Date(at(23 * 3600000).getTime() + 25 * 60000);
+  eq(rt.tickRuntime(r, end), [{ type: 'pomodoro', endedMode: 'focus' }]);
+  eq(r.focusDone.date, '2026-12-29');
+  eq(r.focusDone.count, 1);
+
+  // 跨天结束后已切到短休息，重置回到短休息的初始时长
+  eq(r.pomodoro.mode, 'short');
+  rt.resetPomodoro(r);
+  eq(r.pomodoro.status, 'idle');
+  eq(r.pomodoro.endAt, null);
+  eq(r.pomodoro.remainingMs, 5 * 60000);
+  eq(r.focusDone.count, 1);
+
+  // 切换回专注后重置为 25 分钟
+  rt.switchPomodoroMode(r, 'focus');
+  rt.startOrResumePomodoro(r, at(24 * 3600000));
+  rt.resetPomodoro(r);
+  eq(r.pomodoro.mode, 'focus');
+  eq(r.pomodoro.status, 'idle');
+  eq(r.pomodoro.remainingMs, 25 * 60000);
+});
+
+test('倒计时：配置、开始、暂停、恢复、到点与重置', () => {
+  const r = rt.defaultRuntime(T0);
+  rt.setCountdownConfig(r, { durationMs: 4000, label: '测试倒计时' });
+  eq(r.countdown.durationMs, 4000);
+  eq(r.countdown.totalMs, 4000);
+  eq(r.countdown.label, '测试倒计时');
+  // 非法时长 / 超长时长
+  rt.setCountdownConfig(r, { durationMs: 0 });
+  eq(r.countdown.durationMs, 4000);
+  rt.setCountdownConfig(r, { durationMs: 99 * 3600000 });
+  eq(r.countdown.durationMs, 24 * 3600000);
+  rt.setCountdownConfig(r, { durationMs: 4000, label: 'x'.repeat(100) });
+  eq(r.countdown.label.length, 60);
+
+  rt.startOrResumeCountdown(r, T0);
+  eq(r.countdown.status, 'running');
+  eq(r.countdown.endAt, T0.getTime() + 4000);
+  eq(r.countdown.remainingMs, 4000);
+  eq(rt.tickRuntime(r, at(1500)), []);
+  eq(r.countdown.remainingMs, 2500);
+
+  rt.pauseCountdown(r, at(1500));
+  eq(r.countdown.status, 'paused');
+  eq(r.countdown.remainingMs, 2500);
+  eq(r.countdown.endAt, null);
+  eq(rt.tickRuntime(r, at(60000)), []);
+
+  rt.startOrResumeCountdown(r, at(60000));
+  eq(r.countdown.status, 'running');
+  eq(r.countdown.endAt, at(60000).getTime() + 2500);
+  eq(rt.tickRuntime(r, at(62000)), []);
+  eq(rt.tickRuntime(r, at(62500)), [{ type: 'countdown' }]);
+  eq(r.countdown.status, 'idle');
+  eq(r.countdown.endAt, null);
+  eq(r.countdown.remainingMs, 0);
+  // 结束后保留配置，便于再次开始
+  eq(r.countdown.durationMs, 4000);
+  eq(r.countdown.label, 'x'.repeat(60));
+  eq(rt.tickRuntime(r, at(70000)), []);
+
+  rt.resetCountdown(r);
+  eq(r.countdown.status, 'idle');
+  eq(r.countdown.totalMs, 0);
+  eq(r.countdown.remainingMs, 0);
+
+  // 在非空闲状态下修改配置不会覆盖正在进行的计时
+  rt.startOrResumeCountdown(r, at(70000));
+  rt.setCountdownConfig(r, { durationMs: 60000 });
+  eq(r.countdown.totalMs, 4000);
+  eq(r.countdown.endAt, at(70000).getTime() + 4000);
+});
+
+test('fmtClock 格式与 23:59:59 上限', () => {
+  eq(rt.fmtClock(0), '00:00');
+  eq(rt.fmtClock(-5), '00:00');
+  eq(rt.fmtClock(4000), '00:04');
+  eq(rt.fmtClock(1500000), '25:00');
+  eq(rt.fmtClock(3661000), '1:01:01');
+  eq(rt.fmtClock(90000), '01:30');
+});
+
+test('运行时持久化：保存后重载一致，损坏数据可自愈', () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  const r = rt.defaultRuntime(T0);
+  rt.setCountdownConfig(r, { durationMs: 3000, label: '泡茶' });
+  rt.startOrResumeCountdown(r, T0);
+  rt.saveRuntime(r);
+  const loaded = rt.loadRuntime(at(1000));
+  eq(loaded.ended, []);
+  eq(loaded.runtime.countdown.status, 'running');
+  eq(loaded.runtime.countdown.label, '泡茶');
+  eq(loaded.runtime.countdown.remainingMs, 2000);
+
+  // 页面关闭期间到点：重新加载时补发结束事件
+  const later = rt.loadRuntime(at(5000));
+  eq(later.ended, [{ type: 'countdown' }]);
+  eq(later.runtime.countdown.status, 'idle');
+
+  // 损坏的存储不会抛错
+  store.set(rt.RUNTIME_KEY, '{oops');
+  const broken = rt.loadRuntime(T0);
+  eq(broken.runtime.pomodoro.status, 'idle');
+  eq(broken.runtime.countdown.status, 'idle');
+
+  // 字段类型错误会被纠正
+  store.set(rt.RUNTIME_KEY, JSON.stringify({ pomodoro: { mode: 'x', status: 'y', remainingMs: -5, totalMs: 0 }, countdown: { status: 'z', durationMs: -1 }, focusDone: { count: -3, date: '' } }));
+  const fixed = rt.loadRuntime(T0).runtime;
+  eq(fixed.pomodoro.mode, 'focus');
+  eq(fixed.pomodoro.status, 'idle');
+  eq(fixed.pomodoro.remainingMs, 25 * 60000);
+  eq(fixed.countdown.status, 'idle');
+  eq(fixed.countdown.durationMs, 10 * 60000);
+  eq(fixed.focusDone.count, 0);
+  eq(fixed.focusDone.date, '2026-12-28');
+
+  delete globalThis.localStorage;
+});
+
+/* -------------------------------------------------------------------------- */
+/*                         6. 本机提醒服务（真实进程）                         */
+/* -------------------------------------------------------------------------- */
+section('本机提醒服务：静态托管 / API / 调度 / 安全');
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitFor(fn, { timeout = 6000, interval = 80, desc = 'condition' } = {}) {
+  const t0 = Date.now();
+  for (;;) {
+    let v;
+    try { v = await fn(); } catch { v = false; }
+    if (v) return v;
+    if (Date.now() - t0 > timeout) throw new Error(`等待超时：${desc}`);
+    await sleep(interval);
+  }
+}
+
+test('本机服务：健康检查、任务同步与清理、到点通知、动态补发、CORS 与路径安全', async () => {
+  const port = await freePort();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aa-unit-svc-'));
+  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'local-service.mjs'), '--port', String(port), '--no-open'], {
+    env: { ...process.env, AA_NO_OPEN: '1', AA_NO_SYSTEM_NOTIFY: '1', AA_DATA_DIR: dataDir },
+    stdio: 'ignore',
+  });
+  const base = `http://127.0.0.1:${port}`;
+  const api = async (p, opts = {}) => {
+    const res = await fetch(base + p, opts);
+    let body = null;
+    try { body = await res.json(); } catch { /* 非 JSON */ }
+    return { status: res.status, headers: res.headers, body };
+  };
+  const postJson = (p, data) => api(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  const readLog = () => {
+    const file = path.join(dataDir, 'notifications.log');
+    if (!fs.existsSync(file)) return [];
+    return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  };
+  const jobsNow = async () => (await api('/api/jobs')).body.jobs;
+
+  try {
+    // 等待服务就绪
+    const health = await waitFor(async () => {
+      const r = await api('/api/health');
+      return r.status === 200 && r.body.ok ? r.body : null;
+    }, { desc: '服务健康检查' });
+    eq(health.app, 'attendance-assistant');
+    eq(health.platform, process.platform);
+    eq(Number(health.version.split('.')[0]), Number(APP_VERSION.split('.')[0]));
+
+    // 静态资源托管
+    const indexRes = await fetch(`${base}/`);
+    eq(indexRes.status, 200);
+    ok((indexRes.headers.get('content-type') || '').includes('text/html'));
+    const html = await indexRes.text();
+    ok(html.includes('考勤统计助手') && html.includes('js/app.js'));
+    ok((indexRes.headers.get('cache-control') || '').includes('no-cache'));
+
+    const jsRes = await fetch(`${base}/js/calc.js`);
+    eq(jsRes.status, 200);
+    ok((jsRes.headers.get('content-type') || '').includes('javascript'));
+
+    const gzRes = await fetch(`${base}/vendor/tesseract/lang/chi_sim.traineddata.gz`);
+    eq(gzRes.status, 200);
+    eq(gzRes.headers.get('content-type'), 'application/octet-stream');
+    ok(Number(gzRes.headers.get('content-length')) > 1000, '语言包应完整返回');
+
+    // 单页应用回退：未知的非资源路径返回 index.html，未知资源返回 404
+    const spa = await fetch(`${base}/some/unknown/route`);
+    eq(spa.status, 200);
+    ok((await spa.text()).includes('考勤统计助手'));
+    eq((await fetch(`${base}/js/nope.js`)).status, 404);
+    eq((await fetch(`${base}/.env`)).status, 400);
+
+    // 路径穿越与项目内部文件均不可访问（只托管前端公开目录）
+    for (const evil of ['/..%2fpackage.json', '/%2e%2e/package.json', '/js/..%2f..%2fpackage.json', '/..%5cpackage.json', '/package.json', '/server/local-service.mjs', '/tests/run.mjs', '/scripts/generate-icons.py', '/launchers/macos/AttendanceAssistant.command', '/sw%2e%2e/package.json']) {
+      const res = await fetch(base + evil);
+      const text = await res.text();
+      ok(!text.includes('"private": true') && !text.includes('"scripts"') && !text.includes('createServer') && !text.includes('#!/usr/bin/env node'),
+        `不得泄露项目内部文件：${evil}（status ${res.status}）`);
+      ok(res.status === 404 || res.status === 400 || text.includes('考勤统计助手'), `越权路径应被拒绝：${evil}（status ${res.status}）`);
+    }
+    // 公开文档截图仍可访问
+    const shotRes = await fetch(`${base}/docs/screenshots/10-tools.png`);
+    eq(shotRes.status, 200);
+    ok((shotRes.headers.get('content-type') || '').startsWith('image/png'));
+
+    // 未知 API 返回 JSON 404
+    const nf = await api('/api/unknown');
+    eq(nf.status, 404);
+    eq(nf.body, { ok: false, error: 'not found' });
+
+    // CORS：允许本机来源与 GitHub Pages，拒绝其他来源
+    const pre = await api('/api/jobs/sync', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://localhost:5173',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Private-Network': 'true',
+      },
+    });
+    eq(pre.status, 204);
+    eq(pre.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+    eq(pre.headers.get('access-control-allow-private-network'), 'true');
+    const gh = await api('/api/health', { headers: { Origin: 'https://stellar1024.github.io' } });
+    eq(gh.headers.get('access-control-allow-origin'), 'https://stellar1024.github.io');
+    const fileOrigin = await api('/api/health', { headers: { Origin: 'null' } });
+    eq(fileOrigin.headers.get('access-control-allow-origin'), 'null');
+    const evil = await api('/api/health', { headers: { Origin: 'https://evil.example' } });
+    eq(evil.headers.get('access-control-allow-origin'), null);
+
+    // 同步参数校验与清洗
+    eq((await postJson('/api/jobs/sync', { nope: true })).status, 400);
+    const badJson = await fetch(`${base}/api/jobs/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{oops' });
+    eq(badJson.status, 400);
+
+    const weeklyTime = (() => {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    })();
+    // 躲开分钟末尾，保证每周任务在当前分钟内可被调度到
+    while (new Date().getSeconds() > 50) await sleep(300);
+    const syncRes = await postJson('/api/jobs/sync', {
+      jobs: [
+        { id: 'reminder:a', kind: 'weekly', time: weeklyTime, days: [1, 2, 3, 4, 5, 6, 7], title: '午休结束', body: '该回去上班了' },
+        { id: 'bad-time', kind: 'weekly', time: '25:99', days: [1], title: 'x', body: '' },
+        { id: 'bad-days', kind: 'weekly', time: '09:00', days: [], title: 'x', body: '' },
+        { id: 'bad-kind', kind: 'once', dueAt: 'not-a-date', title: 'x', body: '' },
+        { id: 'dup', kind: 'weekly', time: '22:15', days: [1, 1, 2, 9], title: '去重', body: 'b' },
+        { id: 'dup', kind: 'weekly', time: '23:15', days: [3], title: '重复 id 应忽略', body: 'b' },
+      ],
+    });
+    eq(syncRes.status, 200);
+    eq(syncRes.body.ok, true);
+    eq(syncRes.body.count, 2);
+    let jobs = await jobsNow();
+    eq(jobs.map((j) => j.id), ['reminder:a', 'dup']);
+    eq(jobs[1], { id: 'dup', kind: 'weekly', time: '22:15', days: [1, 2], title: '去重', body: 'b' });
+    ok(jobs[0].days.length === 7);
+    // 持久化到磁盘
+    eq(JSON.parse(fs.readFileSync(path.join(dataDir, 'jobs.json'), 'utf8')).length, 2);
+
+    // 每周任务到点触发，且同一分钟只触发一次
+    await waitFor(() => readLog().some((e) => e.jobId === 'reminder:a'), { desc: '每周提醒触发' });
+    let entry = readLog().find((e) => e.jobId === 'reminder:a');
+    eq(entry.title, '午休结束');
+    eq(entry.body, '该回去上班了');
+    eq(entry.kind, 'weekly');
+    await sleep(1300);
+    eq(readLog().filter((e) => e.jobId === 'reminder:a').length, 1);
+
+    // 一次性任务：到点触发并自动清理
+    const due = new Date(Date.now() + 1200).toISOString();
+    eq((await postJson('/api/jobs/sync', {
+      jobs: [{ id: 'timer:countdown', kind: 'once', dueAt: due, title: '倒计时结束', body: '「泡茶」到时间了。' }],
+    })).body.count, 1);
+    jobs = await jobsNow();
+    eq(jobs.length, 1);
+    eq(jobs[0].kind, 'once');
+    eq(jobs[0].dueAt, due);
+    ok(!readLog().some((e) => e.jobId === 'timer:countdown'));
+    await waitFor(() => readLog().some((e) => e.jobId === 'timer:countdown'), { desc: '一次性计时任务触发' });
+    entry = readLog().find((e) => e.jobId === 'timer:countdown');
+    eq(entry.title, '倒计时结束');
+    ok(entry.body.includes('泡茶'));
+    eq(entry.kind, 'once');
+    await waitFor(async () => (await jobsNow()).length === 0, { desc: '一次性任务清理' });
+    await sleep(1100);
+    eq(readLog().filter((e) => e.jobId === 'timer:countdown').length, 1, '一次性任务不应重复通知');
+    const fired = JSON.parse(fs.readFileSync(path.join(dataDir, 'fired.json'), 'utf8'));
+    ok(fired['once:timer:countdown'] === `${due}|once`);
+
+    // 到点瞬间被客户端移除的任务：服务补发一次（模拟页面开着时计时器结束并同步空列表）
+    const due2 = new Date().toISOString();
+    await postJson('/api/jobs/sync', {
+      jobs: [{ id: 'timer:countdown', kind: 'once', dueAt: due2, title: '倒计时结束', body: '「写周报」到时间了。' }],
+    });
+    await postJson('/api/jobs/sync', { jobs: [] });
+    await waitFor(() => readLog().filter((e) => e.jobId === 'timer:countdown').length === 2, { desc: '补发被移除的到期任务' });
+    entry = readLog().filter((e) => e.jobId === 'timer:countdown')[1];
+    ok(entry.body.includes('写周报'));
+    eq(entry.relayed, true);
+    await sleep(1100);
+    eq(readLog().filter((e) => e.jobId === 'timer:countdown').length, 2, '补发通知不重复');
+    // 未到期的任务被移除则不应补发
+    const due3 = new Date(Date.now() + 60000).toISOString();
+    await postJson('/api/jobs/sync', {
+      jobs: [{ id: 'timer:countdown', kind: 'once', dueAt: due3, title: '倒计时结束', body: '未到期' }],
+    });
+    await postJson('/api/jobs/sync', { jobs: [] });
+    await sleep(1200);
+    eq(readLog().filter((e) => e.jobId === 'timer:countdown').length, 2, '未到期任务移除后不补发');
+
+    // 测试通知接口
+    const notifyRes = await postJson('/api/notify', { title: '测试通知', body: '来自单元测试' });
+    eq(notifyRes.status, 200);
+    eq(notifyRes.body.ok, true);
+    ok('platform' in notifyRes.body);
+    entry = readLog().find((e) => e.jobId === 'test');
+    eq(entry.title, '测试通知');
+    eq(entry.body, '来自单元测试');
+
+    // 数据目录持久化：重启服务后任务与触发记录仍在
+    child.kill();
+    await new Promise((resolve) => child.once('exit', resolve));
+    const child2 = spawn(process.execPath, [path.join(ROOT, 'server', 'local-service.mjs'), '--port', String(port), '--no-open'], {
+      env: { ...process.env, AA_NO_OPEN: '1', AA_NO_SYSTEM_NOTIFY: '1', AA_DATA_DIR: dataDir },
+      stdio: 'ignore',
+    });
+    try {
+      await waitFor(async () => (await api('/api/health')).body.ok, { desc: '重启后服务就绪' });
+      // 重启后触发记录仍有效，同一每周任务在同一分钟不会重复触发
+      eq((await jobsNow()).length, 0);
+    } finally {
+      child2.kill();
+      await new Promise((resolve) => child2.once('exit', resolve));
+    }
+  } finally {
+    if (child.exitCode === null) child.kill();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                                   执行                                      */
+/* -------------------------------------------------------------------------- */
+let passed = 0;
+const failures = [];
+for (const t of TESTS) {
+  if (t.section) {
+    console.log(`\n${t.section}`);
+    continue;
+  }
+  try {
+    await t.fn();
+    passed += 1;
+    console.log(`  ✓ ${t.name}`);
+  } catch (err) {
+    failures.push({ name: t.name, err });
+    console.log(`  ✗ ${t.name}`);
+    console.log(`    ${String(err && err.message ? err.message : err).split('\n').join('\n    ')}`);
+  }
+}
+
+console.log(`\n===== 单元测试：${passed} 项通过，${failures.length} 项失败 =====`);
+if (failures.length) {
+  for (const f of failures) console.log(`  FAILED: ${f.name}`);
+  process.exit(1);
+}

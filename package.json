@@ -1,0 +1,22 @@
+{
+  "name": "attendance-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "考勤统计助手 —— 本地优先的个人考勤工作台：打卡截图本地 OCR、规则化工时计算、IndexedDB 存储、离线可用。",
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server/local-service.mjs",
+    "serve": "node server/local-service.mjs --no-open",
+    "test": "node tests/run.mjs",
+    "icons": "python3 scripts/generate-icons.py"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/stellar1024/attendance-assistant.git"
+  },
+  "homepage": "https://stellar1024.github.io/attendance-assistant/"
+}

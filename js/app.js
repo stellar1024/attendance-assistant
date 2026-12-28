@@ -1,0 +1,975 @@
+/**
+ * 考勤统计助手 · 应用主控
+ * 负责：本地数据装载、路由、外壳（侧栏/顶栏）、主题与语言、视图切换、
+ * 本机提醒服务同步、计时器 tick、锁屏、首次引导、备份导出与 CSV。
+ * 所有数据只保存在当前浏览器的 IndexedDB 中，不上传任何服务器。
+ */
+import { icon, brandMark, BRAND_FAVICON } from './icons.js';
+import { APP_VERSION, createDefaultSettings, normalizeSettings, clone } from './defaults.js';
+import {
+  loadAll, saveSettings as dbSaveSettings, putRecord, putRecords as dbPutRecords, deleteRecord as dbDeleteRecord,
+  clearRecords, replaceAll, buildBackupPayload,
+} from './db.js';
+import {
+  t, setLocale, applyI18n, fmtDate, fileStamp, weekdayShort, statusLabel, leaveTypeLabel, leaveModeLabel,
+  typeLabel, dayKindLabel, sourceLabel,
+} from './i18n.js';
+import { createEngine, todayStr, isoWeekday, addDays, timeToMinutes, minutesToTime } from './calc.js';
+import { escapeHtml, openModal, toast, downloadText, qsa } from './ui.js';
+import { createDemoData } from './demo.js';
+import * as notify from './notify.js';
+import {
+  loadRuntime, saveRuntime, defaultRuntime, tickRuntime, playChime, RUNTIME_KEY,
+} from './runtime.js';
+import { openRecordEditor } from './record-editor.js';
+import { openOcrModal } from './ocr-modal.js';
+import { renderDashboard } from './views/dashboard.js';
+import { renderRecords } from './views/records.js';
+import { renderAnalytics } from './views/analytics.js';
+import { renderTools } from './views/tools.js';
+import { renderSettings } from './views/settings.js';
+
+const ROUTES = ['dashboard', 'records', 'analytics', 'tools', 'settings'];
+const SETTINGS_TABS = ['rules', 'appearance', 'links', 'data', 'notify'];
+const DEFAULT_WORK = (() => {
+  const d = createDefaultSettings();
+  return { work: d.work, payday: d.payday };
+})();
+
+const state = {
+  settings: null,
+  records: [],
+  recordsByDate: new Map(),
+  engine: null,
+  locale: 'zh',
+  ui: {},
+  route: { name: 'dashboard', sub: '' },
+  runtime: null,
+  booted: false,
+  cleanup: null,
+};
+
+const els = {};
+
+/* ========================================================================== */
+/*                                  工具函数                                   */
+/* ========================================================================== */
+
+function parseHash() {
+  const raw = (location.hash || '#/dashboard').replace(/^#\/?/, '');
+  const [nameRaw, subRaw] = raw.split('/');
+  let name = nameRaw || 'dashboard';
+  if (name === 'calendar') name = 'records';
+  if (!ROUTES.includes(name)) name = 'dashboard';
+  return { name, sub: subRaw || '' };
+}
+
+function sortRecords(list) {
+  return [...list].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function rebuildDerived() {
+  state.records = sortRecords(state.records);
+  state.recordsByDate = new Map(state.records.map((r) => [r.date, r]));
+  state.engine = createEngine(state.settings);
+}
+
+function resolvedTheme() {
+  const th = state.settings?.theme || 'system';
+  if (th === 'system') {
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return th === 'dark' ? 'dark' : 'light';
+}
+
+function applyTheme() {
+  const resolved = resolvedTheme();
+  document.documentElement.dataset.theme = resolved;
+  const meta = document.getElementById('meta-theme-color');
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0d0e10' : '#f4f5f7');
+  const ti = document.getElementById('theme-ic');
+  if (ti) ti.innerHTML = icon(resolved === 'dark' ? 'moon' : 'sun', 18);
+}
+
+function applyFavicon() {
+  const logo = state.settings?.logo;
+  const href = logo || BRAND_FAVICON;
+  let link = document.getElementById('favicon-svg');
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'icon';
+    link.id = 'favicon-svg';
+    document.head.appendChild(link);
+  }
+  link.removeAttribute('type');
+  link.href = href;
+  const png = document.getElementById('favicon-png');
+  if (png && logo) png.remove();
+  const apple = document.querySelector('link[rel="apple-touch-icon"]');
+  if (apple && logo) apple.href = logo;
+}
+
+function applyShell() {
+  if (!state.settings) return;
+  const logoHtml = brandMark(40, { logo: state.settings.logo, rounded: 12 });
+  if (els.brandLogo) els.brandLogo.innerHTML = logoHtml;
+  if (els.sidebarVersion) els.sidebarVersion.textContent = `v${APP_VERSION}`;
+  applyFavicon();
+
+  const navName = state.route.name;
+  qsa('[data-nav-link]').forEach((a) => {
+    const active = a.dataset.navLink === navName;
+    a.classList.toggle('active', active);
+    if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  const title = t(`nav.${navName}`);
+  if (els.pageTitle) els.pageTitle.textContent = title;
+  document.title = navName === 'dashboard' ? `${t('app.name')} · ${t('app.tagline')}` : `${title} · ${t('app.name')}`;
+}
+
+function applyServiceUi() {
+  const svc = notify.getServiceState();
+  if (!els.svcChip) return;
+  const st = !svc.checkedAt ? 'checking' : svc.connected ? 'online' : 'offline';
+  els.svcChip.dataset.svcState = st;
+  const text = t(st === 'online' ? 'top.connected' : st === 'offline' ? 'top.disconnected' : 'top.checking');
+  if (els.svcChipText) els.svcChipText.textContent = text;
+  els.svcChip.setAttribute('title', text);
+}
+
+function translateStatic() {
+  applyI18n(document);
+  if (els.localeBadge) els.localeBadge.textContent = state.locale === 'en' ? 'EN' : '中';
+  applyServiceUi();
+  applyShell();
+}
+
+/* ========================================================================== */
+/*                                    ctx                                     */
+/* ========================================================================== */
+
+let syncTimer = null;
+
+function syncJobsNow() {
+  if (!state.settings) return Promise.resolve({ ok: false });
+  return notify.syncJobs(state.settings, state.runtime);
+}
+
+function syncJobsSoon(delay = 450) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { syncJobsNow(); }, delay);
+}
+
+function currentSettingsTab() {
+  return state.ui.settings?.tab || 'rules';
+}
+
+function setHash(hash) {
+  const target = hash.startsWith('#') ? hash : `#/${hash}`;
+  if (location.hash === target) renderView();
+  else location.hash = target;
+}
+
+const ctx = {
+  get container() { return els.main; },
+  get settings() { return state.settings; },
+  get records() { return state.records; },
+  get recordsByDate() { return state.recordsByDate; },
+  get engine() { return state.engine; },
+  get locale() { return state.locale; },
+  get ui() { return state.ui; },
+  get runtime() { return state.runtime; },
+  get defaultWorkSettings() { return DEFAULT_WORK; },
+  now: () => new Date(),
+  toast,
+
+  refresh(opts = {}) { renderView(opts); },
+  navigate(hash) { closeSidebar(); setHash(hash); },
+
+  async saveSettings(next, opts = {}) {
+    const normalized = normalizeSettings(next);
+    state.settings = normalized;
+    state.engine = createEngine(normalized);
+    await dbSaveSettings(normalized);
+    if (opts.shell) {
+      state.locale = normalized.locale;
+      setLocale(state.locale);
+      applyTheme();
+      translateStatic();
+    }
+    syncJobsSoon();
+    return normalized;
+  },
+
+  async saveRecord(rec) {
+    await putRecord(rec);
+    const map = new Map(state.recordsByDate);
+    map.set(rec.date, rec);
+    state.records = sortRecords([...map.values()]);
+    state.recordsByDate = map;
+    renderView({ keepScroll: true });
+  },
+
+  async deleteRecord(date) {
+    await dbDeleteRecord(date);
+    state.records = state.records.filter((r) => r.date !== date);
+    rebuildDerived();
+    renderView({ keepScroll: true });
+  },
+
+  async putRecords(list) {
+    if (!Array.isArray(list) || !list.length) return;
+    await dbPutRecords(list);
+    const map = new Map(state.recordsByDate);
+    for (const r of list) map.set(r.date, r);
+    state.records = sortRecords([...map.values()]);
+    state.recordsByDate = map;
+    renderView({ keepScroll: true });
+  },
+
+  openRecordsForDate(date) {
+    const month = String(date || todayStr()).slice(0, 7);
+    if (!state.ui.records) state.ui.records = { view: 'table', month, filter: 'all' };
+    state.ui.records.month = month;
+    state.ui.records.view = 'table';
+    state.ui.records.filter = 'all';
+    if (parseHash().name === 'records') renderView();
+    else setHash('#/records');
+  },
+
+  async exportBackup() {
+    const payload = buildBackupPayload(state.settings, state.records);
+    downloadText(JSON.stringify(payload, null, 2), t('export.backupName', { stamp: fileStamp() }), 'application/json');
+    const next = clone(state.settings);
+    next.lastBackupAt = new Date().toISOString();
+    state.settings = normalizeSettings(next);
+    await dbSaveSettings(state.settings);
+    return payload;
+  },
+
+  async exportCsv(scope = 'all') {
+    return exportCsvFile(scope);
+  },
+
+  async restoreFromBackup({ settings: backupSettings, records, mode = 'merge' }) {
+    const incoming = sortRecords((records || []).filter((r) => r && r.date));
+    if (mode === 'replace') {
+      const next = normalizeSettings({ ...(backupSettings || state.settings), onboarded: true });
+      await replaceAll({ settings: next, records: incoming });
+      state.settings = next;
+      state.records = incoming;
+    } else {
+      await dbPutRecords(incoming);
+      const map = new Map(state.recordsByDate);
+      for (const r of incoming) map.set(r.date, r);
+      state.records = sortRecords([...map.values()]);
+    }
+    rebuildDerived();
+    state.locale = state.settings.locale;
+    setLocale(state.locale);
+    resetUiForData();
+    applyTheme();
+    translateStatic();
+    syncJobsSoon();
+    renderView();
+  },
+
+  async clearAllRecords() {
+    await clearRecords();
+    state.records = [];
+    state.recordsByDate = new Map();
+    resetUiForData();
+    renderView({ keepScroll: true });
+  },
+
+  async factoryReset() {
+    const fresh = normalizeSettings({ ...createDefaultSettings(), onboarded: true });
+    await replaceAll({ settings: fresh, records: [] });
+    state.settings = fresh;
+    state.records = [];
+    rebuildDerived();
+    state.runtime = defaultRuntime();
+    saveRuntime(state.runtime);
+    try { localStorage.removeItem(RUNTIME_KEY); saveRuntime(state.runtime); } catch { /* ignore */ }
+    state.ui = {};
+    state.locale = fresh.locale;
+    setLocale(state.locale);
+    applyTheme();
+    translateStatic();
+    syncJobsSoon(100);
+    renderView();
+  },
+
+  async loadDemo() {
+    const demo = createDemoData(state.settings, ctx.now());
+    const next = normalizeSettings(demo.settings);
+    const records = sortRecords(demo.records);
+    await replaceAll({ settings: next, records });
+    state.settings = next;
+    state.records = records;
+    rebuildDerived();
+    state.ui = {};
+    resetUiForData();
+    state.locale = next.locale;
+    setLocale(state.locale);
+    applyTheme();
+    translateStatic();
+    syncJobsSoon();
+    renderView();
+  },
+
+  openCalcSheet,
+  lockScreen,
+  persistRuntime() {
+    saveRuntime(state.runtime);
+    syncJobsSoon();
+  },
+  syncJobsSoon,
+  getServiceState: () => notify.getServiceState(),
+
+  async recheckService() {
+    const ok = await notify.checkService(state.settings);
+    applyServiceUi();
+    if (ok) await syncJobsNow();
+    return ok;
+  },
+
+  async testNotification() {
+    return notify.sendTestNotification(state.settings);
+  },
+};
+
+function resetUiForData() {
+  const keepSettingsTab = state.ui.settings;
+  const today = todayStr();
+  const month = today.slice(0, 7);
+  state.ui = {
+    records: { view: 'calendar', month, filter: 'all' },
+    analytics: { mode: 'month', month, year: Number(today.slice(0, 4)) },
+    dashMonth: month,
+  };
+  if (keepSettingsTab) state.ui.settings = keepSettingsTab;
+  else state.ui.settings = { tab: 'rules', holidayYear: new Date().getFullYear() };
+}
+
+/* ========================================================================== */
+/*                                  渲染视图                                   */
+/* ========================================================================== */
+
+const VIEW_RENDERERS = {
+  dashboard: renderDashboard,
+  records: renderRecords,
+  analytics: renderAnalytics,
+  tools: renderTools,
+  settings: renderSettings,
+};
+
+function renderView({ keepScroll = false } = {}) {
+  if (!state.settings) return;
+  const main = els.main;
+  const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+
+  if (typeof state.cleanup === 'function') {
+    try { state.cleanup(); } catch { /* ignore */ }
+  }
+  state.cleanup = null;
+  main.onclick = null;
+  main.onchange = null;
+  main.oninput = null;
+
+  const route = parseHash();
+  state.route = route;
+  if (route.name === 'settings' && route.sub) {
+    const tab = route.sub.split('?')[0];
+    if (SETTINGS_TABS.includes(tab)) {
+      if (!state.ui.settings) state.ui.settings = { tab, holidayYear: new Date().getFullYear() };
+      state.ui.settings.tab = tab;
+    }
+  }
+
+  if (keepScroll) document.documentElement.classList.add('no-view-anim');
+  applyTheme();
+  applyShell();
+  applyServiceUi();
+
+  let cleanup = null;
+  try {
+    cleanup = VIEW_RENDERERS[route.name](ctx);
+  } catch (err) {
+    console.error('[attendance] view render failed', err);
+    main.innerHTML = `<div class="view"><div class="card"><div class="empty"><div class="empty-title">渲染出错</div><p class="empty-sub">${escapeHtml(String(err?.message || err))}</p></div></div></div>`;
+  }
+  if (typeof cleanup === 'function') state.cleanup = cleanup;
+  window.scrollTo(0, keepScroll ? scrollY : 0);
+  if (keepScroll) {
+    requestAnimationFrame(() => document.documentElement.classList.remove('no-view-anim'));
+  }
+}
+
+/* ========================================================================== */
+/*                                   侧栏 / 顶栏                                */
+/* ========================================================================== */
+
+function openSidebar() {
+  els.sidebar.classList.add('open');
+  els.sidebarScrim.hidden = false;
+  requestAnimationFrame(() => els.sidebarScrim.classList.add('show'));
+  document.body.classList.add('nav-open');
+  els.menuBtn?.setAttribute('aria-expanded', 'true');
+}
+
+function closeSidebar() {
+  if (!els.sidebar.classList.contains('open')) return;
+  els.sidebar.classList.remove('open');
+  els.sidebarScrim.classList.remove('show');
+  document.body.classList.remove('nav-open');
+  els.menuBtn?.setAttribute('aria-expanded', 'false');
+  setTimeout(() => { if (!els.sidebar.classList.contains('open')) els.sidebarScrim.hidden = true; }, 260);
+}
+
+function bindShell() {
+  qsa('[data-icon]').forEach((el) => {
+    el.innerHTML = icon(el.dataset.icon || 'info', Number(el.dataset.iconSize) || 18);
+  });
+
+  els.menuBtn.addEventListener('click', openSidebar);
+  els.sidebarClose.addEventListener('click', closeSidebar);
+  els.sidebarScrim.addEventListener('click', closeSidebar);
+  els.nav.addEventListener('click', (e) => {
+    if (e.target.closest('a')) closeSidebar();
+  });
+
+  els.quickOcr.addEventListener('click', () => { closeSidebar(); openOcrModal(ctx); });
+  els.quickAdd.addEventListener('click', () => {
+    closeSidebar();
+    const today = todayStr(ctx.now());
+    openRecordEditor(ctx, { date: today, record: ctx.recordsByDate.get(today) || null, isNew: !ctx.recordsByDate.get(today) });
+  });
+  els.sidebarAbout.addEventListener('click', () => { closeSidebar(); openCalcSheet(); });
+
+  els.svcChip.addEventListener('click', () => ctx.navigate('#/settings/notify'));
+
+  els.themeBtn.addEventListener('click', async () => {
+    const next = resolvedTheme() === 'dark' ? 'light' : 'dark';
+    const s = clone(ctx.settings);
+    s.theme = next;
+    await ctx.saveSettings(s, { shell: true });
+    renderView({ keepScroll: true });
+  });
+
+  els.localeBtn.addEventListener('click', async () => {
+    const s = clone(ctx.settings);
+    s.locale = ctx.locale === 'zh' ? 'en' : 'zh';
+    await ctx.saveSettings(s, { shell: true });
+    renderView({ keepScroll: true });
+  });
+}
+
+/* ========================================================================== */
+/*                                路由与滚动                                   */
+/* ========================================================================== */
+
+function onHashChange() {
+  closeSidebar();
+  renderView();
+}
+
+function bindWindow() {
+  window.addEventListener('hashchange', onHashChange);
+
+  const onScroll = () => {
+    els.topbar?.classList.toggle('scrolled', window.scrollY > 4);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  if (mq && mq.addEventListener) {
+    mq.addEventListener('change', () => {
+      if (state.settings?.theme !== 'system') return;
+      applyTheme();
+      if (state.route.name === 'analytics') renderView({ keepScroll: true });
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.sidebar.classList.contains('open')) closeSidebar();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      refreshServiceSoon();
+      tickAll();
+    }
+  });
+  window.addEventListener('focus', refreshServiceSoon);
+
+  notify.onServiceChange(() => {
+    applyServiceUi();
+    if (!state.booted) return;
+    if (state.route.name === 'tools' || (state.route.name === 'settings' && currentSettingsTab() === 'notify')) {
+      renderView({ keepScroll: true });
+    }
+  });
+}
+
+/* ========================================================================== */
+/*                                本地服务轮询                                 */
+/* ========================================================================== */
+
+let serviceTimer = null;
+let serviceRefreshTimer = null;
+
+function refreshServiceSoon() {
+  clearTimeout(serviceRefreshTimer);
+  serviceRefreshTimer = setTimeout(() => { syncJobsNow(); }, 60);
+}
+
+function startServiceLoop() {
+  syncJobsSoon(80);
+  clearInterval(serviceTimer);
+  serviceTimer = setInterval(() => {
+    if (document.hidden) return;
+    syncJobsNow();
+  }, 15000);
+}
+
+/* ========================================================================== */
+/*                              计时器 / 提醒调度                               */
+/* ========================================================================== */
+
+let runtimeTimer = null;
+let lastReminderKey = '';
+
+function asyncNotify(title, body, tag) {
+  try {
+    const p = notify.showBrowserNotification(title, body, tag);
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch { /* ignore */ }
+}
+
+function handleEnded(ended, { silentChime = false } = {}) {
+  if (!ended || !ended.length) return;
+  if (!silentChime) { try { playChime(); } catch { /* ignore */ } }
+  for (const ev of ended) {
+    if (ev.type === 'pomodoro') {
+      const isFocus = ev.endedMode === 'focus';
+      const title = t(isFocus ? 'tools.pomodoroDoneTitle' : 'tools.breakDoneTitle');
+      const task = String(state.runtime?.pomodoro?.task || '').trim();
+      const base = t(isFocus ? 'tools.pomodoroDoneBody' : 'tools.breakDoneBody');
+      const body = isFocus && task ? `${base} · ${task}` : base;
+      toast(`${title} · ${body}`, 'success', 6500);
+      if (!notify.getServiceState().connected) asyncNotify(title, body, `timer-pomodoro-${Date.now()}`);
+    } else if (ev.type === 'countdown') {
+      const title = t('tools.countdownDoneTitle');
+      const label = String(state.runtime?.countdown?.label || '').trim() || t('tools.countdownDefault');
+      const body = t('tools.countdownDoneBody', { label });
+      toast(`${title} · ${body}`, 'success', 6500);
+      if (!notify.getServiceState().connected) asyncNotify(title, body, `timer-countdown-${Date.now()}`);
+    }
+  }
+  syncJobsSoon(120);
+  if (state.booted && state.route.name === 'tools') renderView({ keepScroll: true });
+}
+
+function tickAll() {
+  if (!state.runtime) return;
+  const now = new Date();
+  const ended = tickRuntime(state.runtime, now);
+  saveRuntime(state.runtime);
+  if (ended.length) handleEnded(ended);
+
+  /* 浏览器兜底提醒：本机服务在线时由 startServiceLoop / 服务触发，不重复弹 */
+  if (state.settings && !notify.getServiceState().connected) {
+    const today = todayStr(now);
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const key = `${today}:${nowMin}`;
+    if (key !== lastReminderKey) {
+      lastReminderKey = key;
+      notify.tickBrowserReminders(state.settings, today, nowMin, isoWeekday(today)).then((fired) => {
+        for (const f of fired) toast(`${f.title} · ${f.body}`, 'info', 5200);
+      }).catch(() => {});
+    }
+  }
+
+  window.dispatchEvent(new CustomEvent('aa:tick', { detail: { now: now.getTime() } }));
+}
+
+function startRuntimeLoop() {
+  const boot = loadRuntime(new Date());
+  state.runtime = boot.runtime;
+  clearInterval(runtimeTimer);
+  runtimeTimer = setInterval(tickAll, 500);
+  if (boot.ended && boot.ended.length) {
+    setTimeout(() => handleEnded(boot.ended, { silentChime: true }), 600);
+  }
+}
+
+/* ========================================================================== */
+/*                                   锁屏                                      */
+/* ========================================================================== */
+
+let lockTicker = null;
+let lockKeyHandler = null;
+
+function lockScreen() {
+  if (els.lockRoot.childElementCount) return;
+  const now = new Date();
+  const today = todayStr(now);
+  const logo = state.settings?.logo;
+  els.lockRoot.innerHTML = `
+    <div class="lock-screen" data-lock-screen role="dialog" aria-modal="true" aria-label="${escapeHtml(t('tools.locked'))}">
+      <span class="lock-logo">${brandMark(76, { logo, rounded: 21 })}</span>
+      <div class="lock-app">${escapeHtml(t('app.name'))}</div>
+      <div class="lock-clock" data-lock-clock>${minutesToTime(now.getHours() * 60 + now.getMinutes())}</div>
+      <div class="lock-date">${escapeHtml(fmtDate(today, 'long'))}</div>
+      <span class="lock-state">${icon('lock', 13)} ${escapeHtml(t('tools.locked'))}</span>
+      <button type="button" class="lock-btn" data-lock-unlock>${icon('lock', 16)} ${escapeHtml(t('tools.unlock'))}</button>
+      <div class="lock-hint">${escapeHtml(t('tools.unlockHint'))}</div>
+    </div>`;
+  document.body.classList.add('is-locked');
+  els.lockRoot.hidden = false;
+  try { els.lockRoot.querySelector('[data-lock-unlock]')?.focus({ preventScroll: true }); } catch { /* ignore */ }
+
+  const screen = els.lockRoot.querySelector('[data-lock-screen]');
+  const clock = els.lockRoot.querySelector('[data-lock-clock]');
+  lockTicker = setInterval(() => {
+    const n = new Date();
+    if (clock) clock.textContent = minutesToTime(n.getHours() * 60 + n.getMinutes());
+  }, 1000);
+  lockKeyHandler = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      unlockScreen();
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+    }
+  };
+  document.addEventListener('keydown', lockKeyHandler, true);
+  screen.addEventListener('click', unlockScreen);
+}
+
+function unlockScreen() {
+  clearInterval(lockTicker);
+  if (lockKeyHandler) document.removeEventListener('keydown', lockKeyHandler, true);
+  els.lockRoot.innerHTML = '';
+  els.lockRoot.hidden = true;
+  document.body.classList.remove('is-locked');
+}
+
+/* ========================================================================== */
+/*                                计算口径弹窗                                  */
+/* ========================================================================== */
+
+function openCalcSheet() {
+  const items = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `
+    <div class="calc-sheet-item">
+      <h3>${escapeHtml(t(`calc.r${i}t`))}</h3>
+      <p>${escapeHtml(t(`calc.r${i}`))}</p>
+    </div>`).join('');
+  openModal({
+    title: t('calc.title'),
+    icon: 'help',
+    size: 'lg',
+    body: `
+      <p class="calc-sheet-intro">${escapeHtml(t('calc.intro'))}</p>
+      <div class="calc-sheet-list">${items}</div>
+      <p class="calc-sheet-foot">${escapeHtml(t('calc.ruleFootnote'))}</p>`,
+    footer: `<button type="button" class="btn btn-primary" data-modal-close>${escapeHtml(t('common.close'))}</button>`,
+  });
+}
+
+/* ========================================================================== */
+/*                                   首次引导                                  */
+/* ========================================================================== */
+
+function openOnboarding() {
+  const s = state.settings;
+  const now = ctx.now();
+  const today = todayStr(now);
+  const hours = (s.work.standardMinutes / 60).toFixed(s.work.standardMinutes % 60 === 0 ? 0 : 1);
+  const body = `
+    <div class="onboard-hero">
+      <span class="onboard-hero-mark">${brandMark(54, { logo: s.logo, rounded: 16 })}</span>
+      <div>
+        <div class="onboard-step">${escapeHtml(t('onboarding.step'))}</div>
+        <div class="onboard-hero-title">${escapeHtml(t('onboarding.sub'))}</div>
+      </div>
+    </div>
+    <div class="form-stack">
+      <label class="field">
+        <span class="field-label">${escapeHtml(t('onboarding.name'))}</span>
+        <input type="text" class="input" data-ob="name" maxlength="24" placeholder="${escapeHtml(t('onboarding.namePh'))}" value="${escapeHtml(s.profile?.name || '')}" autocomplete="off" autofocus>
+      </label>
+      <div class="form-grid two">
+        <label class="field"><span class="field-label">${escapeHtml(t('onboarding.start'))}</span><input type="time" class="input" data-ob="start" value="${escapeHtml(s.work.start)}"></label>
+        <label class="field"><span class="field-label">${escapeHtml(t('onboarding.end'))}</span><input type="time" class="input" data-ob="end" value="${escapeHtml(s.work.end)}"></label>
+        <label class="field"><span class="field-label">${escapeHtml(t('onboarding.standard'))}</span><input type="number" class="input" data-ob="standard" min="0.5" max="24" step="0.5" value="${hours}"></label>
+        <label class="field"><span class="field-label">${escapeHtml(t('onboarding.payday'))}</span><input type="number" class="input" data-ob="payday" min="1" max="31" step="1" value="${Number(s.payday?.day) || 10}"></label>
+      </div>
+      <label class="field">
+        <span class="field-label">${escapeHtml(t('onboarding.tracking'))}</span>
+        <input type="date" class="input" data-ob="tracking" value="${escapeHtml(s.trackingStartDate || today)}" max="${today}">
+      </label>
+      <p class="field-hint">${escapeHtml(t('onboarding.trackingHint'))}</p>
+    </div>`;
+  const footer = `
+    <button type="button" class="btn btn-ghost" data-ob-action="skip">${escapeHtml(t('onboarding.skip'))}</button>
+    <span class="flex-spacer"></span>
+    <button type="button" class="btn btn-soft" data-ob-action="demo">${icon('sparkles', 15)} ${escapeHtml(t('onboarding.demo'))}</button>
+    <button type="button" class="btn btn-primary" data-ob-action="begin">${icon('check', 16)} ${escapeHtml(t('onboarding.begin'))}</button>`;
+  const ctrl = openModal({
+    title: t('onboarding.title'),
+    icon: 'sparkles',
+    size: 'md',
+    className: 'onboard-modal',
+    dismissible: false,
+    body,
+    footer,
+  });
+  const modal = ctrl.modal;
+  const val = (f) => modal.querySelector(`[data-ob="${f}"]`)?.value ?? '';
+
+  modal.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-ob-action]');
+    if (!btn) return;
+    const action = btn.dataset.obAction;
+    if (action === 'skip') {
+      const next = clone(state.settings);
+      next.onboarded = true;
+      await ctx.saveSettings(next, { shell: false });
+      ctrl.close();
+      renderView({ keepScroll: true });
+      return;
+    }
+    if (action === 'demo') {
+      ctrl.close();
+      await ctx.loadDemo();
+      toast(t('data.demoDone'), 'success');
+      return;
+    }
+    if (action === 'begin') {
+      const start = val('start');
+      const end = val('end');
+      const sm = timeToMinutes(start);
+      const em = timeToMinutes(end);
+      const stdH = Number(val('standard'));
+      const payday = Number(val('payday'));
+      const tracking = val('tracking');
+      const okTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(start) && /^([01]\d|2[0-3]):[0-5]\d$/.test(end);
+      if (!okTime || sm === null || em === null || sm >= em
+        || !Number.isFinite(stdH) || stdH < 0.5 || stdH > 24
+        || !Number.isInteger(payday) || payday < 1 || payday > 31
+        || !/^\d{4}-\d{2}-\d{2}$/.test(tracking)) {
+        toast(t('onboarding.invalid'), 'error');
+        return;
+      }
+      const next = clone(state.settings);
+      next.profile = { ...(next.profile || {}), name: val('name').trim().slice(0, 24) };
+      next.work.start = start;
+      next.work.end = end;
+      if (timeToMinutes(next.work.flexEnd) === null || next.work.flexEnd < start || next.work.flexEnd > end) next.work.flexEnd = start;
+      next.work.standardMinutes = Math.round(stdH * 60);
+      next.payday.day = payday;
+      next.trackingStartDate = tracking;
+      next.onboarded = true;
+      await ctx.saveSettings(next, { shell: true });
+      state.ui.dashMonth = today.slice(0, 7);
+      ctrl.close();
+      renderView();
+      toast(t('onboarding.done'), 'success');
+    }
+  });
+}
+
+/* ========================================================================== */
+/*                                   CSV 导出                                  */
+/* ========================================================================== */
+
+function csvCell(v) {
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+async function exportCsvFile(scope = 'all') {
+  const now = ctx.now();
+  const today = todayStr(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const year = now.getFullYear();
+  const recs = state.records;
+  if (!recs.length) return 0;
+
+  let start = scope === 'year' ? `${year}-01-01` : recs[0].date;
+  const lastRec = recs[recs.length - 1].date;
+  let end = scope === 'year' ? `${year}-12-31` : (lastRec > today ? lastRec : today);
+  if (start > end) return 0;
+
+  const headerKeys = [
+    'export.csvHeaderDate', 'export.csvHeaderWeekday', 'export.csvHeaderType', 'export.csvHeaderDayKind',
+    'export.csvHeaderIn', 'export.csvHeaderOut', 'export.csvHeaderBreak', 'export.csvHeaderWorked',
+    'export.csvHeaderExpected', 'export.csvHeaderCounted', 'export.csvHeaderBalance', 'export.csvHeaderOvertime',
+    'export.csvHeaderLate', 'export.csvHeaderEarly', 'export.csvHeaderLeaveType', 'export.csvHeaderLeaveMinutes',
+    'export.csvHeaderStatus', 'export.csvHeaderNote', 'export.csvHeaderSource',
+  ];
+
+  const rows = [];
+  const byDate = state.recordsByDate;
+  let d = start;
+  let guard = 0;
+  while (d <= end && guard < 4000) {
+    guard += 1;
+    const rec = byDate.get(d) || null;
+    const c = state.engine.calcRecord(rec || { date: d, type: 'auto' }, today, nowMin);
+    const hasSomething = Boolean(rec) || (c.tracked && c.settled) || (c.tracked && c.meta.scheduled && d <= today);
+    if (hasSomething && (d <= today || rec)) {
+      const typeText = rec
+        ? (c.type === 'leave' ? `${leaveTypeLabel(rec.leaveType)} · ${leaveModeLabel(rec.leaveMode || 'full')}` : typeLabel(rec.type))
+        : typeLabel('auto');
+      rows.push([
+        d,
+        weekdayShort(d),
+        typeText,
+        dayKindLabel(c.meta.kind),
+        c.clockIn || '',
+        c.clockOut || '',
+        c.breakMinutes || 0,
+        c.worked || 0,
+        c.expected || 0,
+        c.counted || 0,
+        c.settled ? c.balance : '',
+        c.overtime || 0,
+        c.late || 0,
+        c.early || 0,
+        c.type === 'leave' ? leaveTypeLabel(c.leaveType) : '',
+        c.type === 'leave' ? (c.leaveApplied || c.leaveMinutes || 0) : 0,
+        statusLabel(c.status),
+        rec?.note || '',
+        rec ? sourceLabel(rec.source) : '',
+      ]);
+    }
+    d = addDays(d, 1);
+  }
+  if (!rows.length) return 0;
+
+  const csv = `\uFEFF${[headerKeys.map((k) => csvCell(t(k))).join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\r\n')}\r\n`;
+  const scopeLabel = scope === 'year' ? String(year) : t('export.csvScopeAll');
+  downloadText(csv, t('export.csvName', { scope: scopeLabel }), 'text/csv;charset=utf-8');
+  return rows.length;
+}
+
+/* ========================================================================== */
+/*                                 Service Worker                             */
+/* ========================================================================== */
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const { protocol, hostname } = location;
+  const secure = protocol === 'https:' || hostname === 'localhost' || hostname === '127.0.0.1';
+  if (!secure) return;
+  const register = () => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('[attendance] service worker registration failed', err?.message || err);
+    });
+  };
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
+}
+
+/* ========================================================================== */
+/*                                    启动                                     */
+/* ========================================================================== */
+
+function cacheEls() {
+  els.main = document.getElementById('app-main');
+  els.sidebar = document.getElementById('sidebar');
+  els.sidebarScrim = document.getElementById('sidebar-scrim');
+  els.sidebarClose = document.getElementById('sidebar-close');
+  els.nav = document.getElementById('nav');
+  els.menuBtn = document.getElementById('menu-btn');
+  els.brandLogo = document.getElementById('brand-logo');
+  els.sidebarVersion = document.getElementById('sidebar-version');
+  els.quickOcr = document.getElementById('quick-ocr');
+  els.quickAdd = document.getElementById('quick-add');
+  els.sidebarAbout = document.getElementById('sidebar-about');
+  els.pageTitle = document.getElementById('page-title');
+  els.topbar = document.getElementById('topbar');
+  els.svcChip = document.getElementById('svc-chip');
+  els.svcChipText = document.getElementById('svc-chip-text');
+  els.themeBtn = document.getElementById('theme-btn');
+  els.localeBtn = document.getElementById('locale-btn');
+  els.localeBadge = document.getElementById('locale-badge');
+  els.lockRoot = document.getElementById('lock-root');
+}
+
+async function boot() {
+  cacheEls();
+  qsa('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon || 'info', Number(el.dataset.iconSize) || 18); });
+
+  let data;
+  try {
+    data = await loadAll();
+  } catch (err) {
+    console.error('[attendance] failed to load local data', err);
+    data = { settings: createDefaultSettings(), records: [] };
+    setTimeout(() => toast(t('data.storageUnpersisted'), 'error', 5000), 400);
+  }
+  state.settings = normalizeSettings(data.settings);
+  state.records = sortRecords(data.records || []);
+  state.locale = state.settings.locale;
+  setLocale(state.locale);
+  rebuildDerived();
+  resetUiForData();
+
+  /* 应用注册的 service worker 与 PWA 元信息在一切就绪后再初始化 */
+  bindShell();
+  bindWindow();
+  applyTheme();
+  translateStatic();
+  startRuntimeLoop();
+
+  if (!location.hash) {
+    try { history.replaceState(null, '', `${location.pathname}${location.search}#/dashboard`); } catch { location.hash = '#/dashboard'; }
+  }
+  state.booted = true;
+  renderView();
+  startServiceLoop();
+  registerServiceWorker();
+
+  if (!state.settings.onboarded) {
+    openOnboarding();
+  } else if (!state.settings.profile?.name && state.records.length === 0) {
+    /* 已跳过引导且没有任何数据的用户，不再打扰 */
+  }
+}
+
+boot().catch((err) => {
+  console.error('[attendance] boot failed', err);
+  const main = document.getElementById('app-main');
+  if (main) {
+    main.innerHTML = `<div class="view"><div class="card"><div class="empty">
+      <div class="empty-ic">${icon('alert', 24)}</div>
+      <div class="empty-title">${escapeHtml(t('app.name'))}</div>
+      <p class="empty-sub">${escapeHtml(String(err?.message || err))}</p>
+      <div class="empty-extra"><button type="button" class="btn btn-primary" onclick="location.reload()">${escapeHtml(t('common.reset'))}</button></div>
+    </div></div></div>`;
+  }
+});
+
+/* 切回前台时刷新一次时间敏感内容（日期跨天等） */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !state.booted) return;
+  const today = todayStr(new Date());
+  if (state.route.name === 'dashboard' && state.ui.dashMonth && state.ui.dashMonth !== today.slice(0, 7)) {
+    state.ui.dashMonth = today.slice(0, 7);
+    renderView({ keepScroll: true });
+  }
+});
+
+/* 供调试 / 自动化测试读取的非敏感状态（不含 token，不参与业务） */
+window.__attendance = {
+  version: APP_VERSION,
+  get route() { return state.route.name; },
+  get records() { return state.records.length; },
+  get settings() { return state.settings; },
+};
