@@ -136,14 +136,24 @@ export function renderDashboard(ctx) {
       </div>
       <div class="kpi-grid">
         <div class="kpi-tile">
-          <div class="kpi-top"><span class="kpi-label">${t('dash.kpiCounted')}</span><span class="kpi-ic tone-green">${icon('clock', 17)}</span></div>
+          <div class="kpi-top"><span class="kpi-label">${t('dash.kpiTotal')}</span><span class="kpi-ic tone-green">${icon('clock', 17)}</span></div>
           <div class="kpi-value">${fmtDuration(summary.counted)}</div>
-          <div class="kpi-sub">${escapeHtml(t('dash.kpiCountedSubAvg', { e: fmtDuration(summary.expected), a: fmtDuration(summary.avgDaily) }))}</div>
+          <div class="kpi-sub">${escapeHtml(t('dash.kpiTotalSub', { raw: fmtDuration(summary.rawWorked) }))}</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-top"><span class="kpi-label">${t('dash.kpiAvgDaily')}</span><span class="kpi-ic tone-blue">${icon('chart', 17)}</span></div>
+          <div class="kpi-value">${fmtDuration(summary.avgDaily)}</div>
+          <div class="kpi-sub">${escapeHtml(t('dash.kpiAvgDailySub', { n: summary.attendanceDays }))}</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-top"><span class="kpi-label">${t('dash.kpiExpected')}</span><span class="kpi-ic tone-violet">${icon('timer', 17)}</span></div>
+          <div class="kpi-value">${fmtDuration(summary.expected)}</div>
+          <div class="kpi-sub">${escapeHtml(t('dash.kpiExpectedSub', { n: summary.settledWorkdays }))}</div>
         </div>
         <div class="kpi-tile">
           <div class="kpi-top"><span class="kpi-label">${t('dash.kpiBalance')}</span><span class="kpi-badge tone-${balanceTone === 'pos' ? 'green' : balanceTone === 'neg' ? 'red' : 'gray'}">${escapeHtml(balanceWord)}</span></div>
           <div class="kpi-value ${balanceTone === 'pos' ? 'pos' : balanceTone === 'neg' ? 'neg' : ''}">${fmtSigned(summary.balance)}</div>
-          <div class="kpi-sub">${escapeHtml(t('dash.kpiBalanceSub', { raw: fmtDuration(summary.rawWorked) }))}</div>
+          <div class="kpi-sub">${escapeHtml(t('dash.kpiBalanceSubCalc', { c: fmtDuration(summary.counted), e: fmtDuration(summary.expected) }))}</div>
         </div>
         <div class="kpi-tile">
           <div class="kpi-top"><span class="kpi-label">${t('dash.kpiAttendance')}</span><span class="kpi-ic tone-blue">${icon('calendar', 17)}</span></div>

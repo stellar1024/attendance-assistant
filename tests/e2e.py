@@ -178,6 +178,9 @@ async def run(url, args, data_dir=None):
         await page.click('[data-ob-action="begin"]')
         await page.wait_for_timeout(250)
         c.ok(await page.locator('.onboard-modal').count() == 1, '非法标准工时不会关闭引导')
+        c.eq(await page.input_value('[data-ob="start"]'), '08:00', '引导页默认上班时间 08:00')
+        c.eq(await page.input_value('[data-ob="end"]'), '17:30', '引导页默认下班时间 17:30')
+        c.eq(await page.input_value('[data-ob="payday"]'), '15', '引导页默认发薪日 15 号')
         await page.fill('[data-ob="name"]', '测试用户')
         await page.fill('[data-ob="standard"]', '8')
         await page.fill('[data-ob="payday"]', '10')
@@ -190,16 +193,20 @@ async def run(url, args, data_dir=None):
         c.eq(await page.evaluate('window.__attendance.records'), 0, '新用户初始无记录')
         c.eq(await page.evaluate('window.__attendance.settings.work.start'), '08:00', '默认上班时间为 08:00')
         c.eq(await page.evaluate('window.__attendance.settings.work.end'), '17:30', '默认下班时间为 17:30')
-        c.eq(await page.evaluate('window.__attendance.settings.work.flexEnd'), '08:30', '默认弹性截止为 08:30')
+        c.eq(await page.evaluate('window.__attendance.settings.work.flexEnd'), '09:00', '默认弹性截止为 09:00')
+        default_rules = await page.evaluate("() => { const w = window.__attendance.settings.work; return { be: w.breakEnabled, bs: w.breakStart, bend: w.breakEnd, b2e: w.break2Enabled, b2s: w.break2Start, b2end: w.break2End }; }")
+        c.eq(default_rules, {'be': True, 'bs': '12:00', 'bend': '13:30', 'b2e': True, 'b2s': '17:30', 'b2end': '18:00'}, '默认两个休息时段均已开启（12:00–13:30、17:30–18:00）')
         c.ok(await page.locator('.cal-cell').count() >= 35, '本月日历渲染完整网格')
 
         # 快捷入口位于侧栏「快捷操作」下方，工作台不再保留快捷入口卡片
         c.eq(await page.locator('#sidebar-links .sidebar-link-item').count(), 4, '侧栏快捷入口渲染默认 4 项')
         c.ok('企业微信' in await page.inner_text('#sidebar-links'), '侧栏快捷入口显示中文名称')
         c.eq(await page.locator('.links-card').count(), 0, '工作台已移除快捷入口卡片')
-        # 本月概览只保留 4 张核心 KPI，日均工时放在副标题
-        c.eq(await page.locator('.overview-card .kpi-tile').count(), 4, '本月概览仅保留 4 张核心指标卡片')
-        c.ok('日均' in await page.inner_text('.overview-card'), '本月概览以副标题展示日均工时')
+        # 本月概览 6 张核心 KPI：总工时、平均工时排在最前
+        c.eq(await page.locator('.overview-card .kpi-tile').count(), 6, '本月概览展示 6 张核心指标卡片')
+        kpi_labels = await page.evaluate("[...document.querySelectorAll('.overview-card .kpi-label')].map((e) => e.textContent.trim())")
+        c.eq(kpi_labels[:2], ['总工时', '平均工时'], '总工时与平均工时排在卡片最前')
+        c.ok('按' in await page.inner_text('.overview-card'), '平均工时卡片以副标题展示出勤日均口径')
         kpi_fit = await page.evaluate("""() => {
           const tiles = [...document.querySelectorAll('.overview-card .kpi-tile')];
           return tiles.every((t) => {
@@ -215,7 +222,7 @@ async def run(url, args, data_dir=None):
           const r = el.getBoundingClientRect();
           return { top: r.top, bottom: r.bottom, vh: window.innerHeight, rows: new Set([...el.children].map(c => Math.round(c.getBoundingClientRect().top))).size };
         }""")
-        c.ok(links_box['top'] >= 0 and links_box['bottom'] <= links_box['vh'] and links_box['rows'] >= 2, '侧栏快捷入口双列紧凑展示且完整可见', links_box)
+        c.ok(links_box['top'] >= 0 and links_box['bottom'] <= links_box['vh'] and links_box['rows'] == 4, '侧栏快捷入口垂直排列且完整可见', links_box)
         # 全局粒子背景
         p_info = await page.evaluate("""() => {
           const c = document.querySelector('#bg-particles');
@@ -282,11 +289,11 @@ async def run(url, args, data_dir=None):
         await page.click('[data-edit-today]')
         await page.wait_for_selector('.record-editor-modal')
         await page.fill('[data-f="clockIn"]', '09:20')
-        await page.fill('[data-f="clockOut"]', '18:40')
+        await page.fill('[data-f="clockOut"]', '19:40')
         await page.wait_for_timeout(300)
         calc_text = await page.inner_text('.calc-panel')
         c.ok('8 小时 20 分钟' in calc_text, '实际工时 = 下班 − 上班 − 休息（8 小时 20 分钟）', calc_text[:120].replace('\n', ' '))
-        c.eq((await page.inner_text('.calc-rec-time')).strip(), '18:20', '推荐下班 = 上班 + 标准工时 + 休息（09:20 → 18:20）')
+        c.eq((await page.inner_text('.calc-rec-time')).strip(), '19:20', '推荐下班 = 上班 + 标准工时 + 休息（09:20 → 19:20）')
         c.ok('阈值' in calc_text, '未达加班阈值时给出说明')
         await page.click('.record-editor-modal details.disclosure summary')
         await page.wait_for_timeout(250)
@@ -299,7 +306,7 @@ async def run(url, args, data_dir=None):
         await shot(page, '04-record-editor.png')
         await page.click('.record-editor-modal [data-act="save"]')
         await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='editor closed')
-        c.ok('18:40' in await page.inner_text('[data-today-status]'), '保存后工作台状态同步更新')
+        c.ok('19:40' in await page.inner_text('[data-today-status]'), '保存后工作台状态同步更新')
 
         print('\n[3] 补录迟到、全天病假与半天事假')
         await page.goto(f'{url}#/records')
@@ -739,12 +746,18 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(600)
         c.eq(await page.evaluate('window.__attendance.settings.work.overtimeThreshold'), 45, '修改加班起算阈值并保存')
 
-        # 第二个休息时段 + 「休息时段2后算加班」开关
+        # 第二个休息时段 + 「休息时段2后算加班」开关（默认开启，可关闭再开启）
         c.eq(await page.locator('[data-toggle="break2"]').count(), 1, '提供第二个休息时段开关')
+        c.eq(await page.evaluate('window.__attendance.settings.work.break2Enabled'), True, '第二个休息时段默认开启')
+        c.ok(await page.locator('[data-break2-ot-row]').is_visible(), '默认开启时显示「第二休息后算加班」开关')
         await page.click('[data-toggle="break2"]')
         await page.wait_for_timeout(350)
-        c.eq(await page.evaluate('window.__attendance.settings.work.break2Enabled'), True, '启用第二个休息时段')
-        c.ok(await page.locator('[data-break2-ot-row]').is_visible(), '开启后显示「第二休息后算加班」开关')
+        c.eq(await page.evaluate('window.__attendance.settings.work.break2Enabled'), False, '可关闭第二个休息时段')
+        c.ok(not await page.locator('[data-break2-ot-row]').is_visible(), '关闭后隐藏「第二休息后算加班」开关')
+        await page.click('[data-toggle="break2"]')
+        await page.wait_for_timeout(350)
+        c.eq(await page.evaluate('window.__attendance.settings.work.break2Enabled'), True, '可重新启用第二个休息时段')
+        c.ok(await page.locator('[data-break2-ot-row]').is_visible(), '重新开启后显示「第二休息后算加班」开关')
         await page.click('[data-toggle="break2ot"]')
         await page.wait_for_timeout(350)
         c.eq(await page.evaluate('window.__attendance.settings.work.break2AfterOvertime'), False, '关闭第二休息后算加班开关')
@@ -758,11 +771,14 @@ async def run(url, args, data_dir=None):
             try { return orig.apply(this, args); } catch { return undefined; }
           };
         }""")
+        await page.locator('[data-rule-field="start"]').scroll_into_view_if_needed()
+        await page.wait_for_timeout(200)
         start_box = await page.locator('[data-rule-field="start"]').bounding_box()
         await page.mouse.click(start_box['x'] + 10, start_box['y'] + start_box['height'] / 2)
         await page.wait_for_timeout(250)
         c.eq(await page.evaluate('window.__pickerCalls'), 1, '点击时间输入框左侧文字区域即可唤起时间选择器')
         await page.keyboard.press('Escape')
+        await page.locator('[data-rule-field="end"]').scroll_into_view_if_needed()
         await page.locator('[data-rule-field="end"]').focus()
         await page.keyboard.press('ArrowDown')
         await page.wait_for_timeout(200)

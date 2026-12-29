@@ -852,7 +852,7 @@ function openOnboarding() {
         <label class="field"><span class="field-label">${escapeHtml(t('onboarding.start'))}</span><input type="time" class="input" data-ob="start" value="${escapeHtml(s.work.start)}"></label>
         <label class="field"><span class="field-label">${escapeHtml(t('onboarding.end'))}</span><input type="time" class="input" data-ob="end" value="${escapeHtml(s.work.end)}"></label>
         <label class="field"><span class="field-label">${escapeHtml(t('onboarding.standard'))}</span><input type="number" class="input" data-ob="standard" min="0.5" max="24" step="0.5" value="${hours}"></label>
-        <label class="field"><span class="field-label">${escapeHtml(t('onboarding.payday'))}</span><input type="number" class="input" data-ob="payday" min="1" max="31" step="1" value="${Number(s.payday?.day) || 10}"></label>
+        <label class="field"><span class="field-label">${escapeHtml(t('onboarding.payday'))}</span><input type="number" class="input" data-ob="payday" min="1" max="31" step="1" value="${Number(s.payday?.day) || 15}"></label>
       </div>
       <label class="field">
         <span class="field-label">${escapeHtml(t('onboarding.tracking'))}</span>

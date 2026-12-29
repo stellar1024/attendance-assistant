@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.0.7';
+export const APP_VERSION = '1.0.8';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 1;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -94,20 +94,20 @@ export function createDefaultSettings() {
     work: {
       start: '08:00',
       end: '17:30',
-      flexEnd: '08:30',
+      flexEnd: '09:00',
       breakEnabled: true,
       breakStart: '12:00',
-      breakEnd: '13:00',
-      break2Enabled: false,
-      break2Start: '18:00',
-      break2End: '18:30',
+      breakEnd: '13:30',
+      break2Enabled: true,
+      break2Start: '17:30',
+      break2End: '18:00',
       break2AfterOvertime: true,
       standardMinutes: 480,
       overtimeCountsInTotal: false,
       overtimeThreshold: 30,
       workdays: [1, 2, 3, 4, 5],
     },
-    payday: { day: 10, adjust: 'previous' },
+    payday: { day: 15, adjust: 'previous' },
     periods: [],
     holidays: clone(BUILTIN_HOLIDAYS),
     reminders: defaultReminders(),
@@ -142,14 +142,14 @@ export function normalizeSettings(input = {}) {
   merged.work.overtimeThreshold = clampNumber(merged.work.overtimeThreshold ?? 30, 0, 240, 30);
   merged.work.start = validTime(merged.work.start) ? merged.work.start : '08:00';
   merged.work.end = validTime(merged.work.end) ? merged.work.end : '17:30';
-  merged.work.flexEnd = validTime(merged.work.flexEnd) ? merged.work.flexEnd : addMinutes(merged.work.start, 30);
+  merged.work.flexEnd = validTime(merged.work.flexEnd) ? merged.work.flexEnd : '09:00';
   merged.work.breakStart = validTime(merged.work.breakStart) ? merged.work.breakStart : '12:00';
-  merged.work.breakEnd = validTime(merged.work.breakEnd) ? merged.work.breakEnd : '13:00';
+  merged.work.breakEnd = validTime(merged.work.breakEnd) ? merged.work.breakEnd : '13:30';
   merged.work.break2Enabled = Boolean(merged.work.break2Enabled);
-  merged.work.break2Start = validTime(merged.work.break2Start) ? merged.work.break2Start : '18:00';
-  merged.work.break2End = validTime(merged.work.break2End) ? merged.work.break2End : '18:30';
+  merged.work.break2Start = validTime(merged.work.break2Start) ? merged.work.break2Start : '17:30';
+  merged.work.break2End = validTime(merged.work.break2End) ? merged.work.break2End : '18:00';
   merged.work.break2AfterOvertime = merged.work.break2AfterOvertime !== false;
-  merged.payday.day = clampNumber(merged.payday.day, 1, 31, 10);
+  merged.payday.day = clampNumber(merged.payday.day, 1, 31, 15);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(merged.trackingStartDate || ''))) merged.trackingStartDate = todayStr();
   if (!['previous', 'none'].includes(merged.payday.adjust)) merged.payday.adjust = 'previous';
   if (!['zh', 'en'].includes(merged.locale)) merged.locale = 'zh';
@@ -168,11 +168,6 @@ function clampNumber(n, min, max, fallback) {
   return Math.min(max, Math.max(min, Math.round(v)));
 }
 
-function addMinutes(time, delta) {
-  const [h, m] = String(time).split(':').map(Number);
-  const total = Math.min(23 * 60 + 59, Math.max(0, (Number(h) || 0) * 60 + (Number(m) || 0) + delta));
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-}
 
 export function validTime(v) {
   return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);

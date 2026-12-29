@@ -137,13 +137,19 @@ test('状态分组映射', () => {
 /* -------------------------------------------------------------------------- */
 section('考勤计算引擎');
 
-/** 构造引擎：固定 09:00–18:00、弹性截止 09:30、午休 12:00–13:00、标准 8h、加班阈值 30 分钟（与产品默认作息解耦） */
+/** 构造引擎：固定 09:00–18:00、弹性截止 09:30、午休 12:00–13:00、无第二休息、标准 8h、加班阈值 30 分钟（与产品默认作息解耦） */
 function makeEngine(overrides = {}) {
   const base = createDefaultSettings();
   const settings = normalizeSettings({
     ...base,
     ...overrides,
-    work: { ...base.work, start: '09:00', end: '18:00', flexEnd: '09:30', ...(overrides.work || {}) },
+    work: {
+      ...base.work,
+      start: '09:00', end: '18:00', flexEnd: '09:30',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
+      break2Enabled: false, break2Start: '18:00', break2End: '18:30',
+      ...(overrides.work || {}),
+    },
     payday: { ...base.payday, ...(overrides.payday || {}) },
     trackingStartDate: overrides.trackingStartDate || '2026-01-01',
   });
@@ -726,14 +732,14 @@ section('设置归一化 / 备份校验');
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.0.7');
+  eq(APP_VERSION, '1.0.8');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
-    start: '08:00', end: '17:30', flexEnd: '08:30', breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
-    break2Enabled: false, break2Start: '18:00', break2End: '18:30', break2AfterOvertime: true,
+    start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
+    break2Enabled: true, break2Start: '17:30', break2End: '18:00', break2AfterOvertime: true,
     standardMinutes: 480, overtimeCountsInTotal: false, overtimeThreshold: 30, workdays: [1, 2, 3, 4, 5],
   });
-  eq(s.payday, { day: 10, adjust: 'previous' });
+  eq(s.payday, { day: 15, adjust: 'previous' });
   eq(s.locale, 'zh');
   eq(s.theme, 'system');
   ok(s.holidays.length > 60);
@@ -757,7 +763,7 @@ test('normalizeSettings 修正非法字段并补齐缺失项', () => {
   });
   eq(n.work.start, '08:00');
   eq(n.work.end, '17:30');
-  eq(n.work.flexEnd, '08:30');
+  eq(n.work.flexEnd, '09:00');
   eq(n.work.breakStart, '12:00');
   eq(n.work.standardMinutes, 1440);
   eq(n.work.overtimeThreshold, 0);
@@ -844,7 +850,7 @@ test('备份载荷与校验：正常备份、损坏 JSON、错误应用、清洗
   const withOldSettings = validateBackup({ records: [], settings: { work: { start: '08:30' } } });
   eq(withOldSettings.settings.work.start, '08:30');
   eq(withOldSettings.settings.work.end, '17:30');
-  eq(withOldSettings.settings.work.flexEnd, '08:30'); // 旧备份缺失弹性截止时沿用默认 08:30
+  eq(withOldSettings.settings.work.flexEnd, '09:00'); // 旧备份缺失弹性截止时沿用默认 09:00
   ok(Array.isArray(withOldSettings.settings.holidays) && withOldSettings.settings.holidays.length > 0);
 });
 

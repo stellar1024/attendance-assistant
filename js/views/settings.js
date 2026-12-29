@@ -202,7 +202,7 @@ export function renderSettings(ctx) {
           </div>
           <div class="sc-body">
             <div class="form-grid two">
-              <label class="field"><span class="field-label">${t('rules.paydayDay')}</span><input type="number" class="input" data-payday-field="day" min="1" max="31" step="1" value="${Number(sc.payday?.day) || 10}"></label>
+              <label class="field"><span class="field-label">${t('rules.paydayDay')}</span><input type="number" class="input" data-payday-field="day" min="1" max="31" step="1" value="${Number(sc.payday?.day) || 15}"></label>
               <label class="field"><span class="field-label">${t('rules.paydayAdjust')}</span>
                 <select class="input select" data-payday-field="adjust">
                   <option value="previous" ${sc.payday?.adjust !== 'none' ? 'selected' : ''}>${t('rules.paydayPrevious')}</option>
