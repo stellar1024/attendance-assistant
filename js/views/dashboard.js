@@ -132,7 +132,10 @@ export function renderDashboard(ctx) {
           <h2 class="card-title">${t('dash.monthOverview')}</h2>
           <p class="card-sub">${t('dash.monthOverviewSub')}</p>
         </div>
-        <button type="button" class="text-btn" data-go="analytics">${t('common.viewAll')} ${icon('chevronRight', 14)}</button>
+        <div class="card-head-actions">
+          <button type="button" class="text-btn" data-go="report">${icon('file', 14)} ${t('dash.exportReport')}</button>
+          <button type="button" class="text-btn" data-go="analytics">${t('common.viewAll')} ${icon('chevronRight', 14)}</button>
+        </div>
       </div>
       <div class="kpi-grid">
         <div class="kpi-tile">
@@ -416,6 +419,7 @@ export function renderDashboard(ctx) {
     }
     const go = target.dataset.go;
     if (go === 'analytics') { ctx.navigate('#/analytics'); return; }
+    if (go === 'report') { ctx.navigate(`#/report/${monthLabelNow}`); return; }
     const day = target.dataset.calDate;
     if (day) {
       const rec = ctx.recordsByDate.get(day) || null;

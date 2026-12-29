@@ -13,6 +13,7 @@ JSON 备份/恢复、CSV 导出、清空/演示/恢复出厂 → 中英切换 �
 """
 import argparse
 import asyncio
+import calendar
 import datetime as dt
 import json
 import os
@@ -940,6 +941,10 @@ async def run(url, args, data_dir=None):
         c.eq(await page.evaluate('window.__attendance.records'), total_before, '合并恢复后记录数与原备份一致')
         c.eq(await page.evaluate('window.__attendance.settings.work.overtimeThreshold'), 45, '合并模式保留当前设置')
 
+        # 月度工时单入口（设置 → 数据与备份）
+        c.eq(await page.locator('[data-data-act="report"]').count(), 1, '数据与备份提供月度工时单入口')
+        c.ok('工时单' in await page.inner_text('.view-settings'), '数据页展示月度工时单说明')
+
         # 载入演示数据
         await page.click('[data-data-act="demo"]')
         await page.wait_for_selector('.modal')
@@ -990,6 +995,40 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(900)
         await shot(page, '03-dashboard-dark.png', full_page=True)
         c.ok(True, '深色主题工作台截图完成')
+
+        # ------------------------------------------------------------------
+        print('\n[8b] 月度工时单报表')
+        await page.click('#theme-btn')
+        await wait_until(lambda: Then(lambda: page.evaluate("document.documentElement.dataset.theme"), lambda v: v == 'light'), desc='light')
+        await page.wait_for_timeout(500)
+        await page.click('[data-go="report"]')
+        await page.wait_for_selector('.report-page')
+        rep = await page.evaluate("""() => ({
+          rows: document.querySelectorAll('.report-table tbody tr').length,
+          sums: [...document.querySelectorAll('.report-sum-k')].map((e) => e.textContent.trim()),
+          sumCount: document.querySelectorAll('.report-sum').length,
+          month: document.querySelector('.report-month-label').textContent.trim(),
+          rules: document.querySelectorAll('.report-rule').length,
+        })""")
+        c.eq(rep['rows'], calendar.monthrange(TODAY.year, TODAY.month)[1], '工时单逐日明细覆盖当月每一天')
+        c.eq(rep['sumCount'], 6, '工时单汇总展示 6 个指标')
+        c.eq(rep['sums'][:2], ['总工时', '平均工时'], '工时单汇总以总工时、平均工时置前')
+        c.ok(rep['rules'] >= 10, '工时单包含规则摘要', rep)
+        c.ok(MONTH_STR in rep['month'] or MONTH_STR in rep['month'].replace('年', '-').replace('月', ''), '工时单默认展示当月', rep['month'])
+        c.eq(await page.locator('[data-report-print]').count(), 1, '工时单提供打印 / 存 PDF 按钮')
+        # 月份切换（下一个月 → 再回到当月）
+        await page.locator('[data-report-month]').last.click()
+        await page.wait_for_timeout(400)
+        c.ok(await page.locator('.report-page').count() == 1, '工时单支持月份切换')
+        await page.locator('[data-report-month]').first.click()
+        await page.wait_for_timeout(400)
+        await shot(page, '30-report.png', full_page=True)
+        # 打印样式：提供 @media print 规则
+        print_css = await page.evaluate("() => { const sheets = [...document.styleSheets]; const rules = sheets.flatMap((s) => { try { return [...s.cssRules]; } catch { return []; } }); return rules.filter((r) => r.media && String(r.media).includes('print')).length; }")
+        c.ok(print_css >= 1, '报表提供 @media print 样式', print_css)
+        await page.click('[data-report-back]')
+        await page.wait_for_selector('.view-dashboard')
+        c.ok(True, '工时单返回工作台正常')
 
         await page.goto(f'{url}#/records')
         await page.wait_for_selector('.view-records')

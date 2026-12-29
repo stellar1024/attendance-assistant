@@ -31,9 +31,10 @@ import { renderRecords } from './views/records.js';
 import { renderAnalytics } from './views/analytics.js';
 import { renderTools } from './views/tools.js';
 import { renderSettings } from './views/settings.js';
+import { renderReport } from './report.js';
 import { initParticles } from './particles.js';
 
-const ROUTES = ['dashboard', 'records', 'analytics', 'tools', 'settings'];
+const ROUTES = ['dashboard', 'records', 'analytics', 'tools', 'settings', 'report'];
 const SETTINGS_TABS = ['rules', 'appearance', 'links', 'data', 'notify'];
 const DEFAULT_WORK = (() => {
   const d = createDefaultSettings();
@@ -407,6 +408,7 @@ const VIEW_RENDERERS = {
   analytics: renderAnalytics,
   tools: renderTools,
   settings: renderSettings,
+  report: renderReport,
 };
 
 function renderView({ keepScroll = false } = {}) {

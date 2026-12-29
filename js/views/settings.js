@@ -793,6 +793,15 @@ export function renderSettings(ctx) {
         </div>
 
         <section class="card settings-card">
+          <div class="sc-head"><div><h2 class="sc-title">${t('data.reportTitle')}</h2><p class="sc-sub">${t('data.reportSub')}</p></div></div>
+          <div class="sc-body">
+            <div class="data-actions">
+              <button type="button" class="btn btn-soft" data-data-act="report">${icon('file', 16)} ${t('data.reportBtn')}</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card settings-card">
           <div class="sc-head"><div><h2 class="sc-title">${t('data.trackingStart')}</h2><p class="sc-sub">${t('data.trackingStartHint')}</p></div></div>
           <div class="sc-body">
             <div class="form-grid two">
@@ -908,6 +917,10 @@ export function renderSettings(ctx) {
       }
       result.exportedAt = raw.exportedAt || null;
       openImportModal(result);
+      return;
+    }
+    if (act === 'report') {
+      ctx.navigate(`#/report/${todayStr().slice(0, 7)}`);
       return;
     }
     if (btn.dataset.csv) {
