@@ -1,7 +1,7 @@
 import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 1;
 export const DEFAULT_SERVICE_PORT = 47821;

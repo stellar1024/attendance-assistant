@@ -255,6 +255,10 @@ export function renderRecords(ctx) {
     const v = btn.dataset.view;
     if (v) {
       rs.view = v;
+      const want = `#/records/${v}`;
+      if (location.hash !== want) {
+        try { history.replaceState(null, '', want); } catch { /* ignore */ }
+      }
       ctx.refresh({ keepScroll: true });
       return;
     }

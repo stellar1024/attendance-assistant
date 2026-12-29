@@ -13,7 +13,7 @@ import {
 import { clone } from '../defaults.js';
 import { BUILTIN_HOLIDAYS, HOLIDAY_SOURCES } from '../holidays-data.js';
 import { validateBackup, storageEstimate } from '../db.js';
-import { browserPermission, requestBrowserPermission, resolveServiceUrl } from '../notify.js';
+import { browserPermission, requestBrowserPermission, resolveServiceUrl, onServiceChange } from '../notify.js';
 import { REPO_URL, APP_VERSION } from '../defaults.js';
 
 const TABS = [
@@ -25,6 +25,27 @@ const TABS = [
 ];
 
 const LINK_COLORS = ['#2F6BE0', '#1E9E83', '#D9772B', '#7C5CE0', '#C24D7A', '#0E8FA8'];
+
+function notifyStatusRowHtml(svc, url) {
+  return `<div class="svc-status-row ${svc.connected ? 'online' : 'offline'}" data-notify-status-row>
+    <span class="svc-status-dot"></span>
+    <div class="svc-status-text">
+      <div class="svc-status-title">${t('notify.status')}：${t(svc.connected ? 'notify.online' : 'notify.offline')}</div>
+      <div class="svc-status-sub">${svc.connected ? `${escapeHtml((svc.platform || 'node').toString().toUpperCase())} · v${escapeHtml(svc.version || '1.0.0')} · ${escapeHtml(url)}` : escapeHtml(t('notify.security'))}</div>
+    </div>
+    <div class="svc-actions">
+      <button type="button" class="btn btn-soft btn-sm" data-notify-act="recheck">${icon('refresh', 15)} ${t('notify.recheck')}</button>
+      <button type="button" class="btn btn-primary btn-sm" data-notify-act="test" ${svc.connected ? '' : 'disabled'}>${icon('send', 15)} ${t('notify.test')}</button>
+    </div>
+  </div>`;
+}
+
+function notifyPermHtml(perm) {
+  if (perm === 'unsupported') return `<span class="chip chip-gray">${t('notify.unsupported')}</span>`;
+  if (perm === 'granted') return `<span class="chip chip-green">${icon('check', 13)} ${t('notify.granted')}</span>`;
+  if (perm === 'denied') return `<span class="chip chip-red">${t('notify.denied')}</span>`;
+  return `<button type="button" class="btn btn-soft btn-sm" data-notify-act="grant">${icon('bell', 15)} ${t('notify.grant')}</button>`;
+}
 
 export function renderSettings(ctx) {
   const ui = ctx.ui;
@@ -73,11 +94,17 @@ export function renderSettings(ctx) {
     if (!btn) return;
     if (btn.dataset.tab) {
       const next = btn.dataset.tab;
-      if (next === ui.settings.tab) return;
+      const wantHash = `#/settings/${next}`;
+      if (next === ui.settings.tab) {
+        if (location.hash !== wantHash) {
+          try { history.replaceState(null, '', wantHash); } catch { /* ignore */ }
+        }
+        return;
+      }
       ui.settings.tab = next;
       /* 同步地址栏子路由：否则从 #/settings/notify 等入口进入后，刷新时 renderView 会按旧 hash 把标签改回去 */
-      if (location.hash !== `#/settings/${next}`) {
-        try { history.replaceState(null, '', `#/settings/${next}`); } catch { /* ignore */ }
+      if (location.hash !== wantHash) {
+        try { history.replaceState(null, '', wantHash); } catch { /* ignore */ }
       }
       ctx.refresh();
       return;
@@ -865,29 +892,12 @@ export function renderSettings(ctx) {
     const svc = ctx.getServiceState();
     const perm = browserPermission();
     const url = resolveServiceUrl(sc);
-    const permHtml = perm === 'unsupported'
-      ? `<span class="chip chip-gray">${t('notify.unsupported')}</span>`
-      : perm === 'granted'
-        ? `<span class="chip chip-green">${icon('check', 13)} ${t('notify.granted')}</span>`
-        : perm === 'denied'
-          ? `<span class="chip chip-red">${t('notify.denied')}</span>`
-          : `<button type="button" class="btn btn-soft btn-sm" data-notify-act="grant">${icon('bell', 15)} ${t('notify.grant')}</button>`;
     return `
       <div class="settings-stack">
         <section class="card settings-card">
           <div class="sc-head"><div><h2 class="sc-title">${t('notify.title')}</h2><p class="sc-sub">${t('notify.sub')}</p></div></div>
           <div class="sc-body">
-            <div class="svc-status-row ${svc.connected ? 'online' : 'offline'}">
-              <span class="svc-status-dot"></span>
-              <div class="svc-status-text">
-                <div class="svc-status-title">${t('notify.status')}：${t(svc.connected ? 'notify.online' : 'notify.offline')}</div>
-                <div class="svc-status-sub">${svc.connected ? `${escapeHtml((svc.platform || 'node').toString().toUpperCase())} · v${escapeHtml(svc.version || '1.0.0')} · ${escapeHtml(url)}` : escapeHtml(t('notify.security'))}</div>
-              </div>
-              <div class="svc-actions">
-                <button type="button" class="btn btn-soft btn-sm" data-notify-act="recheck">${icon('refresh', 15)} ${t('notify.recheck')}</button>
-                <button type="button" class="btn btn-primary btn-sm" data-notify-act="test" ${svc.connected ? '' : 'disabled'}>${icon('send', 15)} ${t('notify.test')}</button>
-              </div>
-            </div>
+            ${notifyStatusRowHtml(svc, url)}
             <label class="field">
               <span class="field-label">${t('notify.url')}</span>
               <input type="url" class="input" data-svc-url value="${escapeHtml(sc.localServiceUrl || 'http://127.0.0.1:47821')}" placeholder="http://127.0.0.1:47821" inputmode="url">
@@ -896,7 +906,7 @@ export function renderSettings(ctx) {
 
             <div class="setting-row">
               <div class="setting-row-text"><div class="setting-label">${t('notify.browser')}</div><div class="setting-desc">${t('notify.browserDesc')}</div></div>
-              <div>${permHtml}</div>
+              <div data-notify-perm-main>${notifyPermHtml(perm)}</div>
             </div>
           </div>
         </section>
@@ -921,12 +931,37 @@ export function renderSettings(ctx) {
       </div>`;
   }
 
+  function syncNotifyPerm() {
+    const box = ctx.container.querySelector('[data-notify-perm-main]');
+    if (box) box.innerHTML = notifyPermHtml(browserPermission());
+  }
+
+  function syncNotifyTab() {
+    if (tab !== 'notify') return;
+    const svc = ctx.getServiceState();
+    const url = resolveServiceUrl(ctx.settings);
+    const row = ctx.container.querySelector('[data-notify-status-row]');
+    if (!row) return;
+    row.classList.toggle('online', svc.connected);
+    row.classList.toggle('offline', !svc.connected);
+    const title = row.querySelector('.svc-status-title');
+    if (title) title.textContent = `${t('notify.status')}：${t(svc.connected ? 'notify.online' : 'notify.offline')}`;
+    const sub = row.querySelector('.svc-status-sub');
+    if (sub) {
+      sub.textContent = svc.connected
+        ? `${(svc.platform || 'node').toString().toUpperCase()} · v${svc.version || '1.0.0'} · ${url}`
+        : t('notify.security');
+    }
+    const testBtn = row.querySelector('[data-notify-act="test"]');
+    if (testBtn) testBtn.disabled = !svc.connected;
+  }
+
   async function handleNotifyClick(btn) {
     const act = btn.dataset.notifyAct;
     if (act === 'recheck') {
       const ok = await ctx.recheckService();
       toast(t(ok ? 'tools.serviceReconnected' : 'tools.serviceStillOffline'), ok ? 'success' : 'error');
-      ctx.refresh({ keepScroll: true });
+      syncNotifyTab();
       return;
     }
     if (act === 'test') {
@@ -937,7 +972,7 @@ export function renderSettings(ctx) {
     if (act === 'grant') {
       const res = await requestBrowserPermission();
       if (res === 'granted') toast(t('tools.notifyNowOn'), 'success');
-      ctx.refresh({ keepScroll: true });
+      syncNotifyPerm();
     }
   }
 
@@ -951,15 +986,19 @@ export function renderSettings(ctx) {
       await ctx.saveSettings(next, { shell: false });
       await ctx.recheckService();
       toast(t('notify.savedUrl'), 'success');
-      ctx.refresh({ keepScroll: true });
+      syncNotifyTab();
     }
   }
+
+  /* 服务状态轮询变化时只局部更新状态行，不整页重绘打断输入 */
+  const offSvc = tab === 'notify' ? onServiceChange(() => { syncNotifyTab(); }) : null;
 
   /* 异步刷新存储信息 */
   if (tab === 'data') refreshStorageUi();
 
   return () => {
     clearTimeout(flashTimer);
+    if (offSvc) offSvc();
     ctx.container.onclick = null;
     ctx.container.onchange = null;
   };

@@ -656,7 +656,7 @@ section('设置归一化 / 备份校验');
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.0.1');
+  eq(APP_VERSION, '1.0.2');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '09:00', end: '18:00', flexEnd: '09:30', breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',

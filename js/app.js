@@ -160,10 +160,6 @@ function syncJobsSoon(delay = 450) {
   syncTimer = setTimeout(() => { syncJobsNow(); }, delay);
 }
 
-function currentSettingsTab() {
-  return state.ui.settings?.tab || 'rules';
-}
-
 function setHash(hash) {
   const target = hash.startsWith('#') ? hash : `#/${hash}`;
   if (location.hash === target) renderView();
@@ -233,8 +229,13 @@ const ctx = {
     state.ui.records.month = month;
     state.ui.records.view = 'table';
     state.ui.records.filter = 'all';
-    if (parseHash().name === 'records') renderView();
-    else setHash('#/records');
+    const target = '#/records/table';
+    if (parseHash().name === 'records') {
+      if (location.hash !== target) {
+        try { history.replaceState(null, '', target); } catch { /* ignore */ }
+      }
+      renderView();
+    } else setHash(target);
   },
 
   async exportBackup() {
@@ -379,11 +380,48 @@ function renderView({ keepScroll = false } = {}) {
 
   const route = parseHash();
   state.route = route;
-  if (route.name === 'settings' && route.sub) {
-    const tab = route.sub.split('?')[0];
-    if (SETTINGS_TABS.includes(tab)) {
-      if (!state.ui.settings) state.ui.settings = { tab, holidayYear: new Date().getFullYear() };
-      state.ui.settings.tab = tab;
+  if (route.name === 'settings') {
+    /* 设置页始终使用具体子路由：深链接/刷新保持当前标签，地址栏与界面一致 */
+    if (!state.ui.settings) state.ui.settings = { tab: 'rules', holidayYear: new Date().getFullYear() };
+    const requested = route.sub.split('?')[0];
+    let tab = SETTINGS_TABS.includes(requested) ? requested : state.ui.settings.tab;
+    if (!SETTINGS_TABS.includes(tab)) tab = 'rules';
+    state.ui.settings.tab = tab;
+    route.sub = tab;
+    const canonical = `#/settings/${tab}`;
+    if (location.hash !== canonical) {
+      try { history.replaceState(null, '', canonical); } catch { /* ignore */ }
+    }
+  } else if (route.name === 'records') {
+    /* 日历 / 表格子视图同样走子路由，刷新与深链接保持一致 */
+    if (!state.ui.records) {
+      const month = todayStr().slice(0, 7);
+      state.ui.records = { view: 'calendar', month, filter: 'all' };
+    }
+    const requested = route.sub.split('?')[0];
+    let view = ['calendar', 'table'].includes(requested) ? requested : state.ui.records.view;
+    if (!['calendar', 'table'].includes(view)) view = 'calendar';
+    state.ui.records.view = view;
+    route.sub = view;
+    const canonical = `#/records/${view}`;
+    if (location.hash !== canonical) {
+      try { history.replaceState(null, '', canonical); } catch { /* ignore */ }
+    }
+  } else if (route.name === 'analytics') {
+    /* 月 / 年子视图同样走子路由 */
+    if (!state.ui.analytics) {
+      const now = new Date();
+      const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      state.ui.analytics = { mode: 'month', month, year: now.getFullYear() };
+    }
+    const requested = route.sub.split('?')[0];
+    let mode = ['month', 'year'].includes(requested) ? requested : state.ui.analytics.mode;
+    if (!['month', 'year'].includes(mode)) mode = 'month';
+    state.ui.analytics.mode = mode;
+    route.sub = mode;
+    const canonical = `#/analytics/${mode}`;
+    if (location.hash !== canonical) {
+      try { history.replaceState(null, '', canonical); } catch { /* ignore */ }
     }
   }
 
@@ -505,11 +543,8 @@ function bindWindow() {
   window.addEventListener('focus', refreshServiceSoon);
 
   notify.onServiceChange(() => {
+    /* 服务状态变化只更新顶栏；工具页/设置通知页各自局部同步，不整页重绘打断输入 */
     applyServiceUi();
-    if (!state.booted) return;
-    if (state.route.name === 'tools' || (state.route.name === 'settings' && currentSettingsTab() === 'notify')) {
-      renderView({ keepScroll: true });
-    }
   });
 }
 
@@ -569,7 +604,8 @@ function handleEnded(ended, { silentChime = false } = {}) {
     }
   }
   syncJobsSoon(120);
-  if (state.booted && state.route.name === 'tools') renderView({ keepScroll: true });
+  /* 计时结束由工具页监听后局部同步控件，避免整页重绘打断正在输入的内容 */
+  if (state.booted) window.dispatchEvent(new CustomEvent('aa:runtime-sync', { detail: { ended } }));
 }
 
 function tickAll() {

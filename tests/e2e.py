@@ -260,8 +260,12 @@ async def run(url, args, data_dir=None):
         # 表格视图与筛选
         await page.click('[data-view="table"]')
         await page.wait_for_selector('.records-table')
+        c.eq(await page.evaluate('location.hash'), '#/records/table', '切换到表格视图后同步地址栏子路由')
         rows_all = await page.locator('.records-table tbody tr').count()
         c.ok(rows_all >= 4, f'表格视图列出本月记录（{rows_all} 行）')
+        await page.reload()
+        await page.wait_for_selector('.records-table')
+        c.eq(await page.evaluate('location.hash'), '#/records/table', '刷新记录页后保持表格子视图')
         await shot(page, '07-records-table.png')
         await page.click('[data-filter="abnormal"]')
         await page.wait_for_timeout(350)
@@ -362,6 +366,13 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(800)
         c.eq((await page.inner_text('.ana-period')).strip(), str(TODAY.year), '切换年度统计')
         c.ok(await page.locator('#chart-trend canvas').count() == 1, '年度趋势图渲染')
+        c.eq(await page.evaluate('location.hash'), '#/analytics/year', '切换年度统计后同步地址栏子路由')
+        await page.reload()
+        await page.wait_for_selector('.view-analytics')
+        await page.wait_for_timeout(900)
+        c.eq(await page.locator('[data-mode].active').get_attribute('data-mode'), 'year', '刷新统计页后保持年度子视图')
+        c.eq((await page.inner_text('.ana-period')).strip(), str(TODAY.year), '刷新后仍为年度统计')
+        c.ok(await page.locator('#chart-trend canvas').count() == 1, '刷新后年度趋势图渲染')
         await page.click('[data-mode="month"]')
         await page.wait_for_timeout(500)
         await page.click('[data-act="rules"]')
@@ -403,6 +414,7 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(200)
         await page.click('[data-cd-toggle]')
         await wait_until(lambda: Then(lambda: page.inner_text('[data-cd-state]'), lambda s: '倒计时中' in s), desc='countdown running')
+        await page.fill('[data-pomo-task]', '结束时不丢的任务')
         await page.wait_for_timeout(700)
         jobs = http_json(f'http://127.0.0.1:{port}/api/jobs')['jobs']
         once = [j for j in jobs if j['kind'] == 'once' and j['id'] == 'timer:countdown']
@@ -410,6 +422,8 @@ async def run(url, args, data_dir=None):
         if once:
             c.ok(once[0]['body'].find('测试倒计时') >= 0, '同步的任务包含自定义名称')
         await wait_until(lambda: Then(lambda: page.inner_text('[data-cd-state]'), lambda s: '准备开始' in s), timeout=12, desc='countdown finished')
+        c.eq(await page.input_value('[data-pomo-task]'), '结束时不丢的任务', '倒计时结束局部刷新不打断番茄钟任务输入')
+        await page.fill('[data-pomo-task]', '')
         toast_txt = await page.inner_text('#toast-root')
         c.ok('倒计时结束' in toast_txt, '倒计时结束弹出页内提示', toast_txt[:80].replace('\n', ' '))
         await wait_until(lambda: Then(lambda: page.evaluate("document.querySelector('#toast-root').textContent.includes('计时')"), lambda v: v), timeout=3, desc='toast text')
@@ -529,6 +543,14 @@ async def run(url, args, data_dir=None):
         await wait_until(lambda: Then(lambda: page.evaluate("document.querySelector('.settings-tab.active')?.dataset.tab || ''"), lambda v: v == 'data'), desc='tab switch from deep link')
         c.eq(await page.evaluate('location.hash'), '#/settings/data', '切换设置标签后同步地址栏子路由')
         c.ok(await page.locator('[data-data-act="export-json"]').count() == 1, '深链接进入后切换设置标签成功')
+
+        # 回归：设置页刷新与从侧栏进入都应保持/规范化当前标签子路由
+        await page.reload()
+        await page.wait_for_selector('.settings-tab[data-tab="data"].active')
+        c.eq(await page.evaluate('location.hash'), '#/settings/data', '刷新设置页后保持当前标签')
+        await page.click('a[data-nav-link="settings"]')
+        await page.wait_for_timeout(350)
+        c.eq(await page.evaluate('location.hash'), '#/settings/data', '从侧栏进入设置时地址栏规范化为当前标签')
 
         # 回归：启动器下载应触发浏览器下载，而不是打开源码文本
         await page.click('.settings-tab[data-tab="notify"]')

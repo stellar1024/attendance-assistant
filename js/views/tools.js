@@ -7,62 +7,102 @@ import {
   setCountdownConfig, startOrResumeCountdown, pauseCountdown, resetCountdown, fmtClock, primeAudio,
 } from '../runtime.js';
 import { clone } from '../defaults.js';
-import { browserPermission, requestBrowserPermission } from '../notify.js';
+import { browserPermission, requestBrowserPermission, onServiceChange } from '../notify.js';
 
 const POMO_MODES = ['focus', 'short', 'long'];
 const POMO_R = 82;
 const POMO_C = 2 * Math.PI * POMO_R;
 
+function modeLabel(m) {
+  return t(m === 'focus' ? 'tools.focus' : m === 'short' ? 'tools.shortBreak' : 'tools.longBreak');
+}
+function nextPomoMode(p) {
+  return p.mode === 'focus' ? (p.cycles % 4 === 3 ? 'long' : 'short') : 'focus';
+}
+function pomoStateText(p) {
+  if (p.status === 'running') {
+    return t(p.mode === 'focus' ? 'tools.stateFocus' : p.mode === 'short' ? 'tools.stateShort' : 'tools.stateLong');
+  }
+  return p.status === 'paused' ? t('tools.statePaused') : t('tools.stateReady');
+}
+function pomoToggleText(p) {
+  return p.status === 'running' ? t('tools.pause') : p.status === 'paused' ? t('tools.resume') : t('tools.start');
+}
+function focusDoneCount(rt) {
+  return rt.focusDone?.date === localDateStr(new Date()) ? rt.focusDone.count : 0;
+}
+function cdStateText(c) {
+  return c.status === 'running' ? t('tools.stateCountdown') : c.status === 'paused' ? t('tools.statePaused') : t('tools.stateReady');
+}
+function cdToggleText(c) {
+  return c.status === 'running' ? t('tools.pause') : c.status === 'paused' ? t('tools.resume') : t('tools.start');
+}
+
 export function renderTools(ctx) {
-  const now = ctx.now();
   const rt = ctx.runtime;
   const p = rt.pomodoro;
   const c = rt.countdown;
   const svc = ctx.getServiceState();
   const perm = browserPermission();
-  const modeLabel = (m) => t(m === 'focus' ? 'tools.focus' : m === 'short' ? 'tools.shortBreak' : 'tools.longBreak');
-  const nextMode = p.mode === 'focus' ? (p.cycles % 4 === 3 ? 'long' : 'short') : 'focus';
+  const nextMode = nextPomoMode(p);
 
   const pomoRemain = p.status === 'idle' ? pomodoroModeMs(p.mode) : p.remainingMs || 0;
   const pomoTotal = p.totalMs || pomodoroModeMs(p.mode);
   const pomoRatio = pomoTotal > 0 ? Math.max(0, Math.min(1, pomoRemain / pomoTotal)) : 1;
   const pomoOffset = POMO_C * (1 - pomoRatio);
-  const pomoState = p.status === 'running'
-    ? t(p.mode === 'focus' ? 'tools.stateFocus' : p.mode === 'short' ? 'tools.stateShort' : 'tools.stateLong')
-    : p.status === 'paused' ? t('tools.statePaused') : t('tools.stateReady');
-  const pomoToggleLabel = p.status === 'running' ? t('tools.pause') : p.status === 'paused' ? t('tools.resume') : t('tools.start');
+  const pomoState = pomoStateText(p);
+  const pomoToggleLabel = pomoToggleText(p);
   const pomoToggleIcon = p.status === 'running' ? 'pause' : 'play';
-  const focusDone = rt.focusDone.date === new Date(now).toISOString().slice(0, 10) || rt.focusDone.date === localDateStr(now) ? rt.focusDone.count : 0;
+  const focusDone = focusDoneCount(rt);
 
   const cdDisplay = c.status === 'idle' ? fmtClock(c.durationMs) : fmtClock(c.remainingMs);
   const cdElapsedPct = c.status === 'idle' ? 0 : (c.totalMs > 0 ? Math.round((1 - c.remainingMs / c.totalMs) * 100) : 0);
-  const cdToggleLabel = c.status === 'running' ? t('tools.pause') : c.status === 'paused' ? t('tools.resume') : t('tools.start');
+  const cdToggleLabel = cdToggleText(c);
   const cdToggleIcon = c.status === 'running' ? 'pause' : 'play';
   const cdCanEdit = c.status === 'idle';
   const cdMin = Math.floor(c.durationMs / 60000);
   const cdSec = Math.floor((c.durationMs % 60000) / 1000);
-  const cdState = c.status === 'running' ? t('tools.stateCountdown') : c.status === 'paused' ? t('tools.statePaused') : t('tools.stateReady');
+  const cdState = cdStateText(c);
 
-  const reminders = ctx.settings.reminders || [];
-  const reminderRows = reminders.map((r) => `
-    <div class="reminder-row ${r.enabled ? 'on' : ''}" data-rem="${escapeHtml(r.id)}">
-      <button type="button" class="switch ${r.enabled ? 'on' : ''}" role="switch" aria-checked="${r.enabled ? 'true' : 'false'}" data-rem-toggle="${escapeHtml(r.id)}" aria-label="${escapeHtml(reminderLabel(r))}"><i></i></button>
-      <div class="rem-time">${escapeHtml(r.time || '--:--')}</div>
-      <div class="rem-info">
-        <div class="rem-label">${escapeHtml(reminderLabel(r))}</div>
-        <div class="rem-days">${escapeHtml(reminderDaysText(r.days, ctx.locale))}</div>
+  function reminderListHtml() {
+    const list = ctx.settings.reminders || [];
+    if (!list.length) return `<div class="mini-empty">${icon('bell', 20)}<span>${t('tools.remindersEmpty')}</span></div>`;
+    const rows = list.map((r) => `
+      <div class="reminder-row ${r.enabled ? 'on' : ''}" data-rem="${escapeHtml(r.id)}">
+        <button type="button" class="switch ${r.enabled ? 'on' : ''}" role="switch" aria-checked="${r.enabled ? 'true' : 'false'}" data-rem-toggle="${escapeHtml(r.id)}" aria-label="${escapeHtml(reminderLabel(r))}"><i></i></button>
+        <div class="rem-time">${escapeHtml(r.time || '--:--')}</div>
+        <div class="rem-info">
+          <div class="rem-label">${escapeHtml(reminderLabel(r))}</div>
+          <div class="rem-days">${escapeHtml(reminderDaysText(r.days, ctx.locale))}</div>
+        </div>
+        <button type="button" class="icon-btn icon-btn-sm" data-rem-edit="${escapeHtml(r.id)}" aria-label="${t('common.edit')}">${icon('edit', 15)}</button>
+        <button type="button" class="icon-btn icon-btn-sm" data-rem-del="${escapeHtml(r.id)}" aria-label="${t('common.delete')}">${icon('trash', 15)}</button>
+      </div>`).join('');
+    return `<div class="reminder-list">${rows}</div>`;
+  }
+
+  function browserRowMainHtml(permNow) {
+    if (permNow === 'unsupported') return `<span class="muted">${t('notify.unsupported')}</span>`;
+    if (permNow === 'granted') return `<span class="chip chip-green">${icon('check', 13)} ${t('tools.browserNotify')} · ${t('notify.granted')}</span><span class="browser-row-sub">${t('tools.notifyGranted')}</span>`;
+    if (permNow === 'denied') return `<span class="chip chip-red">${t('tools.browserNotify')}</span><span class="browser-row-sub">${t('tools.notifyDenied')}</span>`;
+    return `<span class="browser-row-sub">${t('tools.notifyDefault')}</span><button type="button" class="btn btn-sm btn-soft" data-act="ask-notify">${icon('bell', 15)} ${t('tools.enableNotify')}</button>`;
+  }
+
+  function serviceBannerHtml(svcNow) {
+    return `<div class="service-banner card ${svcNow.connected ? 'online' : 'offline'}">
+      <span class="svc-ic">${icon(svcNow.connected ? 'shieldCheck' : 'cloudOff', 20)}</span>
+      <div class="svc-text">
+        <div class="svc-title">${t(svcNow.connected ? 'tools.serviceOnline' : 'tools.serviceOffline')}</div>
+        <div class="svc-sub">${t(svcNow.connected ? 'tools.serviceOnlineSub' : 'tools.serviceOfflineSub')}</div>
       </div>
-      <button type="button" class="icon-btn icon-btn-sm" data-rem-edit="${escapeHtml(r.id)}" aria-label="${t('common.edit')}">${icon('edit', 15)}</button>
-      <button type="button" class="icon-btn icon-btn-sm" data-rem-del="${escapeHtml(r.id)}" aria-label="${t('common.delete')}">${icon('trash', 15)}</button>
-    </div>`).join('');
-
-  const browserRow = perm === 'unsupported'
-    ? `<span class="muted">${t('notify.unsupported')}</span>`
-    : perm === 'granted'
-      ? `<span class="chip chip-green">${icon('check', 13)} ${t('tools.browserNotify')} · ${t('notify.granted')}</span><span class="browser-row-sub">${t('tools.notifyGranted')}</span>`
-      : perm === 'denied'
-        ? `<span class="chip chip-red">${t('tools.browserNotify')}</span><span class="browser-row-sub">${t('tools.notifyDenied')}</span>`
-        : `<span class="browser-row-sub">${t('tools.notifyDefault')}</span><button type="button" class="btn btn-sm btn-soft" data-act="ask-notify">${icon('bell', 15)} ${t('tools.enableNotify')}</button>`;
+      <div class="svc-actions">
+        ${svcNow.connected
+          ? `<button type="button" class="btn btn-sm btn-soft" data-act="svc-test">${icon('send', 15)} ${t('tools.test')}</button>`
+          : `<button type="button" class="btn btn-sm btn-ghost" data-act="svc-guide">${t('tools.serviceGuide')}</button>
+             <button type="button" class="btn btn-sm btn-soft" data-act="svc-recheck">${icon('refresh', 15)} ${t('tools.retry')}</button>`}
+      </div>
+    </div>`;
+  }
 
   ctx.container.innerHTML = `
     <div class="view view-tools">
@@ -70,19 +110,7 @@ export function renderTools(ctx) {
         <p class="page-sub">${t('tools.subtitle')}</p>
       </div>
 
-      <div class="service-banner card ${svc.connected ? 'online' : 'offline'}">
-        <span class="svc-ic">${icon(svc.connected ? 'shieldCheck' : 'cloudOff', 20)}</span>
-        <div class="svc-text">
-          <div class="svc-title">${t(svc.connected ? 'tools.serviceOnline' : 'tools.serviceOffline')}</div>
-          <div class="svc-sub">${t(svc.connected ? 'tools.serviceOnlineSub' : 'tools.serviceOfflineSub')}</div>
-        </div>
-        <div class="svc-actions">
-          ${svc.connected
-            ? `<button type="button" class="btn btn-sm btn-soft" data-act="svc-test">${icon('send', 15)} ${t('tools.test')}</button>`
-            : `<button type="button" class="btn btn-sm btn-ghost" data-act="svc-guide">${t('tools.serviceGuide')}</button>
-               <button type="button" class="btn btn-sm btn-soft" data-act="svc-recheck">${icon('refresh', 15)} ${t('tools.retry')}</button>`}
-        </div>
-      </div>
+      ${serviceBannerHtml(svc)}
 
       <div class="tools-grid">
         <div class="tools-col">
@@ -117,8 +145,8 @@ export function renderTools(ctx) {
                   <button type="button" class="btn btn-ghost btn-lg" data-pomo-reset>${icon('rotate', 17)} ${t('tools.reset')}</button>
                 </div>
                 <div class="pomo-meta">
-                  <span class="pomo-next">${icon('arrowDown', 14)} ${escapeHtml(t('tools.nextUp', { mode: modeLabel(nextMode) }))}</span>
-                  <span class="pomo-done">${icon('checkCircle', 15)} ${escapeHtml(t('tools.pomodoroDone', { n: focusDone }))}</span>
+                  <span class="pomo-next" data-pomo-next>${icon('arrowDown', 14)} ${escapeHtml(t('tools.nextUp', { mode: modeLabel(nextMode) }))}</span>
+                  <span class="pomo-done" data-pomo-done>${icon('checkCircle', 15)} ${escapeHtml(t('tools.pomodoroDone', { n: focusDone }))}</span>
                 </div>
               </div>
             </div>
@@ -132,11 +160,11 @@ export function renderTools(ctx) {
               </div>
               <button type="button" class="btn btn-ghost btn-sm" data-act="rem-add">${icon('plus', 15)} ${t('tools.addReminder')}</button>
             </div>
-            ${reminders.length ? `<div class="reminder-list">${reminderRows}</div>` : `<div class="mini-empty">${icon('bell', 20)}<span>${t('tools.remindersEmpty')}</span></div>`}
+            <div data-reminder-area>${reminderListHtml()}</div>
             <div class="browser-row">
               ${icon('monitor', 15)}
               <span class="browser-row-label">${t('tools.browserNotify')}</span>
-              <div class="browser-row-main">${browserRow}</div>
+              <div class="browser-row-main" data-browser-main data-perm="${perm}">${browserRowMainHtml(perm)}</div>
             </div>
           </section>
         </div>
@@ -232,6 +260,86 @@ export function renderTools(ctx) {
   const onTick = () => updateDisplay();
   window.addEventListener('aa:tick', onTick);
 
+  /* ------------------------------ 局部同步（不整页重绘） ------------------------------ */
+  function syncPomodoroUi() {
+    const pNow = ctx.runtime.pomodoro;
+    const card = ctx.container.querySelector('.pomo-card');
+    if (card) card.className = `card pomo-card mode-${pNow.mode}`;
+    ctx.container.querySelectorAll('[data-pomo-mode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.pomoMode === pNow.mode);
+      b.disabled = pNow.status === 'running';
+    });
+    const stateEl = ctx.container.querySelector('[data-pomo-state]');
+    if (stateEl) stateEl.textContent = pomoStateText(pNow);
+    const toggle = ctx.container.querySelector('[data-pomo-toggle]');
+    if (toggle) toggle.innerHTML = `${icon(pNow.status === 'running' ? 'pause' : 'play', 18)} <span>${escapeHtml(pomoToggleText(pNow))}</span>`;
+    const nextEl = ctx.container.querySelector('[data-pomo-next]');
+    if (nextEl) nextEl.innerHTML = `${icon('arrowDown', 14)} ${escapeHtml(t('tools.nextUp', { mode: modeLabel(nextPomoMode(pNow)) }))}`;
+    const doneEl = ctx.container.querySelector('[data-pomo-done]');
+    if (doneEl) doneEl.innerHTML = `${icon('checkCircle', 15)} ${escapeHtml(t('tools.pomodoroDone', { n: focusDoneCount(ctx.runtime) }))}`;
+  }
+
+  function syncCountdownUi() {
+    const cNow = ctx.runtime.countdown;
+    const stateEl = ctx.container.querySelector('[data-cd-state]');
+    if (stateEl) stateEl.textContent = cdStateText(cNow);
+    const toggle = ctx.container.querySelector('[data-cd-toggle]');
+    if (toggle) toggle.innerHTML = `${icon(cNow.status === 'running' ? 'pause' : 'play', 18)} <span>${escapeHtml(cdToggleText(cNow))}</span>`;
+    const canEdit = cNow.status === 'idle';
+    const minEl = ctx.container.querySelector('[data-cd-min]');
+    const secEl = ctx.container.querySelector('[data-cd-sec]');
+    if (minEl) {
+      minEl.disabled = !canEdit;
+      if (document.activeElement !== minEl) minEl.value = String(Math.floor(cNow.durationMs / 60000));
+    }
+    if (secEl) {
+      secEl.disabled = !canEdit;
+      if (document.activeElement !== secEl) secEl.value = String(Math.floor((cNow.durationMs % 60000) / 1000)).padStart(2, '0');
+    }
+    const labelEl = ctx.container.querySelector('[data-cd-label]');
+    if (labelEl) labelEl.disabled = cNow.status === 'running';
+    ctx.container.querySelectorAll('[data-cd-preset]').forEach((b) => {
+      b.disabled = !canEdit;
+      b.classList.toggle('active', canEdit && Number(b.dataset.cdPreset) * 60000 === cNow.durationMs);
+    });
+  }
+
+  function syncBrowserRowUi() {
+    const permNow = browserPermission();
+    const main = ctx.container.querySelector('[data-browser-main]');
+    if (main && main.dataset.perm !== permNow) {
+      main.dataset.perm = permNow;
+      main.innerHTML = browserRowMainHtml(permNow);
+    }
+  }
+
+  function syncServiceUi() {
+    const banner = ctx.container.querySelector('.service-banner');
+    if (banner) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = serviceBannerHtml(ctx.getServiceState()).trim();
+      const next = tpl.content.firstElementChild;
+      if (next) banner.replaceWith(next);
+    }
+    syncBrowserRowUi();
+  }
+
+  function syncRemindersUi() {
+    const area = ctx.container.querySelector('[data-reminder-area]');
+    if (area) area.innerHTML = reminderListHtml();
+    syncBrowserRowUi();
+  }
+
+  function syncRuntimeUi() {
+    syncPomodoroUi();
+    syncCountdownUi();
+    updateDisplay();
+  }
+
+  const offSvc = onServiceChange(() => { syncServiceUi(); });
+  const onRuntimeSync = () => { syncRuntimeUi(); };
+  window.addEventListener('aa:runtime-sync', onRuntimeSync);
+
   /* ------------------------------ 提醒编辑弹窗 ------------------------------ */
   function openReminderEditor(reminder) {
     const isEdit = Boolean(reminder);
@@ -308,7 +416,7 @@ export function renderTools(ctx) {
     await ctx.saveSettings(nextSettings, { shell: false });
     ctx.syncJobsSoon();
     if (showToast) toast(t('tools.reminderSaved'), 'success');
-    ctx.refresh({ keepScroll: true });
+    syncRemindersUi();
   }
 
   /* ------------------------------ 交互 ------------------------------ */
@@ -319,20 +427,20 @@ export function renderTools(ctx) {
     if (btn.dataset.pomoMode) {
       switchPomodoroMode(ctx.runtime, btn.dataset.pomoMode);
       ctx.persistRuntime();
-      ctx.refresh({ keepScroll: true });
+      syncRuntimeUi();
       return;
     }
     if (btn.hasAttribute('data-pomo-toggle')) {
       if (ctx.runtime.pomodoro.status === 'running') pausePomodoro(ctx.runtime, n);
       else { primeAudio(); startOrResumePomodoro(ctx.runtime, n); }
       ctx.persistRuntime();
-      ctx.refresh({ keepScroll: true });
+      syncRuntimeUi();
       return;
     }
     if (btn.hasAttribute('data-pomo-reset')) {
       resetPomodoro(ctx.runtime);
       ctx.persistRuntime();
-      ctx.refresh({ keepScroll: true });
+      syncRuntimeUi();
       return;
     }
     if (btn.hasAttribute('data-cd-toggle')) {
@@ -353,13 +461,13 @@ export function renderTools(ctx) {
         startOrResumeCountdown(ctx.runtime, n);
       }
       ctx.persistRuntime();
-      ctx.refresh({ keepScroll: true });
+      syncRuntimeUi();
       return;
     }
     if (btn.hasAttribute('data-cd-reset')) {
       resetCountdown(ctx.runtime);
       ctx.persistRuntime();
-      ctx.refresh({ keepScroll: true });
+      syncRuntimeUi();
       return;
     }
     if (btn.dataset.cdPreset) {
@@ -368,7 +476,7 @@ export function renderTools(ctx) {
       const ms = Number(btn.dataset.cdPreset) * 60000;
       setCountdownConfig(ctx.runtime, { durationMs: ms });
       ctx.persistRuntime();
-      syncCountdownEditor(ms);
+      syncRuntimeUi();
       return;
     }
     if (btn.dataset.remToggle) {
@@ -412,7 +520,7 @@ export function renderTools(ctx) {
     if (act === 'svc-recheck') {
       const ok = await ctx.recheckService();
       toast(t(ok ? 'tools.serviceReconnected' : 'tools.serviceStillOffline'), ok ? 'success' : 'error');
-      if (ok) ctx.refresh({ keepScroll: true });
+      syncServiceUi();
       return;
     }
     if (act === 'svc-test') {
@@ -423,7 +531,20 @@ export function renderTools(ctx) {
     if (act === 'ask-notify') {
       const res = await requestBrowserPermission();
       if (res === 'granted') toast(t('tools.notifyNowOn'), 'success');
-      ctx.refresh({ keepScroll: true });
+      syncBrowserRowUi();
+    }
+  };
+
+  ctx.container.oninput = (e) => {
+    const el = e.target;
+    if (el.matches('[data-pomo-task]')) {
+      ctx.runtime.pomodoro.task = el.value.trim();
+      ctx.persistRuntime();
+      return;
+    }
+    if (el.matches('[data-cd-label]')) {
+      setCountdownConfig(ctx.runtime, { label: el.value.trim() });
+      ctx.persistRuntime();
     }
   };
 
@@ -449,12 +570,16 @@ export function renderTools(ctx) {
       setCountdownConfig(ctx.runtime, { durationMs: ms });
       ctx.persistRuntime();
       syncCountdownEditor(ms);
+      syncCountdownUi();
     }
   };
 
   return () => {
     window.removeEventListener('aa:tick', onTick);
+    window.removeEventListener('aa:runtime-sync', onRuntimeSync);
+    offSvc();
     ctx.container.onclick = null;
+    ctx.container.oninput = null;
     ctx.container.onchange = null;
   };
 }

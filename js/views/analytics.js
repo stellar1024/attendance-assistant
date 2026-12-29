@@ -341,6 +341,10 @@ export function renderAnalytics(ctx) {
     if (!btn) return;
     if (btn.dataset.mode) {
       a.mode = btn.dataset.mode;
+      const want = `#/analytics/${a.mode}`;
+      if (location.hash !== want) {
+        try { history.replaceState(null, '', want); } catch { /* ignore */ }
+      }
       ctx.refresh({ keepScroll: true });
       return;
     }
