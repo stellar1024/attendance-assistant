@@ -72,7 +72,13 @@ export function renderSettings(ctx) {
     const btn = e.target.closest('button, [data-tab]');
     if (!btn) return;
     if (btn.dataset.tab) {
-      ui.settings.tab = btn.dataset.tab;
+      const next = btn.dataset.tab;
+      if (next === ui.settings.tab) return;
+      ui.settings.tab = next;
+      /* 同步地址栏子路由：否则从 #/settings/notify 等入口进入后，刷新时 renderView 会按旧 hash 把标签改回去 */
+      if (location.hash !== `#/settings/${next}`) {
+        try { history.replaceState(null, '', `#/settings/${next}`); } catch { /* ignore */ }
+      }
       ctx.refresh();
       return;
     }
@@ -904,8 +910,8 @@ export function renderSettings(ctx) {
               <li><span class="how-num">3</span><div>${t('notify.step3')}</div></li>
             </ol>
             <div class="download-row">
-              <a class="btn btn-soft" href="${REPO_URL}/raw/main/launchers/windows/AttendanceAssistant.bat" target="_blank" rel="noopener noreferrer">${icon('monitor', 16)} ${t('notify.downloadWin')}</a>
-              <a class="btn btn-soft" href="${REPO_URL}/raw/main/launchers/macos/AttendanceAssistant.command" target="_blank" rel="noopener noreferrer">${icon('download', 16)} ${t('notify.downloadMac')}</a>
+              <a class="btn btn-soft" href="./launchers/windows/AttendanceAssistant.bat" download="AttendanceAssistant.bat">${icon('monitor', 16)} ${t('notify.downloadWin')}</a>
+              <a class="btn btn-soft" href="./launchers/macos/AttendanceAssistant.command" download="AttendanceAssistant.command">${icon('download', 16)} ${t('notify.downloadMac')}</a>
             </div>
             <p class="field-hint">${icon('info', 13)} ${t('notify.downloadNote')} ${t('notify.security')}</p>
           </div>

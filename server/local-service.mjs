@@ -26,7 +26,7 @@ import { spawn, execFile } from 'node:child_process';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const APP_ID = 'attendance-assistant';
 const HOST = '127.0.0.1';
 
@@ -313,15 +313,15 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
   '.gz': 'application/octet-stream',
-  '.command': 'text/plain; charset=utf-8',
-  '.bat': 'text/plain; charset=utf-8',
+  '.command': 'application/octet-stream',
+  '.bat': 'application/octet-stream',
   '.ps1': 'text/plain; charset=utf-8',
 };
 const NO_CACHE_EXT = new Set(['.html', '.htm', '.js', '.mjs', '.css', '.json', '.webmanifest', '.md']);
 /* 只对外托管前端运行所需的目录与文件，避免把 package.json、server/、tests/ 等项目文件暴露给浏览器 */
-const PUBLIC_TOP = new Set(['css', 'js', 'vendor', 'icons', 'docs']);
+const PUBLIC_TOP = new Set(['css', 'js', 'vendor', 'icons', 'docs', 'launchers']);
 const PUBLIC_FILES = new Set(['index.html', 'sw.js', 'manifest.webmanifest', 'favicon.ico']);
-const PRIVATE_TOP = new Set(['server', 'tests', 'scripts', 'launchers', 'node_modules']);
+const PRIVATE_TOP = new Set(['server', 'tests', 'scripts', 'node_modules']);
 function isPublicPath(relPath) {
   const segs = relPath.split('/').filter(Boolean);
   if (!segs.length) return true;

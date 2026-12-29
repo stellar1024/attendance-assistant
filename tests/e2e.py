@@ -522,6 +522,23 @@ async def run(url, args, data_dir=None):
         await wait_until(lambda: Then(lambda: page.locator('.link-row').count(), lambda n: n == 4), desc='link deleted')
         c.eq(await page.locator('.link-row').count(), 4, '删除快捷链接')
 
+        # 回归：从深链接进入设置（#/settings/notify）后切换其它标签不应被旧 hash 卡住
+        await page.evaluate("location.hash = '#/settings/notify'")
+        await page.wait_for_selector('.settings-tab[data-tab="notify"].active')
+        await page.click('.settings-tab[data-tab="data"]')
+        await wait_until(lambda: Then(lambda: page.evaluate("document.querySelector('.settings-tab.active')?.dataset.tab || ''"), lambda v: v == 'data'), desc='tab switch from deep link')
+        c.eq(await page.evaluate('location.hash'), '#/settings/data', '切换设置标签后同步地址栏子路由')
+        c.ok(await page.locator('[data-data-act="export-json"]').count() == 1, '深链接进入后切换设置标签成功')
+
+        # 回归：启动器下载应触发浏览器下载，而不是打开源码文本
+        await page.click('.settings-tab[data-tab="notify"]')
+        await page.wait_for_selector('.download-row a[download]')
+        c.eq(await page.locator('.download-row a[download]').count(), 2, '通知服务页提供两个启动器下载按钮')
+        async with page.expect_download() as dl_info:
+            await page.click('.download-row a[download$="AttendanceAssistant.bat"]')
+        dl = await dl_info.value
+        c.eq(dl.suggested_filename, 'AttendanceAssistant.bat', '点击 Windows 启动器触发下载并保留文件名')
+
         # ------------------------------------------------------------------
         print('\n[8] 数据与备份：导出、清空、恢复、CSV、演示数据')
         await page.click('.settings-tab[data-tab="data"]')

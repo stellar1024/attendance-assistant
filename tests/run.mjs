@@ -656,7 +656,7 @@ section('设置归一化 / 备份校验');
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.0.0');
+  eq(APP_VERSION, '1.0.1');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '09:00', end: '18:00', flexEnd: '09:30', breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
@@ -1067,12 +1067,18 @@ test('本机服务：健康检查、任务同步与清理、到点通知、动�
     eq((await fetch(`${base}/.env`)).status, 400);
 
     // 路径穿越与项目内部文件均不可访问（只托管前端公开目录）
-    for (const evil of ['/..%2fpackage.json', '/%2e%2e/package.json', '/js/..%2f..%2fpackage.json', '/..%5cpackage.json', '/package.json', '/server/local-service.mjs', '/tests/run.mjs', '/scripts/generate-icons.py', '/launchers/macos/AttendanceAssistant.command', '/sw%2e%2e/package.json']) {
+    for (const evil of ['/..%2fpackage.json', '/%2e%2e/package.json', '/js/..%2f..%2fpackage.json', '/..%5cpackage.json', '/package.json', '/server/local-service.mjs', '/tests/run.mjs', '/scripts/generate-icons.py', '/sw%2e%2e/package.json']) {
       const res = await fetch(base + evil);
       const text = await res.text();
       ok(!text.includes('"private": true') && !text.includes('"scripts"') && !text.includes('createServer') && !text.includes('#!/usr/bin/env node'),
         `不得泄露项目内部文件：${evil}（status ${res.status}）`);
       ok(res.status === 404 || res.status === 400 || text.includes('考勤统计助手'), `越权路径应被拒绝：${evil}（status ${res.status}）`);
+    }
+    // 桌面启动器应可下载（设置页「下载 Windows / macOS 启动器」按钮指向同源文件）
+    for (const [lp, needle] of [['/launchers/windows/AttendanceAssistant.bat', 'local-service.mjs'], ['/launchers/macos/AttendanceAssistant.command', 'local-service.mjs']]) {
+      const lr = await fetch(base + lp);
+      eq(lr.status, 200);
+      ok((await lr.text()).includes(needle), `启动器可下载：${lp}`);
     }
     // 公开文档截图仍可访问
     const shotRes = await fetch(`${base}/docs/screenshots/10-tools.png`);
