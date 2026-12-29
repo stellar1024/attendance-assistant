@@ -1,5 +1,5 @@
 /** 设置：考勤规则、外观与品牌、快捷链接、数据与备份、通知服务 */
-import { icon, brandMark } from '../icons.js';
+import { icon, brandMark, LOGO_PRESETS } from '../icons.js';
 import {
   t, fmtDate, fmtDateTime, fmtDuration, fmtHours, holidayName, weekdayName, weekdayShort, fmtBytes,
   leaveTypeLabel, typeLabel,
@@ -10,7 +10,7 @@ import {
 import {
   escapeHtml, openModal, confirmDialog, toast, uidSafe, pickFile, readFileAsText, processLogoFile,
 } from '../ui.js';
-import { clone } from '../defaults.js';
+import { clone, quickLinkDisplayName, quickLinkColor } from '../defaults.js';
 import { BUILTIN_HOLIDAYS, HOLIDAY_SOURCES } from '../holidays-data.js';
 import { validateBackup, storageEstimate } from '../db.js';
 import { browserPermission, requestBrowserPermission, resolveServiceUrl, onServiceChange } from '../notify.js';
@@ -24,7 +24,6 @@ const TABS = [
   { key: 'notify', label: 'settings.tabNotify', icon: 'bell' },
 ];
 
-const LINK_COLORS = ['#2F6BE0', '#1E9E83', '#D9772B', '#7C5CE0', '#C24D7A', '#0E8FA8'];
 
 function notifyStatusRowHtml(svc, url) {
   return `<div class="svc-status-row ${svc.connected ? 'online' : 'offline'}" data-notify-status-row>
@@ -534,15 +533,32 @@ export function renderSettings(ctx) {
           <div class="sc-body">
             <div class="brand-preview">
               <div class="brand-preview-left">
-                ${brandMark(76, { logo: sc.logo })}
+                ${brandMark(76, { logo: sc.logo, logoPreset: sc.logoPreset, rounded: 21 })}
                 <div class="brand-preview-text">
                   <div class="brand-preview-name">${t('app.name')}</div>
                   <div class="brand-preview-tag">${t('appearance.previewText')}</div>
                 </div>
               </div>
               <div class="brand-preview-actions">
+                ${sc.logo ? `<span class="chip chip-blue">${icon('check', 13)} ${t('appearance.logoCustom')}</span>` : ''}
                 <button type="button" class="btn btn-soft btn-sm" data-logo-upload>${icon('upload', 15)} ${t('appearance.logoUpload')}</button>
-                ${sc.logo ? `<button type="button" class="btn btn-ghost btn-sm" data-logo-reset>${icon('rotate', 15)} ${t('appearance.logoReset')}</button>` : ''}
+                ${sc.logo || sc.logoPreset !== 'classic' ? `<button type="button" class="btn btn-ghost btn-sm" data-logo-reset>${icon('rotate', 15)} ${t('appearance.logoReset')}</button>` : ''}
+              </div>
+            </div>
+            <div class="logo-picker">
+              <div class="logo-picker-head">
+                <div class="logo-picker-title">${t('appearance.logoPresets')}</div>
+                <div class="logo-picker-sub">${t('appearance.logoPresetsSub')}</div>
+              </div>
+              <div class="logo-gallery" role="radiogroup" aria-label="${escapeHtml(t('appearance.logoPresets'))}">
+                ${LOGO_PRESETS.map((p) => {
+                  const active = !sc.logo && (sc.logoPreset || 'classic') === p.id;
+                  return `<button type="button" class="logo-option ${active ? 'active' : ''}" data-logo-preset="${p.id}" role="radio" aria-checked="${active ? 'true' : 'false'}">
+                    ${brandMark(52, { logoPreset: p.id, rounded: 15 })}
+                    <span class="logo-option-name">${escapeHtml(t(p.nameKey))}</span>
+                    ${p.id === 'classic' ? `<span class="logo-option-tag">${escapeHtml(t('appearance.logoDefault'))}</span>` : ''}
+                  </button>`;
+                }).join('')}
               </div>
             </div>
             <div class="brand-swatches">
@@ -555,6 +571,15 @@ export function renderSettings(ctx) {
   }
 
   async function handleAppearanceClick(btn) {
+    if (btn.dataset.logoPreset) {
+      const next = clone(ctx.settings);
+      next.logo = null;
+      next.logoPreset = btn.dataset.logoPreset;
+      await ctx.saveSettings(next, { shell: true });
+      toast(t('appearance.logoUpdated'), 'success');
+      ctx.refresh({ keepScroll: true });
+      return;
+    }
     if (btn.dataset.themeChoice) {
       const next = clone(ctx.settings);
       next.theme = btn.dataset.themeChoice;
@@ -587,6 +612,7 @@ export function renderSettings(ctx) {
     if (btn.hasAttribute('data-logo-reset')) {
       const next = clone(ctx.settings);
       next.logo = null;
+      next.logoPreset = 'classic';
       await ctx.saveSettings(next, { shell: true });
       toast(t('appearance.logoResetDone'), 'success');
       ctx.refresh({ keepScroll: true });
@@ -607,8 +633,8 @@ export function renderSettings(ctx) {
           </div>
           <div class="sc-body">
             ${links.length ? `<div class="link-list">${links.map((l, i) => {
-              const display = ctx.locale === 'en' ? (l.nameEn || l.name) : l.name;
-              const color = LINK_COLORS[(i + (display?.charCodeAt(0) || 0)) % LINK_COLORS.length];
+              const display = quickLinkDisplayName(l, ctx.locale);
+              const color = quickLinkColor(l, i, ctx.locale);
               return `<div class="link-row">
                 <span class="link-mono" style="background:${color}">${escapeHtml((display || '?').trim().charAt(0).toUpperCase())}</span>
                 <div class="link-info">
@@ -629,7 +655,7 @@ export function renderSettings(ctx) {
     const isEdit = Boolean(link);
     const body = `
       <div class="form-stack">
-        <label class="field"><span class="field-label">${t('links.name')}</span><input type="text" class="input" data-lf="name" maxlength="24" placeholder="${escapeHtml(t('links.namePh'))}" value="${escapeHtml(link ? (ctx.locale === 'en' ? (link.nameEn || link.name) : link.name) : '')}" autofocus></label>
+        <label class="field"><span class="field-label">${t('links.name')}</span><input type="text" class="input" data-lf="name" maxlength="24" placeholder="${escapeHtml(t('links.namePh'))}" value="${escapeHtml(link ? quickLinkDisplayName(link, ctx.locale) : '')}" autofocus></label>
         <label class="field"><span class="field-label">${t('links.url')}</span><input type="url" class="input" data-lf="url" placeholder="${escapeHtml(t('links.urlPh'))}" value="${escapeHtml(link?.url || '')}" inputmode="url"></label>
       </div>`;
     const ctrl = openModal({
@@ -670,7 +696,7 @@ export function renderSettings(ctx) {
       const l = (s.quickLinks || []).find((x) => x.id === btn.dataset.linkDel);
       if (!l) return;
       confirmDialog({
-        title: t('common.delete'), message: escapeHtml(t('links.deleteConfirm', { name: l.name })), confirmText: t('common.delete'), danger: true, iconName: 'trash',
+        title: t('common.delete'), message: escapeHtml(t('links.deleteConfirm', { name: quickLinkDisplayName(l, ctx.locale) })), confirmText: t('common.delete'), danger: true, iconName: 'trash',
         onConfirm: async () => {
           const next = clone(ctx.settings);
           next.quickLinks = (next.quickLinks || []).filter((x) => x.id !== l.id);

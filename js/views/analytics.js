@@ -1,7 +1,7 @@
 /** 统计分析：ECharts 工时趋势、状态占比、出勤洞察与请假构成 */
 import { icon } from '../icons.js';
 import {
-  t, fmtDate, fmtDuration, fmtSigned, fmtMinutesToClock, leaveTypeLabel, fmtDateRangeShort, fmtHours,
+  t, fmtDate, fmtDuration, fmtSigned, fmtMinutesToClock, leaveTypeLabel, fmtDateRangeShort, fmtHourValue,
 } from '../i18n.js';
 import {
   todayStr, monthRange, yearRange, addMonths, daysInMonth, STATUS_GROUP_META, LEAVE_TYPES, timeToMinutes,
@@ -273,8 +273,8 @@ export function renderAnalytics(ctx) {
             const m = idx;
             const monthNumStr = String(m + 1).padStart(2, '0');
             return `<div class="chart-tip"><div class="chart-tip-title">${escapeHtml(fmtDate(`${a.year}-${monthNumStr}-01`, 'monthYear'))}</div>
-              <div class="chart-tip-row"><span><i class="tip-dot dot-green"></i>${escapeHtml(t('analytics.seriesCounted'))}</span><b>${escapeHtml(countedData[m] ? `${countedData[m]}h` : '—')}</b></div>
-              <div class="chart-tip-row"><span><i class="tip-dot dot-line"></i>${escapeHtml(t('analytics.seriesExpected'))}</span><b>${escapeHtml(expectedData[m] !== null ? `${expectedData[m]}h` : '—')}</b></div>
+              <div class="chart-tip-row"><span><i class="tip-dot dot-green"></i>${escapeHtml(t('analytics.seriesCounted'))}</span><b>${escapeHtml(countedData[m] ? fmtHourValue(countedData[m]) : '—')}</b></div>
+              <div class="chart-tip-row"><span><i class="tip-dot dot-line"></i>${escapeHtml(t('analytics.seriesExpected'))}</span><b>${escapeHtml(expectedData[m] !== null ? fmtHourValue(expectedData[m]) : '—')}</b></div>
             </div>`;
           },
         },
@@ -285,7 +285,7 @@ export function renderAnalytics(ctx) {
         },
         yAxis: {
           type: 'value', min: 0, max: yMax, interval: Math.max(1, Math.ceil(yMax / 5)),
-          axisLabel: { color: ink3, fontSize: 11, formatter: (v) => `${v}h` },
+          axisLabel: { color: ink3, fontSize: 11, formatter: (v) => fmtHourValue(v, 1) },
           splitLine: { lineStyle: { color: line, type: 'dashed' } },
         },
         series: [

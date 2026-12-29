@@ -70,6 +70,7 @@ const P = {
   power: '<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/>',
   leaf: '<path d="M20 4C10 4 4 8.5 4 15.5c0 1.6.4 3 1 4.2C6.5 14 10 10.5 15 9c-4.2 2.2-7.4 5.7-9 11 11.5 1.5 15-6.5 14-16z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  grip: '<circle cx="9" cy="6" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.35" fill="currentColor" stroke="none"/>',
 };
 
 export function icon(name, size = 20, strokeWidth = 1.75, className = '') {
@@ -77,27 +78,125 @@ export function icon(name, size = 20, strokeWidth = 1.75, className = '') {
   return `<svg class="ico ${className}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
-/** 品牌标识（默认 Logo）：深松石底 + 奶油色表盘 + 琥珀色刻度 */
+/**
+ * 内置 Logo 标识组：同一套深松石 / 奶油 / 琥珀配色，覆盖时钟、日历、进度、日出、
+ * 公文包、叶片、罗盘与层叠八种语义。默认第一项「经典时钟」保持原有外观。
+ */
+export const LOGO_PRESETS = [
+  {
+    id: 'classic',
+    nameKey: 'logo.classic',
+    bg: '#173F37',
+    body: `
+      <circle cx="32" cy="33" r="17.5" stroke="#F4F0E4" stroke-width="4"/>
+      <path d="M32 22.5V33l7.2 4.4" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="45.5" cy="18.5" r="4.5" fill="#DCEFA4"/>
+      <path d="M12.5 50.5h39" stroke="#F4F0E4" stroke-width="3" stroke-linecap="round" opacity=".32"/>`,
+  },
+  {
+    id: 'calendar',
+    nameKey: 'logo.calendar',
+    bg: '#1B4A44',
+    body: `
+      <rect x="14" y="17" width="36" height="34" rx="8" stroke="#F4F0E4" stroke-width="4"/>
+      <path d="M14 27h36M23 12v9M41 12v9" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round"/>
+      <path d="m23.5 39 6 6L41 33.5" stroke="#DCEFA4" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+  },
+  {
+    id: 'ring',
+    nameKey: 'logo.ring',
+    bg: '#163B4F',
+    body: `
+      <circle cx="32" cy="32" r="18" stroke="#F4F0E4" stroke-width="4" opacity=".25"/>
+      <path d="M32 14a18 18 0 1 1-15.6 27" stroke="#DCEFA4" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="32" cy="32" r="4.5" fill="#F4F0E4"/>`,
+  },
+  {
+    id: 'sunrise',
+    nameKey: 'logo.sunrise',
+    bg: '#2A3F2E',
+    body: `
+      <path d="M8 44h48" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round" opacity=".35"/>
+      <path d="M17 44a15 15 0 0 1 30 0" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round"/>
+      <path d="M32 12v8M14 22l5.5 5.5M50 22l-5.5 5.5" stroke="#DCEFA4" stroke-width="4" stroke-linecap="round"/>
+      <path d="M23 50h18" stroke="#F4F0E4" stroke-width="3" stroke-linecap="round" opacity=".32"/>`,
+  },
+  {
+    id: 'briefcase',
+    nameKey: 'logo.briefcase',
+    bg: '#2C3E50',
+    body: `
+      <rect x="11" y="21" width="42" height="29" rx="8" stroke="#F4F0E4" stroke-width="4"/>
+      <path d="M24 21v-5a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v5M11 34h42" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="32" cy="34" r="5.5" fill="#DCEFA4"/>
+      <path d="M32 31v3l2 1.4" stroke="#173F37" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  },
+  {
+    id: 'leaf',
+    nameKey: 'logo.leaf',
+    bg: '#24543F',
+    body: `
+      <path d="M50 13C30 13 15 22 15 37c0 7.5 5 12.5 12.5 12.5C41.5 49.5 50 35 50 13z" stroke="#F4F0E4" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M18 48c8-8 16-14 26-18" stroke="#DCEFA4" stroke-width="4" stroke-linecap="round"/>`,
+  },
+  {
+    id: 'compass',
+    nameKey: 'logo.compass',
+    bg: '#2F3550',
+    body: `
+      <circle cx="32" cy="32" r="19" stroke="#F4F0E4" stroke-width="4"/>
+      <path d="m40 24-5 11-11 5 5-11 11-5z" fill="#DCEFA4"/>
+      <circle cx="32" cy="32" r="2.6" fill="#2F3550"/>`,
+  },
+  {
+    id: 'stack',
+    nameKey: 'logo.stack',
+    bg: '#3A2F4A',
+    body: `
+      <rect x="15" y="13" width="34" height="12" rx="4" stroke="#F4F0E4" stroke-width="4" opacity=".55"/>
+      <rect x="15" y="26" width="34" height="12" rx="4" stroke="#F4F0E4" stroke-width="4" opacity=".8"/>
+      <rect x="15" y="39" width="34" height="12" rx="4" stroke="#DCEFA4" stroke-width="4"/>`,
+  },
+];
+
+export const LOGO_PRESET_IDS = LOGO_PRESETS.map((p) => p.id);
+
+export function getLogoPreset(id) {
+  return LOGO_PRESETS.find((p) => p.id === id) || LOGO_PRESETS[0];
+}
+
+/** 单个标识的 SVG 内部内容（64×64），供 brandMark 与 favicon 复用 */
+export function logoPresetSvg(id, rounded = 18) {
+  const p = getLogoPreset(id);
+  return `<rect width="64" height="64" rx="${rounded}" fill="${p.bg}"/>${p.body}`;
+}
+
+export function logoPresetDataUrl(id = 'classic', rounded = 18) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${logoPresetSvg(id, rounded)}</svg>`;
+  return 'data:image/svg+xml,' + encodeURIComponent(svg);
+}
+
+/** 品牌标识：自定义图片优先，其次为内置标识（默认经典时钟） */
 export function brandMark(size = 36, opts = {}) {
   const rounded = opts.rounded === false ? 0 : size * 0.28;
   const custom = opts.logo;
   if (custom) {
     return `<span class="brand-mark custom" style="width:${size}px;height:${size}px;border-radius:${rounded}px"><img src="${escapeAttr(custom)}" alt="Logo"/></span>`;
   }
-  return `<svg class="brand-mark-svg" width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-    <rect width="64" height="64" rx="${rounded}" fill="#173F37"/>
-    <circle cx="32" cy="33" r="17.5" stroke="#F4F0E4" stroke-width="4"/>
-    <path d="M32 22.5V33l7.2 4.4" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="45.5" cy="18.5" r="4.5" fill="#DCEFA4"/>
-    <path d="M12.5 50.5h39" stroke="#F4F0E4" stroke-width="3" stroke-linecap="round" opacity=".32"/>
-  </svg>`;
+  const presetId = opts.logoPreset || opts.preset || 'classic';
+  return `<svg class="brand-mark-svg" width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">${logoPresetSvg(presetId, rounded)}</svg>`;
 }
 
 function escapeAttr(v) {
   return String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
-/** 内联 SVG 数据（用于 favicon / 通知占位等） */
-export const BRAND_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#173F37"/><circle cx="32" cy="33" r="17.5" fill="none" stroke="#F4F0E4" stroke-width="4"/><path d="M32 22.5V33l7.2 4.4" fill="none" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="45.5" cy="18.5" r="4.5" fill="#DCEFA4"/></svg>`,
-);
+/** 浏览器标签图标地址：自定义图片优先，其次为当前内置标识 */
+export function brandFavicon(logo, logoPreset) {
+  if (logo) return logo;
+  if (!logoPreset || logoPreset === 'classic') return BRAND_FAVICON;
+  return logoPresetDataUrl(logoPreset, 18);
+}
+
+/** 默认 Logo（经典时钟）内联 SVG 数据 */
+export const BRAND_FAVICON = logoPresetDataUrl('classic', 18);

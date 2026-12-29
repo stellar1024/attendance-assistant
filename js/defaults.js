@@ -1,11 +1,39 @@
 import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
+import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.0.2';
+export const APP_VERSION = '1.0.3';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 1;
 export const DEFAULT_SERVICE_PORT = 47821;
 export const REPO_URL = 'https://github.com/stellar1024/attendance-assistant';
+
+export const LINK_COLORS = ['#2F6BE0', '#1E9E83', '#D9772B', '#7C5CE0', '#C24D7A', '#0E8FA8'];
+export const RECORD_PAGE_SIZES = [5, 10, 20, 50];
+export const TOOL_IDS = ['lock', 'pomodoro', 'countdown', 'reminders'];
+
+export function defaultToolOrder() {
+  return [...TOOL_IDS];
+}
+
+export function normalizeToolOrder(input) {
+  if (!Array.isArray(input)) return defaultToolOrder();
+  const seen = [];
+  for (const id of input) {
+    if (TOOL_IDS.includes(id) && !seen.includes(id)) seen.push(id);
+  }
+  return seen.length === TOOL_IDS.length ? seen : defaultToolOrder();
+}
+
+export function quickLinkDisplayName(link, locale = 'zh') {
+  if (!link) return '';
+  return locale === 'en' ? (link.nameEn || link.name || '') : (link.name || '');
+}
+
+export function quickLinkColor(link, index = 0, locale = 'zh') {
+  const display = quickLinkDisplayName(link, locale);
+  return LINK_COLORS[(index + (display.charCodeAt(0) || 0)) % LINK_COLORS.length];
+}
 
 export function uid(prefix = 'id') {
   const rnd = (globalThis.crypto && crypto.getRandomValues)
@@ -55,6 +83,9 @@ export function createDefaultSettings() {
     locale: 'zh',
     theme: 'system',
     logo: null,
+    logoPreset: 'classic',
+    recordsPageSize: 10,
+    toolOrder: defaultToolOrder(),
     work: {
       start: '09:00',
       end: '18:00',
@@ -110,6 +141,11 @@ export function normalizeSettings(input = {}) {
   if (!['previous', 'none'].includes(merged.payday.adjust)) merged.payday.adjust = 'previous';
   if (!['zh', 'en'].includes(merged.locale)) merged.locale = 'zh';
   if (!['light', 'dark', 'system'].includes(merged.theme)) merged.theme = 'system';
+  if (typeof merged.logo !== 'string' || !merged.logo.trim()) merged.logo = null;
+  if (!LOGO_PRESET_IDS.includes(merged.logoPreset)) merged.logoPreset = 'classic';
+  const pageSize = Number(merged.recordsPageSize);
+  merged.recordsPageSize = RECORD_PAGE_SIZES.includes(pageSize) ? pageSize : 10;
+  merged.toolOrder = normalizeToolOrder(merged.toolOrder);
   return merged;
 }
 

@@ -16,6 +16,7 @@ import asyncio
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -189,6 +190,19 @@ async def run(url, args, data_dir=None):
         c.eq(await page.evaluate('window.__attendance.records'), 0, '新用户初始无记录')
         c.ok(await page.locator('.cal-cell').count() >= 35, '本月日历渲染完整网格')
 
+        # 快捷入口位于侧栏「快捷操作」下方，工作台不再保留快捷入口卡片
+        c.eq(await page.locator('#sidebar-links .sidebar-link-item').count(), 4, '侧栏快捷入口渲染默认 4 项')
+        c.ok('企业微信' in await page.inner_text('#sidebar-links'), '侧栏快捷入口显示中文名称')
+        c.eq(await page.locator('.links-card').count(), 0, '工作台已移除快捷入口卡片')
+        bad_units = await page.evaluate(r"""() => (document.body.innerText.match(/\d+(?:\.\d+)?\s*[hm]\b/g) || []).slice(0, 5)""")
+        c.eq(bad_units, [], '中文界面工作台不出现 h / m 时长单位')
+        await page.click('#sidebar-links-manage')
+        await page.wait_for_selector('[data-link-add]')
+        c.eq(await page.evaluate('location.hash'), '#/settings/links', '侧栏快捷入口管理按钮进入快捷链接设置')
+        await page.click('a[data-nav-link="dashboard"]')
+        await page.wait_for_selector('.view-dashboard')
+        await page.wait_for_timeout(250)
+
         await page.click('[data-punch="in"]')
         await wait_until(lambda: Then(lambda: page.inner_text('[data-today-status]'), lambda s: '已上班' in s), desc='punch in')
         c.ok(True, '点击上班打卡写入今日记录')
@@ -207,7 +221,7 @@ async def run(url, args, data_dir=None):
         await page.fill('[data-f="clockOut"]', '18:40')
         await page.wait_for_timeout(300)
         calc_text = await page.inner_text('.calc-panel')
-        c.ok('8h 20m' in calc_text, '实际工时 = 下班 − 上班 − 休息（8h 20m）', calc_text[:120].replace('\n', ' '))
+        c.ok('8 小时 20 分钟' in calc_text, '实际工时 = 下班 − 上班 − 休息（8 小时 20 分钟）', calc_text[:120].replace('\n', ' '))
         c.eq((await page.inner_text('.calc-rec-time')).strip(), '18:20', '推荐下班 = 上班 + 标准工时 + 休息（09:20 → 18:20）')
         c.ok('阈值' in calc_text, '未达加班阈值时给出说明')
         await shot(page, '04-record-editor.png')
@@ -253,7 +267,7 @@ async def run(url, args, data_dir=None):
         await page.wait_for_selector('.record-editor-modal')
         panel = await page.inner_text('.calc-panel')
         panel_norm = ' '.join(panel.split())
-        c.ok('应出勤 5h' in panel_norm and '3h' in panel_norm, '上午请假按 09:00–12:00 扣除 3 小时，应出勤 5 小时', panel_norm[:160])
+        c.ok('应出勤' in panel_norm and '5 小时' in panel_norm and '3 小时' in panel_norm, '上午请假按 09:00–12:00 扣除 3 小时，应出勤 5 小时', panel_norm[:160])
         await page.click('.record-editor-modal [data-modal-close]')
         await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='editor closed')
 
@@ -263,6 +277,16 @@ async def run(url, args, data_dir=None):
         c.eq(await page.evaluate('location.hash'), '#/records/table', '切换到表格视图后同步地址栏子路由')
         rows_all = await page.locator('.records-table tbody tr').count()
         c.ok(rows_all >= 4, f'表格视图列出本月记录（{rows_all} 行）')
+        c.eq(await page.locator('.table-pager [data-page-size]').count(), 1, '表格视图提供每页条数选择')
+        c.ok('共' in await page.inner_text('.table-count'), '表格底部显示记录总数')
+        inline = await page.evaluate("""() => {
+          const btn = document.querySelector('.row-date-btn');
+          if (!btn) return null;
+          const main = btn.querySelector('.row-date-main').getBoundingClientRect();
+          const sub = btn.querySelector('.row-date-sub').getBoundingClientRect();
+          return { dir: getComputedStyle(btn).flexDirection, gap: sub.left - main.right, dy: Math.abs((sub.top + sub.bottom) / 2 - (main.top + main.bottom) / 2) };
+        }""")
+        c.ok(inline and inline['dir'] == 'row' and -4 <= inline['gap'] <= 20 and inline['dy'] <= 16, '表格日期中周几紧随月日之后同行显示', inline)
         await page.reload()
         await page.wait_for_selector('.records-table')
         c.eq(await page.evaluate('location.hash'), '#/records/table', '刷新记录页后保持表格子视图')
@@ -361,6 +385,8 @@ async def run(url, args, data_dir=None):
         c.ok(await page.locator('#chart-donut canvas').count() == 1, '状态占比环形图渲染 canvas')
         kpi_text = await page.inner_text('.ana-kpis')
         c.ok('总工时' in kpi_text or '计入工时' in kpi_text, '统计 KPI 卡片完整')
+        bad_units = await page.evaluate(r"""() => (document.body.innerText.match(/\d+(?:\.\d+)?\s*[hm]\b/g) || []).slice(0, 5)""")
+        c.eq(bad_units, [], '中文界面统计页不出现 h / m 时长单位')
         await shot(page, '08-analytics-light.png', full_page=True)
         await page.click('[data-mode="year"]')
         await page.wait_for_timeout(800)
@@ -396,9 +422,85 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(500)
         c.ok(await page.locator('.service-banner.online').count() == 1 and '运行中' in await page.inner_text('.service-banner'), '工具页显示本机提醒服务在线')
 
+        async def tools_layout():
+            return await page.evaluate("""() => {
+              const m = document.querySelector('[data-tools-masonry]');
+              const mr = m.getBoundingClientRect();
+              const info = [...m.querySelectorAll('.tool-card')].map((c) => {
+                const r = c.getBoundingClientRect();
+                return { id: c.dataset.tool, left: r.left - mr.left, top: r.top - mr.top, w: r.width, h: r.height, right: r.right - mr.left, bottom: r.bottom - mr.top };
+              });
+              const first = info.slice().sort((a, b) => a.top - b.top || a.left - b.left)[0];
+              const col0 = info.filter((c) => c.left < 10);
+              const col1 = info.filter((c) => c.left >= 10);
+              let overlap = 0;
+              for (let i = 0; i < info.length; i += 1) for (let j = i + 1; j < info.length; j += 1) {
+                const a = info[i], b = info[j];
+                const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                if (ox > 1 && oy > 1) overlap += 1;
+              }
+              const colBottom = (arr) => arr.reduce((mx, c) => Math.max(mx, c.bottom), 0);
+              return {
+                count: info.length, cols: [col0.length, col1.length], width: mr.width, height: mr.height,
+                first: first && first.id, firstLeft: first && first.left, firstTop: first && first.top,
+                minColW: Math.min(...info.map((c) => c.w)), maxColW: Math.max(...info.map((c) => c.w)),
+                col0Bottom: colBottom(col0), col1Bottom: colBottom(col1), maxCardH: Math.max(...info.map((c) => c.h)),
+                colGap: col1.length ? Math.min(...col1.map((c) => c.left)) - Math.max(...col0.map((c) => c.right)) : -1,
+                bottomOverflow: Math.max(...info.map((c) => c.bottom)) - mr.height,
+                overlap,
+              };
+            }""")
+
+        lay = await tools_layout()
+        c.eq(lay['count'], 4, '效率工具渲染 4 张卡片')
+        c.eq(lay['cols'], [2, 2], '宽屏下工具卡片双列铺开')
+        c.eq(lay['first'], 'lock', '一键锁屏默认排在第一位')
+        c.ok(abs(lay['firstLeft']) <= 1 and abs(lay['firstTop']) <= 1, '第一张卡片贴齐左上角', lay)
+        c.ok(abs(lay['minColW'] - (lay['width'] - 18) / 2) <= 2 and abs(lay['minColW'] - lay['maxColW']) <= 1, '两列卡片等宽铺满容器', lay)
+        c.ok(abs(lay['colGap'] - 18) <= 2, '列间距一致（18px）', lay)
+        c.ok(abs(lay['bottomOverflow']) <= 2, '容器高度贴合卡片底部，无多余留白', lay)
+        c.eq(lay['overlap'], 0, '卡片之间互不重叠')
+        c.ok(abs(lay['col0Bottom'] - lay['col1Bottom']) <= lay['maxCardH'], '两列高度均衡，无大面积空白', lay)
+        c.eq(await page.evaluate('window.__attendance.settings.toolOrder'), ['lock', 'pomodoro', 'countdown', 'reminders'], '默认工具顺序持久化为锁屏优先')
+        bad_units = await page.evaluate(r"""() => (document.body.innerText.match(/\d+(?:\.\d+)?\s*[hm]\b/g) || []).slice(0, 5)""")
+        c.eq(bad_units, [], '中文界面效率工具不出现 h / m 时长单位')
+
+        # 鼠标拖拽手柄把锁屏卡片拖到番茄钟之后
+        hb = await page.locator('[data-tool="lock"] [data-drag-handle]').bounding_box()
+        pb = await page.locator('[data-tool="pomodoro"]').bounding_box()
+        await page.mouse.move(hb['x'] + hb['width'] / 2, hb['y'] + hb['height'] / 2)
+        await page.mouse.down()
+        await page.mouse.move(pb['x'] + pb['width'] / 2, pb['y'] + pb['height'] - 24, steps=14)
+        await page.wait_for_timeout(180)
+        await page.mouse.up()
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.toolOrder[0]'), lambda v: v == 'pomodoro'), desc='drag reorder persisted')
+        c.eq(await page.evaluate('window.__attendance.settings.toolOrder'), ['pomodoro', 'lock', 'countdown', 'reminders'], '拖拽后工具顺序更新并保存')
+        await page.wait_for_timeout(250)
+        lay2 = await tools_layout()
+        c.eq(lay2['first'], 'pomodoro', '拖拽后视觉首位同步为番茄钟')
+        c.eq(lay2['overlap'], 0, '拖拽重排后卡片仍不重叠')
+        c.ok(abs(lay2['bottomOverflow']) <= 2 and abs(lay2['col0Bottom'] - lay2['col1Bottom']) <= lay2['maxCardH'], '拖拽重排后布局仍铺满页面', lay2)
+        await page.reload()
+        await page.wait_for_selector('.view-tools')
+        await page.wait_for_timeout(600)
+        c.eq(await page.evaluate('window.__attendance.settings.toolOrder[0]'), 'pomodoro', '刷新后保留拖拽后的工具顺序')
+        lay3 = await tools_layout()
+        c.eq(lay3['first'], 'pomodoro', '刷新后卡片按新顺序渲染')
+
+        # 键盘方向键把锁屏移回第一位
+        await page.locator('[data-tool="lock"] [data-drag-handle]').focus()
+        await page.keyboard.press('ArrowUp')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.toolOrder[0]'), lambda v: v == 'lock'), desc='keyboard reorder')
+        c.eq(await page.evaluate('window.__attendance.settings.toolOrder'), ['lock', 'pomodoro', 'countdown', 'reminders'], '方向键可调整卡片顺序并恢复默认')
+        await page.wait_for_timeout(250)
+        c.eq((await tools_layout())['first'], 'lock', '键盘重排后锁屏回到首位')
         await page.click('[data-pomo-toggle]')
         await page.wait_for_timeout(1300)
         c.ok('专注中' in await page.inner_text('[data-pomo-state]'), '番茄钟启动后进入专注状态')
+        lay4 = await tools_layout()
+        c.eq(lay4['count'], 4, '番茄钟状态变化后仍保留 4 张工具卡片')
+        c.eq(lay4['overlap'], 0, '番茄钟启动后卡片布局不重叠')
         await page.click('[data-pomo-toggle]')
         await page.wait_for_timeout(300)
         c.ok('已暂停' in await page.inner_text('[data-pomo-state]'), '番茄钟可暂停')
@@ -510,6 +612,25 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(500)
         c.eq(await page.evaluate("document.documentElement.dataset.theme"), 'light', '设置中切换浅色主题')
         c.ok(await page.locator('.theme-card.active').count() == 1, '主题卡片选中状态正确')
+
+        # Logo 标识组：默认经典款，可切换内置标识并恢复默认
+        c.eq(await page.locator('.logo-option').count(), 8, '外观设置提供 8 个内置 Logo 标识')
+        c.eq(await page.locator('.logo-option.active').get_attribute('data-logo-preset'), 'classic', '默认选中经典款 Logo')
+        c.eq(await page.locator('.logo-option[data-logo-preset="classic"] .logo-option-tag').count(), 1, '经典款带默认标签')
+        c.eq(await page.locator('[data-logo-reset]').count(), 0, '默认经典款下不显示恢复默认按钮')
+        await page.click('[data-logo-preset="leaf"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.logoPreset'), lambda v: v == 'leaf'), desc='logo preset leaf')
+        await wait_until(lambda: Then(lambda: page.locator('[data-logo-preset="leaf"].active').count(), lambda n: n == 1), desc='logo option active')
+        c.eq(await page.evaluate('window.__attendance.settings.logo'), None, '选择内置标识时清空自定义图片')
+        c.ok('#24543F' in await page.inner_html('#brand-logo'), '侧栏品牌标识同步切换为新 Logo')
+        fav = await page.evaluate("document.getElementById('favicon-svg').getAttribute('href') || ''")
+        c.ok(fav.startswith('data:image/svg+xml') and '%2324543F' in fav, '浏览器标签图标同步为所选 Logo')
+        await page.click('[data-logo-reset]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.logoPreset'), lambda v: v == 'classic'), desc='logo reset classic')
+        await wait_until(lambda: Then(lambda: page.locator('[data-logo-preset="classic"].active').count(), lambda n: n == 1), desc='logo reset active')
+        c.ok('#173F37' in await page.inner_html('#brand-logo'), '恢复默认后回到经典款 Logo')
+        c.eq(await page.locator('[data-logo-reset]').count(), 0, '恢复默认后隐藏恢复默认按钮')
+        await page.wait_for_timeout(300)
 
         await page.click('#locale-btn')
         await wait_until(lambda: Then(lambda: page.evaluate('document.documentElement.lang'), lambda v: v == 'en'), desc='locale en')
@@ -674,6 +795,33 @@ async def run(url, args, data_dir=None):
         await page.wait_for_selector('.records-table')
         await page.wait_for_timeout(700)
         await shot(page, '07b-records-table-demo-dark.png')
+
+        # 表格分页：默认每页 10 条，可切换每页数量并翻页
+        if await page.locator('.pager-btn').count() < 2:
+            await page.click('[data-act="prev"]')
+            await wait_until(lambda: Then(lambda: page.locator('.pager-btn').count(), lambda n: n >= 2), desc='previous month pages')
+        c.eq(await page.locator('.records-table tbody tr').count(), 10, '演示数据下表格默认每页显示 10 条')
+        c.ok(await page.locator('.pager-btn').count() >= 2, '多页时显示页码按钮')
+        c.eq((await page.locator('.pager-btn.active').inner_text()).strip(), '1', '默认位于第 1 页')
+        first_p1 = await page.locator('.records-table tbody tr').first.get_attribute('data-row-date')
+        c.ok(await page.locator('.table-pager [data-page="prev"]').is_disabled(), '第 1 页上一页按钮禁用')
+        await page.click('.table-pager [data-page="next"]')
+        await wait_until(lambda: Then(lambda: page.locator('.pager-btn.active').inner_text(), lambda s: s.strip() == '2'), desc='page 2')
+        first_p2 = await page.locator('.records-table tbody tr').first.get_attribute('data-row-date')
+        c.ok(first_p1 != first_p2, '翻页后显示不同日期的记录', f'{first_p1} vs {first_p2}')
+        c.eq(await page.locator('.records-table tbody tr').count(), 10, '第 2 页仍显示 10 条')
+        await page.select_option('.table-pager [data-page-size]', '20')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.recordsPageSize'), lambda v: v == 20), desc='page size persisted')
+        await wait_until(lambda: Then(lambda: page.locator('.records-table tbody tr').count(), lambda n: n == 20), desc='20 rows')
+        c.eq(await page.locator('.records-table tbody tr').count(), 20, '切换每页 20 条后表格显示 20 行')
+        c.eq((await page.locator('.pager-btn.active').inner_text()).strip(), '1', '切换每页数量后回到第 1 页')
+        await page.reload()
+        await page.wait_for_selector('.records-table')
+        await page.wait_for_timeout(500)
+        c.eq(await page.input_value('.table-pager [data-page-size]'), '20', '刷新后保留每页条数设置')
+        c.eq(await page.locator('.records-table tbody tr').count(), 20, '刷新后仍按每页 20 条分页')
+        bad_units = await page.evaluate(r"""() => (document.body.innerText.match(/\d+(?:\.\d+)?\s*[hm]\b/g) || []).slice(0, 5)""")
+        c.eq(bad_units, [], '中文界面考勤表格不出现 h / m 时长单位')
 
         await page.goto(f'{url}#/analytics')
         await page.wait_for_selector('.view-analytics')

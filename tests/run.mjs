@@ -25,7 +25,15 @@ import {
   isValidDateStr, addDays, daysInMonth, monthRange, yearRange, isoWeekday, mondayIndex, daysBetween,
   compareDates, createEngine, statusGroupOf, LEAVE_TYPES,
 } from '../js/calc.js';
-import { createDefaultSettings, normalizeSettings, validTime, clone, APP_VERSION, DB_NAME } from '../js/defaults.js';
+import {
+  createDefaultSettings, normalizeSettings, validTime, clone, APP_VERSION, DB_NAME,
+  LINK_COLORS, RECORD_PAGE_SIZES, TOOL_IDS, defaultToolOrder, normalizeToolOrder,
+  quickLinkDisplayName, quickLinkColor,
+} from '../js/defaults.js';
+import {
+  LOGO_PRESETS, LOGO_PRESET_IDS, getLogoPreset, brandMark, brandFavicon, logoPresetDataUrl, BRAND_FAVICON,
+} from '../js/icons.js';
+import { setLocale, getLocale, t, fmtDuration, fmtHourValue } from '../js/i18n.js';
 import { parseOcrText, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
 import * as rt from '../js/runtime.js';
 import { buildBackupPayload, validateBackup } from '../js/db.js';
@@ -656,7 +664,7 @@ section('设置归一化 / 备份校验');
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.0.2');
+  eq(APP_VERSION, '1.0.3');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '09:00', end: '18:00', flexEnd: '09:30', breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
@@ -774,6 +782,135 @@ test('备份载荷与校验：正常备份、损坏 JSON、错误应用、清洗
   eq(withOldSettings.settings.work.start, '08:30');
   eq(withOldSettings.settings.work.end, '18:00');
   ok(Array.isArray(withOldSettings.settings.holidays) && withOldSettings.settings.holidays.length > 0);
+});
+
+test('默认设置包含 Logo 预设、分页大小与工具顺序', () => {
+  const s = createDefaultSettings();
+  eq(s.logo, null);
+  eq(s.logoPreset, 'classic');
+  eq(s.recordsPageSize, 10);
+  eq(s.toolOrder, ['lock', 'pomodoro', 'countdown', 'reminders']);
+  eq(s.toolOrder, TOOL_IDS);
+  eq(s.toolOrder, defaultToolOrder());
+  eq(RECORD_PAGE_SIZES, [5, 10, 20, 50]);
+  eq(LINK_COLORS.length, 6);
+});
+
+test('normalizeSettings 清洗 Logo 预设、分页大小与工具顺序', () => {
+  const bad = normalizeSettings({
+    logo: '   ',
+    logoPreset: 'nonexistent',
+    recordsPageSize: 7,
+    toolOrder: ['lock', 'lock', 'unknown'],
+  });
+  eq(bad.logo, null);
+  eq(bad.logoPreset, 'classic');
+  eq(bad.recordsPageSize, 10);
+  eq(bad.toolOrder, ['lock', 'pomodoro', 'countdown', 'reminders']);
+
+  const good = normalizeSettings({
+    logo: 'data:image/png;base64,abc',
+    logoPreset: 'leaf',
+    recordsPageSize: '20',
+    toolOrder: ['reminders', 'countdown', 'pomodoro', 'lock'],
+  });
+  eq(good.logo, 'data:image/png;base64,abc');
+  eq(good.logoPreset, 'leaf');
+  eq(good.recordsPageSize, 20);
+  eq(good.toolOrder, ['reminders', 'countdown', 'pomodoro', 'lock']);
+
+  // 旧版本设置没有这些字段时自动补齐
+  const legacy = normalizeSettings({ work: { start: '08:30' } });
+  eq(legacy.logoPreset, 'classic');
+  eq(legacy.recordsPageSize, 10);
+  eq(legacy.toolOrder, defaultToolOrder());
+});
+
+test('normalizeToolOrder 去重、补全与非法输入回退', () => {
+  eq(normalizeToolOrder(null), TOOL_IDS);
+  eq(normalizeToolOrder('oops'), TOOL_IDS);
+  eq(normalizeToolOrder([]), TOOL_IDS);
+  eq(normalizeToolOrder(['lock', 'lock', 'lock']), TOOL_IDS);
+  eq(normalizeToolOrder(['reminders', 'lock', 'pomodoro', 'countdown']), ['reminders', 'lock', 'pomodoro', 'countdown']);
+  eq(normalizeToolOrder(['reminders', 'countdown', 'pomodoro', 'lock', 'extra']), ['reminders', 'countdown', 'pomodoro', 'lock']);
+  // 返回新数组，不共享默认常量引用
+  const a = defaultToolOrder();
+  a.push('x');
+  eq(defaultToolOrder(), TOOL_IDS);
+});
+
+test('快捷入口显示名与配色按语言切换且稳定', () => {
+  const link = { id: 'l1', name: '企业微信', nameEn: 'WeCom', url: 'https://example.com' };
+  eq(quickLinkDisplayName(link, 'zh'), '企业微信');
+  eq(quickLinkDisplayName(link, 'en'), 'WeCom');
+  eq(quickLinkDisplayName({ name: '无英文' }, 'en'), '无英文');
+  eq(quickLinkDisplayName(null, 'zh'), '');
+  const c1 = quickLinkColor(link, 0, 'zh');
+  const c2 = quickLinkColor(link, 0, 'zh');
+  ok(LINK_COLORS.includes(c1));
+  eq(c1, c2);
+  ok(LINK_COLORS.includes(quickLinkColor(link, 3, 'en')));
+});
+
+test('内置 Logo 标识组完整且默认经典款', () => {
+  eq(LOGO_PRESETS.length, 8);
+  eq(LOGO_PRESET_IDS[0], 'classic');
+  eq(new Set(LOGO_PRESET_IDS).size, 8);
+  for (const p of LOGO_PRESETS) {
+    ok(typeof p.bg === 'string' && /^#[0-9A-F]{6}$/i.test(p.bg), `${p.id} bg`);
+    ok(typeof p.body === 'string' && p.body.includes('<'), `${p.id} body`);
+    ok(typeof p.nameKey === 'string' && p.nameKey.startsWith('logo.'), `${p.id} nameKey`);
+  }
+  eq(getLogoPreset('classic').id, 'classic');
+  eq(getLogoPreset('nope').id, 'classic');
+
+  const classic = brandMark(40, { logoPreset: 'classic' });
+  ok(classic.startsWith('<svg') && classic.includes('width="40"') && classic.includes('#173F37'));
+  const leaf = brandMark(40, { logoPreset: 'leaf' });
+  ok(leaf.includes('#24543F') && !leaf.includes('#173F37'));
+  // 自定义图片优先于内置预设
+  const custom = brandMark(40, { logo: 'data:image/png;base64,xyz', logoPreset: 'leaf' });
+  ok(custom.includes('<img') && custom.includes('data:image/png;base64,xyz'));
+  ok(!custom.includes('<svg'));
+
+  eq(brandFavicon(null, 'classic'), BRAND_FAVICON);
+  eq(brandFavicon(null, undefined), BRAND_FAVICON);
+  eq(brandFavicon('data:image/png;base64,xyz', 'leaf'), 'data:image/png;base64,xyz');
+  const leafIcon = brandFavicon(null, 'leaf');
+  ok(leafIcon.startsWith('data:image/svg+xml,') && leafIcon !== BRAND_FAVICON);
+  ok(decodeURIComponent(leafIcon).includes('#24543F'));
+  ok(decodeURIComponent(logoPresetDataUrl('classic', 18)).includes('viewBox="0 0 64 64"'));
+});
+
+test('时长中文化：中文显示小时/分钟，英文保留 h/m', () => {
+  const prev = getLocale();
+  try {
+    setLocale('zh');
+    eq(fmtDuration(0), '0 分钟');
+    eq(fmtDuration(45), '45 分钟');
+    eq(fmtDuration(60), '1 小时');
+    eq(fmtDuration(500), '8 小时 20 分钟');
+    eq(fmtDuration(500, { long: true }), '8 小时 20 分钟');
+    eq(fmtDuration(-90, { signed: true }), '−1 小时 30 分钟');
+    eq(fmtDuration(30, { signed: true }), '+30 分钟');
+    eq(fmtHourValue(1.5), '1.5 小时');
+    eq(fmtHourValue(8), '8 小时');
+    eq(fmtHourValue(0.333, 1), '0.3 小时');
+    eq(fmtHourValue(NaN), '—');
+    eq(t('tools.minutes'), '分钟');
+    eq(t('records.pageSize'), '每页');
+    eq(t('logo.classic'), '经典时钟');
+
+    setLocale('en');
+    eq(fmtDuration(500), '8h 20m');
+    eq(fmtDuration(60), '1h');
+    eq(fmtDuration(45), '45m');
+    eq(fmtHourValue(1.5), '1.5h');
+    eq(t('tools.minutes'), 'min');
+    eq(t('records.pageSize'), 'Per page');
+  } finally {
+    setLocale(prev);
+  }
 });
 
 /* -------------------------------------------------------------------------- */

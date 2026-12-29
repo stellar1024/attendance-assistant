@@ -1,4 +1,4 @@
-/** 工作台：今日打卡、工时概览、本月日历、发薪倒计时、节假日与快捷入口 */
+/** 工作台：今日打卡、工时概览、本月日历、发薪倒计时与节假日 */
 import { icon } from '../icons.js';
 import {
   t, fmtDate, fmtDuration, fmtSigned, fmtMinutesToClock, statusLabel, leaveTypeLabel, leaveModeLabel,
@@ -11,7 +11,6 @@ import { escapeHtml } from '../ui.js';
 import { openRecordEditor } from '../record-editor.js';
 import { openOcrModal } from '../ocr-modal.js';
 
-const LINK_COLORS = ['#2F6BE0', '#1E9E83', '#D9772B', '#7C5CE0', '#C24D7A', '#0E8FA8'];
 
 function toneForBalance(balance) {
   return balance > 0 ? 'pos' : balance < 0 ? 'neg' : 'flat';
@@ -286,29 +285,6 @@ export function renderDashboard(ctx) {
       ${makeupItems}
     </div>`;
 
-  /* ---------------------------- 快捷入口 ---------------------------- */
-  const links = settings.quickLinks || [];
-  const linkItems = links.map((l, i) => {
-    const display = ctx.locale === 'en' ? (l.nameEn || l.name) : l.name;
-    const mono = (display || '?').trim().charAt(0).toUpperCase();
-    const color = LINK_COLORS[(i + (display?.charCodeAt(0) || 0)) % LINK_COLORS.length];
-    return `<a class="ql-tile" href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" style="--ql-color:${color}">
-      <span class="ql-mono">${escapeHtml(mono)}</span>
-      <span class="ql-name">${escapeHtml(display)}</span>
-      <span class="ql-arrow">${icon('arrowUpRight', 14)}</span>
-    </a>`;
-  }).join('');
-  const linksHtml = `
-    <div class="card links-card">
-      <div class="card-head compact">
-        <div>
-          <div class="card-title-row"><span class="mini-ic tone-blue">${icon('link', 17)}</span><h2 class="card-title">${t('dash.links')}</h2></div>
-        </div>
-        <button type="button" class="text-btn" data-go="settings:links">${icon('plus', 14)} ${t('dash.linksAdd')}</button>
-      </div>
-      ${links.length ? `<div class="ql-grid">${linkItems}</div>` : `<div class="links-empty">${t('dash.linksEmpty')}</div>`}
-    </div>`;
-
   ctx.container.innerHTML = `
     <div class="view view-dashboard">
       ${bannerHtml}
@@ -374,7 +350,6 @@ export function renderDashboard(ctx) {
         <div class="dash-side">
           ${paydayHtml}
           ${holidaysHtml}
-          ${linksHtml}
         </div>
       </div>
     </div>`;
@@ -431,7 +406,6 @@ export function renderDashboard(ctx) {
     }
     const go = target.dataset.go;
     if (go === 'analytics') { ctx.navigate('#/analytics'); return; }
-    if (go === 'settings:links') { ctx.navigate('#/settings/links'); return; }
     const day = target.dataset.calDate;
     if (day) {
       const rec = ctx.recordsByDate.get(day) || null;

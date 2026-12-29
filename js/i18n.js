@@ -212,7 +212,12 @@ const dict = {
     'records.emptySub': '点击「补录记录」，或把打卡截图拖进来开始。',
     'records.emptyFiltered': '没有符合筛选条件的记录',
     'records.emptyFilteredSub': '换一个筛选条件试试。',
-    'records.count': '{n} 条记录',
+    'records.count': '共 {n} 条记录',
+    'records.pageSize': '每页',
+    'records.pageUnit': '条',
+    'records.pageInfo': '第 {page} / {pages} 页',
+    'records.pagePrev': '上一页',
+    'records.pageNext': '下一页',
     'records.monthSummary': '计入 {counted} · 应出勤 {expected} · 差额 {balance}',
     'records.tableDate': '日期',
     'records.tableWeekday': '星期',
@@ -466,7 +471,7 @@ const dict = {
     'tools.nextUp': '接下来：{mode}',
     'tools.countdown': '倒计时',
     'tools.countdownSub': '给会议、午休或下班倒计时。',
-    'tools.minutes': '分',
+    'tools.minutes': '分钟',
     'tools.seconds': '秒',
     'tools.presets': '快速选择',
     'tools.countdownLabel': '倒计时名称',
@@ -494,6 +499,8 @@ const dict = {
     'tools.reminderBodyCustom': '该打卡了，别忘了记录考勤。',
     'tools.reminderDeleted': '提醒已删除',
     'tools.reminderSaved': '提醒已更新',
+    'tools.dragHandle': '拖拽排序',
+    'tools.dragHint': '按住卡片右上角手柄拖拽排序，松开后自动铺满版面。',
     'tools.lock': '一键锁屏',
     'tools.lockSub': '离开工位时，用隐私遮罩盖住工时与考勤信息，避免被旁人看到。',
     'tools.lockBtn': '立即锁屏',
@@ -600,10 +607,22 @@ const dict = {
     'appearance.languageSub': '日期、状态与图表会同步切换。',
     'lang.zh': '简体中文',
     'lang.en': 'English',
-    'appearance.logo': '自定义 Logo',
-    'appearance.logoSub': '替换侧栏、锁屏与通知缩略标识。建议上传正方形图片。',
+    'appearance.logo': '应用 Logo',
+    'appearance.logoSub': '用于侧栏、锁屏、通知与浏览器图标。默认使用经典时钟，可切换内置样式或上传图片。',
+    'appearance.logoPresets': '内置标识',
+    'appearance.logoPresetsSub': '挑一个喜欢的样式，默认选中当前的经典时钟。',
+    'appearance.logoDefault': '默认',
+    'appearance.logoCustom': '自定义图片',
     'appearance.logoUpload': '上传 Logo',
     'appearance.logoReset': '恢复默认 Logo',
+    'logo.classic': '经典时钟',
+    'logo.calendar': '日程打卡',
+    'logo.ring': '进度环',
+    'logo.sunrise': '晨光',
+    'logo.briefcase': '公文包',
+    'logo.leaf': '叶片',
+    'logo.compass': '罗盘',
+    'logo.stack': '层叠',
     'appearance.logoInvalid': '请选择图片文件（PNG、JPG、SVG 或 WebP）。',
     'appearance.logoUpdated': 'Logo 已更新',
     'appearance.logoResetDone': '已恢复默认 Logo',
@@ -611,7 +630,8 @@ const dict = {
     'appearance.previewText': '把打卡截图变成可信的工时数据，让每一分钟算得清、漏不掉。',
 
     'links.title': '快捷链接',
-    'links.sub': '显示在工作台右侧，点击后在新标签页打开；仅在点击时访问目标网站。',
+    'links.sub': '显示在左侧栏「快捷操作」下方，点击后在新标签页打开；仅在点击时访问目标网站。',
+    'links.manage': '管理快捷入口',
     'links.name': '名称',
     'links.url': '网址',
     'links.add': '添加入口',
@@ -961,7 +981,12 @@ const dict = {
     'records.emptySub': 'Add an entry, or drop in a punch screenshot to get started.',
     'records.emptyFiltered': 'No records match this filter',
     'records.emptyFilteredSub': 'Try another filter.',
-    'records.count': '{n} record(s)',
+    'records.count': '{n} record(s) in total',
+    'records.pageSize': 'Per page',
+    'records.pageUnit': 'rows',
+    'records.pageInfo': 'Page {page} of {pages}',
+    'records.pagePrev': 'Previous page',
+    'records.pageNext': 'Next page',
     'records.monthSummary': 'Counted {counted} · Expected {expected} · Balance {balance}',
     'records.tableDate': 'Date',
     'records.tableWeekday': 'Day',
@@ -1243,6 +1268,8 @@ const dict = {
     'tools.reminderBodyCustom': 'Time to punch in and record your attendance.',
     'tools.reminderDeleted': 'Reminder deleted',
     'tools.reminderSaved': 'Reminder updated',
+    'tools.dragHandle': 'Drag to reorder',
+    'tools.dragHint': 'Drag the handle at the top-right to reorder; cards reflow to fill the page.',
     'tools.lock': 'Lock screen',
     'tools.lockSub': 'Cover timesheets and attendance with a privacy screen when you step away.',
     'tools.lockBtn': 'Lock now',
@@ -1349,10 +1376,22 @@ const dict = {
     'appearance.languageSub': 'Dates, statuses, and charts switch together.',
     'lang.zh': '简体中文',
     'lang.en': 'English',
-    'appearance.logo': 'Custom logo',
-    'appearance.logoSub': 'Replaces the mark in the sidebar, lock screen, and notification icon. Square images work best.',
+    'appearance.logo': 'App logo',
+    'appearance.logoSub': 'Used in the sidebar, lock screen, notifications, and browser icon. Classic clock is the default; choose a built-in mark or upload an image.',
+    'appearance.logoPresets': 'Built-in marks',
+    'appearance.logoPresetsSub': 'Pick a style you like — the current classic clock stays selected by default.',
+    'appearance.logoDefault': 'Default',
+    'appearance.logoCustom': 'Custom image',
     'appearance.logoUpload': 'Upload logo',
     'appearance.logoReset': 'Use default logo',
+    'logo.classic': 'Classic clock',
+    'logo.calendar': 'Calendar check',
+    'logo.ring': 'Progress ring',
+    'logo.sunrise': 'Sunrise',
+    'logo.briefcase': 'Briefcase',
+    'logo.leaf': 'Leaf',
+    'logo.compass': 'Compass',
+    'logo.stack': 'Layers',
     'appearance.logoInvalid': 'Choose an image file (PNG, JPG, SVG, or WebP).',
     'appearance.logoUpdated': 'Logo updated',
     'appearance.logoResetDone': 'Default logo restored',
@@ -1360,7 +1399,8 @@ const dict = {
     'appearance.previewText': 'Turn punch screenshots into trustworthy timesheets — every minute counted, nothing missed.',
 
     'links.title': 'Quick links',
-    'links.sub': 'Shown on the dashboard and opened in a new tab. Target sites are contacted only when clicked.',
+    'links.sub': 'Shown in the sidebar below Quick actions and opened in a new tab. Target sites are contacted only when clicked.',
+    'links.manage': 'Manage quick links',
     'links.name': 'Name',
     'links.url': 'URL',
     'links.add': 'Add link',
@@ -1613,12 +1653,12 @@ export function fmtDuration(mins, opts = {}) {
   const h = Math.floor(abs / 60);
   const m = abs % 60;
   const suffix = opts.signed ? (n > 0 ? '+' : n < 0 ? '−' : '') : '';
+  if (currentLocale === 'zh') {
+    if (h && m) return `${suffix}${h} 小时 ${m} 分钟`;
+    if (h) return `${suffix}${h} 小时`;
+    return `${suffix}${m} 分钟`;
+  }
   if (opts.long) {
-    if (currentLocale === 'zh') {
-      if (h && m) return `${suffix}${h} 小时 ${m} 分钟`;
-      if (h) return `${suffix}${h} 小时`;
-      return `${suffix}${m} 分钟`;
-    }
     if (h && m) return `${suffix}${h}h ${m}m`;
     if (h) return `${suffix}${h}h`;
     return `${suffix}${m}m`;
@@ -1626,6 +1666,15 @@ export function fmtDuration(mins, opts = {}) {
   if (h && m) return `${suffix}${h}h ${pad2(m)}m`;
   if (h) return `${suffix}${h}h`;
   return `${suffix}${m}m`;
+}
+
+/** 以小时为单位展示图表刻度 / 提示，中文显示「小时」，英文显示 h */
+export function fmtHourValue(hours, digits = 2) {
+  const n = Number(hours);
+  if (!Number.isFinite(n)) return '—';
+  const rounded = Math.round(n * 10 ** digits) / 10 ** digits;
+  const txt = String(rounded);
+  return currentLocale === 'zh' ? `${txt} 小时` : `${txt}h`;
 }
 
 export function fmtSigned(mins, opts = {}) {

@@ -9,6 +9,7 @@ import {
 } from '../calc.js';
 import { escapeHtml, renderEmpty } from '../ui.js';
 import { openRecordEditor } from '../record-editor.js';
+import { clone, RECORD_PAGE_SIZES } from '../defaults.js';
 import { openOcrModal } from '../ocr-modal.js';
 
 export function renderRecords(ctx) {
@@ -18,11 +19,14 @@ export function renderRecords(ctx) {
   const today = todayStr(now);
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  if (!ui.records) ui.records = { view: 'calendar', month: curMonth, filter: 'all' };
+  if (!ui.records) ui.records = { view: 'calendar', month: curMonth, filter: 'all', page: 1, pageSize: ctx.settings.recordsPageSize || 10 };
   const rs = ui.records;
   if (!['calendar', 'table'].includes(rs.view)) rs.view = 'calendar';
   if (!['all', 'abnormal', 'overtime', 'leave'].includes(rs.filter)) rs.filter = 'all';
   if (!/^\d{4}-\d{2}$/.test(rs.month)) rs.month = curMonth;
+  if (!Number.isInteger(rs.page) || rs.page < 1) rs.page = 1;
+  if (!RECORD_PAGE_SIZES.includes(Number(rs.pageSize))) rs.pageSize = ctx.settings.recordsPageSize || 10;
+  rs.pageSize = Number(rs.pageSize);
   const [year, monthNum] = rs.month.split('-').map(Number);
   const monthIndex = monthNum - 1;
   const range = monthRange(year, monthIndex);
@@ -124,6 +128,26 @@ export function renderRecords(ctx) {
     if (rs.filter === 'leave') return c.type === 'leave';
     return true;
   });
+  const totalRows = renderedRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalRows / rs.pageSize));
+  if (rs.page > totalPages) rs.page = totalPages;
+  const page = Math.min(Math.max(1, rs.page), totalPages);
+  rs.page = page;
+  const pageRows = renderedRows.slice((page - 1) * rs.pageSize, page * rs.pageSize);
+
+  function pageNumbers(current, total) {
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const set = new Set([1, total, current - 1, current, current + 1]);
+    if (current <= 4) { [2, 3, 4, 5].forEach((n) => set.add(n)); }
+    if (current >= total - 3) { [total - 1, total - 2, total - 3, total - 4].forEach((n) => set.add(n)); }
+    const sorted = [...set].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+    const out = [];
+    for (const n of sorted) {
+      if (out.length && n - out[out.length - 1] > 1) out.push('…');
+      out.push(n);
+    }
+    return out;
+  }
 
   const filterDefs = [
     ['all', 'records.filterAll', counts.all],
@@ -168,9 +192,11 @@ export function renderRecords(ctx) {
   if (rs.view === 'calendar') {
     bodyHtml = calendarHtml;
   } else {
+    const pageSizeOptions = RECORD_PAGE_SIZES.map((n) => `<option value="${n}" ${n === rs.pageSize ? 'selected' : ''}>${n}</option>`).join('');
+    const pagerNumbers = pageNumbers(page, totalPages);
     bodyHtml = `
       <div class="table-tools"><div class="filter-chips">${filtersHtml}</div></div>
-      ${renderedRows.length ? `
+      ${totalRows ? `
         <div class="table-scroll">
           <table class="records-table">
             <thead><tr>
@@ -184,10 +210,29 @@ export function renderRecords(ctx) {
               <th>${t('records.tableNote')}</th>
               <th aria-label="${t('records.tableActions')}"></th>
             </tr></thead>
-            <tbody>${renderedRows.map(tableRow).join('')}</tbody>
+            <tbody>${pageRows.map(tableRow).join('')}</tbody>
           </table>
         </div>
-        <div class="table-foot">${escapeHtml(t('records.count', { n: renderedRows.length }))}</div>`
+        <div class="table-foot">
+          <span class="table-count">${escapeHtml(t('records.count', { n: totalRows }))}</span>
+          <div class="table-pager">
+            <label class="page-size">
+              <span>${t('records.pageSize')}</span>
+              <select class="input select select-sm" data-page-size aria-label="${escapeHtml(t('records.pageSize'))}">${pageSizeOptions}</select>
+              <span>${t('records.pageUnit')}</span>
+            </label>
+            <div class="pager" role="navigation" aria-label="${escapeHtml(t('records.pageInfo', { page, pages: totalPages }))}">
+              <button type="button" class="icon-btn icon-btn-sm" data-page="prev" ${page <= 1 ? 'disabled' : ''} aria-label="${escapeHtml(t('records.pagePrev'))}">${icon('chevronLeft', 16)}</button>
+              <div class="pager-pages">
+                ${pagerNumbers.map((n) => n === '…'
+                  ? '<span class="pager-ellipsis">…</span>'
+                  : `<button type="button" class="pager-btn ${n === page ? 'active' : ''}" data-page="${n}" ${n === page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
+              </div>
+              <button type="button" class="icon-btn icon-btn-sm" data-page="next" ${page >= totalPages ? 'disabled' : ''} aria-label="${escapeHtml(t('records.pageNext'))}">${icon('chevronRight', 16)}</button>
+            </div>
+            <span class="pager-info">${escapeHtml(t('records.pageInfo', { page, pages: totalPages }))}</span>
+          </div>
+        </div>`
         : renderEmpty(rs.filter === 'all' ? 'calendar' : 'search', t(rs.filter === 'all' ? 'records.empty' : 'records.emptyFiltered'), t(rs.filter === 'all' ? 'records.emptySub' : 'records.emptyFilteredSub'))}
     `;
   }
@@ -244,16 +289,19 @@ export function renderRecords(ctx) {
     if (act === 'prev' || act === 'next') {
       const p = addMonths(year, monthIndex, act === 'prev' ? -1 : 1);
       rs.month = `${p.year}-${String(p.month + 1).padStart(2, '0')}`;
+      rs.page = 1;
       ctx.refresh({ keepScroll: true });
       return;
     }
     if (act === 'today') {
       rs.month = curMonth;
+      rs.page = 1;
       ctx.refresh({ keepScroll: true });
       return;
     }
     const v = btn.dataset.view;
     if (v) {
+      if (rs.view !== v) rs.page = 1;
       rs.view = v;
       const want = `#/records/${v}`;
       if (location.hash !== want) {
@@ -262,9 +310,21 @@ export function renderRecords(ctx) {
       ctx.refresh({ keepScroll: true });
       return;
     }
+    const pageAct = btn.dataset.page;
+    if (pageAct) {
+      if (pageAct === 'prev') rs.page = Math.max(1, page - 1);
+      else if (pageAct === 'next') rs.page = Math.min(totalPages, page + 1);
+      else {
+        const n = Number(pageAct);
+        if (Number.isInteger(n)) rs.page = Math.min(totalPages, Math.max(1, n));
+      }
+      ctx.refresh({ keepScroll: true });
+      return;
+    }
     const f = btn.dataset.filter;
     if (f) {
       rs.filter = f;
+      rs.page = 1;
       ctx.refresh({ keepScroll: true });
       return;
     }
@@ -275,5 +335,21 @@ export function renderRecords(ctx) {
     }
   };
 
-  return () => { ctx.container.onclick = null; };
+  ctx.container.onchange = async (e) => {
+    const el = e.target;
+    if (!el.matches('[data-page-size]')) return;
+    const size = Number(el.value);
+    if (!RECORD_PAGE_SIZES.includes(size)) return;
+    rs.pageSize = size;
+    rs.page = 1;
+    const next = clone(ctx.settings);
+    next.recordsPageSize = size;
+    await ctx.saveSettings(next, { shell: false });
+    ctx.refresh({ keepScroll: true });
+  };
+
+  return () => {
+    ctx.container.onclick = null;
+    ctx.container.onchange = null;
+  };
 }

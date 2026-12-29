@@ -4,8 +4,11 @@
  * 本机提醒服务同步、计时器 tick、锁屏、首次引导、备份导出与 CSV。
  * 所有数据只保存在当前浏览器的 IndexedDB 中，不上传任何服务器。
  */
-import { icon, brandMark, BRAND_FAVICON } from './icons.js';
-import { APP_VERSION, createDefaultSettings, normalizeSettings, clone } from './defaults.js';
+import { icon, brandMark, brandFavicon } from './icons.js';
+import {
+  APP_VERSION, createDefaultSettings, normalizeSettings, clone,
+  quickLinkDisplayName, quickLinkColor,
+} from './defaults.js';
 import {
   loadAll, saveSettings as dbSaveSettings, putRecord, putRecords as dbPutRecords, deleteRecord as dbDeleteRecord,
   clearRecords, replaceAll, buildBackupPayload,
@@ -93,7 +96,9 @@ function applyTheme() {
 
 function applyFavicon() {
   const logo = state.settings?.logo;
-  const href = logo || BRAND_FAVICON;
+  const preset = state.settings?.logoPreset || 'classic';
+  const custom = Boolean(logo) || preset !== 'classic';
+  const href = brandFavicon(logo, preset);
   let link = document.getElementById('favicon-svg');
   if (!link) {
     link = document.createElement('link');
@@ -104,16 +109,51 @@ function applyFavicon() {
   link.removeAttribute('type');
   link.href = href;
   const png = document.getElementById('favicon-png');
-  if (png && logo) png.remove();
+  if (custom) {
+    if (png) png.remove();
+  } else if (!png) {
+    const restored = document.createElement('link');
+    restored.rel = 'icon';
+    restored.type = 'image/png';
+    restored.sizes = '32x32';
+    restored.id = 'favicon-png';
+    restored.href = './icons/favicon-32.png';
+    link.insertAdjacentElement('afterend', restored);
+  }
   const apple = document.querySelector('link[rel="apple-touch-icon"]');
-  if (apple && logo) apple.href = logo;
+  if (apple) apple.href = custom ? href : './icons/apple-touch-icon.png';
+}
+
+/** 侧栏快捷入口：位于「快捷操作」下方，随设置与语言同步 */
+function renderSidebarLinks() {
+  if (!els.sidebarLinks) return;
+  const links = state.settings?.quickLinks || [];
+  if (!links.length) {
+    els.sidebarLinks.innerHTML = `<a class="sidebar-link-empty" href="#/settings/links">${icon('plus', 14)}<span>${escapeHtml(t('links.add'))}</span></a>`;
+    return;
+  }
+  els.sidebarLinks.innerHTML = links.map((l, i) => {
+    const display = quickLinkDisplayName(l, state.locale);
+    const color = quickLinkColor(l, i, state.locale);
+    const mono = (display || '?').trim().charAt(0).toUpperCase();
+    return `<a class="sidebar-link-item" href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(l.url)}">
+      <span class="sidebar-link-mono" style="background:${color}">${escapeHtml(mono)}</span>
+      <span class="sidebar-link-name">${escapeHtml(display)}</span>
+      <span class="sidebar-link-arrow">${icon('arrowUpRight', 13)}</span>
+    </a>`;
+  }).join('');
 }
 
 function applyShell() {
   if (!state.settings) return;
-  const logoHtml = brandMark(40, { logo: state.settings.logo, rounded: 12 });
+  const logoHtml = brandMark(40, {
+    logo: state.settings.logo,
+    logoPreset: state.settings.logoPreset,
+    rounded: 12,
+  });
   if (els.brandLogo) els.brandLogo.innerHTML = logoHtml;
   if (els.sidebarVersion) els.sidebarVersion.textContent = `v${APP_VERSION}`;
+  renderSidebarLinks();
   applyFavicon();
 
   const navName = state.route.name;
@@ -225,10 +265,11 @@ const ctx = {
 
   openRecordsForDate(date) {
     const month = String(date || todayStr()).slice(0, 7);
-    if (!state.ui.records) state.ui.records = { view: 'table', month, filter: 'all' };
+    if (!state.ui.records) state.ui.records = { view: 'table', month, filter: 'all', page: 1, pageSize: state.settings.recordsPageSize || 10 };
     state.ui.records.month = month;
     state.ui.records.view = 'table';
     state.ui.records.filter = 'all';
+    state.ui.records.page = 1;
     const target = '#/records/table';
     if (parseHash().name === 'records') {
       if (location.hash !== target) {
@@ -345,7 +386,7 @@ function resetUiForData() {
   const today = todayStr();
   const month = today.slice(0, 7);
   state.ui = {
-    records: { view: 'calendar', month, filter: 'all' },
+    records: { view: 'calendar', month, filter: 'all', page: 1, pageSize: state.settings?.recordsPageSize || 10 },
     analytics: { mode: 'month', month, year: Number(today.slice(0, 4)) },
     dashMonth: month,
   };
@@ -396,7 +437,7 @@ function renderView({ keepScroll = false } = {}) {
     /* 日历 / 表格子视图同样走子路由，刷新与深链接保持一致 */
     if (!state.ui.records) {
       const month = todayStr().slice(0, 7);
-      state.ui.records = { view: 'calendar', month, filter: 'all' };
+      state.ui.records = { view: 'calendar', month, filter: 'all', page: 1, pageSize: state.settings.recordsPageSize || 10 };
     }
     const requested = route.sub.split('?')[0];
     let view = ['calendar', 'table'].includes(requested) ? requested : state.ui.records.view;
@@ -483,6 +524,8 @@ function bindShell() {
     const today = todayStr(ctx.now());
     openRecordEditor(ctx, { date: today, record: ctx.recordsByDate.get(today) || null, isNew: !ctx.recordsByDate.get(today) });
   });
+  els.sidebarLinksManage?.addEventListener('click', () => { closeSidebar(); ctx.navigate('#/settings/links'); });
+  els.sidebarLinks?.addEventListener('click', (e) => { if (e.target.closest('a')) closeSidebar(); });
   els.sidebarAbout.addEventListener('click', () => { closeSidebar(); openCalcSheet(); });
 
   els.svcChip.addEventListener('click', () => ctx.navigate('#/settings/notify'));
@@ -653,9 +696,10 @@ function lockScreen() {
   const now = new Date();
   const today = todayStr(now);
   const logo = state.settings?.logo;
+  const logoPreset = state.settings?.logoPreset;
   els.lockRoot.innerHTML = `
     <div class="lock-screen" data-lock-screen role="dialog" aria-modal="true" aria-label="${escapeHtml(t('tools.locked'))}">
-      <span class="lock-logo">${brandMark(76, { logo, rounded: 21 })}</span>
+      <span class="lock-logo">${brandMark(76, { logo, logoPreset, rounded: 21 })}</span>
       <div class="lock-app">${escapeHtml(t('app.name'))}</div>
       <div class="lock-clock" data-lock-clock>${minutesToTime(now.getHours() * 60 + now.getMinutes())}</div>
       <div class="lock-date">${escapeHtml(fmtDate(today, 'long'))}</div>
@@ -727,7 +771,7 @@ function openOnboarding() {
   const hours = (s.work.standardMinutes / 60).toFixed(s.work.standardMinutes % 60 === 0 ? 0 : 1);
   const body = `
     <div class="onboard-hero">
-      <span class="onboard-hero-mark">${brandMark(54, { logo: s.logo, rounded: 16 })}</span>
+      <span class="onboard-hero-mark">${brandMark(54, { logo: s.logo, logoPreset: s.logoPreset, rounded: 16 })}</span>
       <div>
         <div class="onboard-step">${escapeHtml(t('onboarding.step'))}</div>
         <div class="onboard-hero-title">${escapeHtml(t('onboarding.sub'))}</div>
@@ -927,6 +971,8 @@ function cacheEls() {
   els.sidebarVersion = document.getElementById('sidebar-version');
   els.quickOcr = document.getElementById('quick-ocr');
   els.quickAdd = document.getElementById('quick-add');
+  els.sidebarLinks = document.getElementById('sidebar-links');
+  els.sidebarLinksManage = document.getElementById('sidebar-links-manage');
   els.sidebarAbout = document.getElementById('sidebar-about');
   els.pageTitle = document.getElementById('page-title');
   els.topbar = document.getElementById('topbar');
