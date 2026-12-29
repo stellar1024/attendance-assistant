@@ -161,6 +161,19 @@ export function renderSettings(ctx) {
               <label class="field"><span class="field-label">${t('rules.breakEnd')}</span><input type="time" class="input" data-rule-field="breakEnd" value="${escapeHtml(w.breakEnd)}" ${w.breakEnabled ? '' : 'disabled'}></label>
             </div>
 
+            <div class="setting-row">
+              <div class="setting-row-text"><div class="setting-label">${t('rules.break2Enabled')}</div><div class="setting-desc">${t('rules.break2Hint')}</div></div>
+              <button type="button" class="switch ${w.break2Enabled ? 'on' : ''}" role="switch" aria-checked="${w.break2Enabled}" data-toggle="break2" aria-label="${t('rules.break2Enabled')}"><i></i></button>
+            </div>
+            <div class="form-grid two break2-grid ${w.break2Enabled ? '' : 'dimmed'}">
+              <label class="field"><span class="field-label">${t('rules.break2Start')}</span><input type="time" class="input" data-rule-field="break2Start" value="${escapeHtml(w.break2Start)}" ${w.break2Enabled ? '' : 'disabled'}></label>
+              <label class="field"><span class="field-label">${t('rules.break2End')}</span><input type="time" class="input" data-rule-field="break2End" value="${escapeHtml(w.break2End)}" ${w.break2Enabled ? '' : 'disabled'}></label>
+            </div>
+            <div class="setting-row ${w.break2Enabled ? '' : 'hidden'}" data-break2-ot-row>
+              <div class="setting-row-text"><div class="setting-label">${t('rules.break2AfterOvertime')}</div><div class="setting-desc">${t('rules.break2AfterOvertimeHint')}</div></div>
+              <button type="button" class="switch ${w.break2AfterOvertime ? 'on' : ''}" role="switch" aria-checked="${w.break2AfterOvertime}" data-toggle="break2ot" aria-label="${t('rules.break2AfterOvertime')}"><i></i></button>
+            </div>
+
             <div class="form-grid two">
               <label class="field"><span class="field-label">${t('rules.standard')}</span><input type="number" class="input" data-rule-field="standardHours" min="0.5" max="24" step="0.5" value="${defaultH}"></label>
               <label class="field"><span class="field-label">${t('rules.overtimeThreshold')}</span>
@@ -277,12 +290,20 @@ export function renderSettings(ctx) {
     const bsm = timeToMinutes(bs);
     const bem = timeToMinutes(be);
     if (breakOn && (bsm === null || bem === null || bem <= bsm)) { fail(t('rules.invalidBreak')); return; }
+    const break2On = c.querySelector('[data-toggle="break2"]')?.classList.contains('on');
+    const b2s = val('break2Start');
+    const b2e = val('break2End');
+    const b2sm = timeToMinutes(b2s);
+    const b2em = timeToMinutes(b2e);
+    if (break2On && (b2sm === null || b2em === null || b2em <= b2sm)) { fail(t('rules.invalidBreak2')); return; }
+    const break2Ot = c.querySelector('[data-toggle="break2ot"]')?.classList.contains('on');
     const days = Array.from(c.querySelectorAll('[data-workday].active')).map((b) => Number(b.dataset.workday)).sort((a, b) => a - b);
     if (!days.length) { fail(t('rules.invalidWorkdays')); return; }
     const overtimeOn = c.querySelector('[data-toggle="overtime"]')?.classList.contains('on');
     const next = clone(ctx.settings);
     next.work = {
       ...next.work, start, end, flexEnd: flex, breakEnabled: Boolean(breakOn), breakStart: bs || next.work.breakStart, breakEnd: be || next.work.breakEnd,
+      break2Enabled: Boolean(break2On), break2Start: b2s || next.work.break2Start, break2End: b2e || next.work.break2End, break2AfterOvertime: Boolean(break2Ot),
       standardMinutes: Math.round(stdH * 60), overtimeCountsInTotal: Boolean(overtimeOn), overtimeThreshold: Math.round(threshold), workdays: days,
     };
     await ctx.saveSettings(next, { shell: false });
@@ -405,6 +426,22 @@ export function renderSettings(ctx) {
       btn.setAttribute('aria-checked', String(on));
       c.querySelectorAll('[data-rule-field="breakStart"], [data-rule-field="breakEnd"]').forEach((inp) => { inp.disabled = !on; });
       c.querySelector('.break-grid')?.classList.toggle('dimmed', !on);
+      await applyWorkSettings();
+      return;
+    }
+    if (btn.dataset.toggle === 'break2') {
+      const on = !btn.classList.contains('on');
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-checked', String(on));
+      c.querySelectorAll('[data-rule-field="break2Start"], [data-rule-field="break2End"]').forEach((inp) => { inp.disabled = !on; });
+      c.querySelector('.break2-grid')?.classList.toggle('dimmed', !on);
+      c.querySelector('[data-break2-ot-row]')?.classList.toggle('hidden', !on);
+      await applyWorkSettings();
+      return;
+    }
+    if (btn.dataset.toggle === 'break2ot') {
+      btn.classList.toggle('on');
+      btn.setAttribute('aria-checked', String(btn.classList.contains('on')));
       await applyWorkSettings();
       return;
     }

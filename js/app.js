@@ -129,6 +129,8 @@ function applyFavicon() {
 function renderSidebarLinks() {
   if (!els.sidebarLinks) return;
   const links = state.settings?.quickLinks || [];
+  // 空态时只保留一个「添加快捷链接」入口，隐藏右上角的 + 管理按钮，避免出现两个入口
+  if (els.sidebarLinksManage) els.sidebarLinksManage.classList.toggle('hidden', !links.length);
   if (!links.length) {
     els.sidebarLinks.innerHTML = `<a class="sidebar-link-empty" href="#/settings/links">${icon('plus', 14)}<span>${escapeHtml(t('links.add'))}</span></a>`;
     return;

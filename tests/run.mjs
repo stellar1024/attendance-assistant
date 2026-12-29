@@ -34,7 +34,7 @@ import {
   LOGO_PRESETS, LOGO_PRESET_IDS, getLogoPreset, brandMark, brandFavicon, logoPresetDataUrl, BRAND_FAVICON,
 } from '../js/icons.js';
 import { setLocale, getLocale, t, fmtDuration, fmtHourValue } from '../js/i18n.js';
-import { parseOcrText, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
+import { parseOcrText, parseOcrRecords, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
 import * as rt from '../js/runtime.js';
 import { buildBackupPayload, validateBackup } from '../js/db.js';
 
@@ -236,6 +236,30 @@ test('加班计入总量 / 阈值可配置为首个分钟即算', () => {
   const r0 = calc(e0, '2026-12-24', { clockIn: '09:00', clockOut: '18:20' });
   eq(r0.overtime, 20);
   eq(r0.status, 'overtime');
+});
+
+test('第二休息时段：扣除两个休息时段，且可关闭「休息时段2后算加班」', () => {
+  const { engine } = makeEngine({ work: { break2Enabled: true, break2Start: '18:00', break2End: '18:30', break2AfterOvertime: true } });
+  // 09:00–20:00：在岗 11h，午休 1h + 晚餐 0.5h = 扣除 1.5h → 实际 9.5h，加班 1.5h
+  const r = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '20:00' });
+  eq(r.worked, 570);
+  eq(r.breakMinutes, 90);
+  eq(r.rawOvertime, 90);
+  eq(r.overtime, 90);
+  eq(r.status, 'overtime');
+
+  // 关闭开关：18:00 之后的在岗时间不再计入加班 → 加班 0，状态正常
+  const { engine: e2 } = makeEngine({ work: { break2Enabled: true, break2Start: '18:00', break2End: '18:30', break2AfterOvertime: false } });
+  const r2 = calc(e2, '2026-12-24', { clockIn: '09:00', clockOut: '20:00' });
+  eq(r2.worked, 570);
+  eq(r2.rawOvertime, 0);
+  eq(r2.overtime, 0);
+  eq(r2.status, 'normal');
+
+  // 周末加班不受该开关影响，全部实际工时都算加班
+  const sat = calc(e2, '2026-12-26', { clockIn: '09:00', clockOut: '20:00' });
+  eq(sat.overtime, 570);
+  eq(sat.status, 'overtime');
 });
 
 test('请假：全天病假不记缺勤，应出勤为 0', () => {
@@ -563,6 +587,34 @@ test('日期提取：完整日期、中文日期、紧凑 8 位、月日与非�
   eq(extractDate('2026-02-30 无效', '2026-12-28').date, '');
 });
 
+test('多日期截图解析为多条记录，单日期回退单条', () => {
+  const multi = parseOcrRecords('2026-12-24\n上班 09:04\n下班 18:12\n2026-12-25\n上班 09:01\n下班 18:30', { today: TODAY });
+  eq(multi.length, 2);
+  eq(multi[0].date, '2026-12-24');
+  eq(multi[0].clockIn, '09:04');
+  eq(multi[0].clockOut, '18:12');
+  eq(multi[1].date, '2026-12-25');
+  eq(multi[1].clockIn, '09:01');
+  eq(multi[1].clockOut, '18:30');
+
+  // 表格形式：每行一个日期 + 两个时间
+  const table = parseOcrRecords('2026-12-24 09:04 18:12\n2026-12-25 09:01 18:30', { today: TODAY });
+  eq(table.length, 2);
+  eq(table[0].date, '2026-12-24');
+  eq(table[0].clockIn, '09:04');
+  eq(table[0].clockOut, '18:12');
+
+  // 中文日期 + 无标签时间
+  const cn = parseOcrRecords('12月24日\n09:03 18:09\n12月25日\n09:05 18:20', { today: TODAY });
+  eq(cn.length, 2);
+  eq(cn[0].date, '2026-12-24');
+  eq(cn[1].date, '2026-12-25');
+  eq(cn[1].clockIn, '09:05');
+
+  // 单日期回退为单条
+  eq(parseOcrRecords('2026-12-26\n上班 09:04\n下班 18:12', { today: TODAY }).length, 1);
+});
+
 test('解析带标签的打卡文本', () => {
   const p = parseOcrText('2026-12-26\n上班 09:04\n下班 18:12', { today: TODAY });
   eq(p.date, '2026-12-26');
@@ -664,10 +716,11 @@ section('设置归一化 / 备份校验');
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.0.4');
+  eq(APP_VERSION, '1.0.5');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '09:00', end: '18:00', flexEnd: '09:30', breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
+    break2Enabled: false, break2Start: '18:00', break2End: '18:30', break2AfterOvertime: true,
     standardMinutes: 480, overtimeCountsInTotal: false, overtimeThreshold: 30, workdays: [1, 2, 3, 4, 5],
   });
   eq(s.payday, { day: 10, adjust: 'previous' });

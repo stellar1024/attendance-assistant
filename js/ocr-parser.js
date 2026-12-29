@@ -76,6 +76,46 @@ export function extractDate(text, today = todayStr()) {
   return { date: '', explicit: false, kind: 'none' };
 }
 
+/** 提取文本中所有日期及其位置（用于多日期截图分段），按出现顺序去重 */
+export function extractDateSpans(text, today = todayStr()) {
+  const s = String(text || '');
+  const spans = [];
+  const push = (span) => {
+    if (spans.some((e) => span.index < e.end && span.end > e.index)) return;
+    spans.push(span);
+  };
+  const baseYear = strToDate(today).getFullYear();
+  const resolveNoYear = (mo, d) => {
+    let ds = validYMD(baseYear, mo, d);
+    if (ds && ds > addDays(today, 7)) ds = validYMD(baseYear - 1, mo, d);
+    if (!ds) ds = validYMD(baseYear - 1, mo, d);
+    return ds;
+  };
+  const fullRe = /(20\d{2})\s*[年./\-]\s*(\d{1,2})\s*[月./\-]\s*(\d{1,2})\s*[日号]?/g;
+  let m;
+  while ((m = fullRe.exec(s))) {
+    const ds = validYMD(Number(m[1]), Number(m[2]), Number(m[3]));
+    if (ds) push({ date: ds, index: m.index, end: fullRe.lastIndex, kind: 'full' });
+  }
+  const compactRe = /(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)/g;
+  while ((m = compactRe.exec(s))) {
+    const ds = validYMD(Number(m[1]), Number(m[2]), Number(m[3]));
+    if (ds) push({ date: ds, index: m.index, end: compactRe.lastIndex, kind: 'compact' });
+  }
+  const mdRe = /(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/g;
+  while ((m = mdRe.exec(s))) {
+    const ds = resolveNoYear(Number(m[1]), Number(m[2]));
+    if (ds) push({ date: ds, index: m.index, end: mdRe.lastIndex, kind: 'month-day' });
+  }
+  const shortRe = /(?<![\d./-])(\d{1,2})[/](\d{1,2})(?![\d./-])/g;
+  while ((m = shortRe.exec(s))) {
+    const ds = resolveNoYear(Number(m[1]), Number(m[2]));
+    if (ds) push({ date: ds, index: m.index, end: shortRe.lastIndex, kind: 'short' });
+  }
+  spans.sort((a, b) => a.index - b.index);
+  return spans;
+}
+
 function collectTimes(text) {
   const results = [];
   // 冒号形式 09:02 / 9:02:15
@@ -106,13 +146,10 @@ function collectTimes(text) {
 }
 
 /**
- * @param {string} rawText
- * @param {{today?: string}} options
+ * 从给定（已归一化的）文本中提取上下班时间与候选时间。
+ * 不处理日期，供单条解析与多日期分段解析共用。
  */
-export function parseOcrText(rawText, options = {}) {
-  const today = options.today || todayStr();
-  const text = normalizeOcrText(rawText);
-  const dateInfo = extractDate(text, today);
+function parseTimes(text) {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
 
   const inTimes = [];
@@ -199,15 +236,52 @@ export function parseOcrText(rawText, options = {}) {
   if (clockIn && clockOut && clockIn === clockOut) clockOut = '';
 
   return {
-    date: dateInfo.date,
     clockIn,
     clockOut,
-    dateExplicit: dateInfo.explicit,
     inExplicit: inExplicit && Boolean(clockIn) && ins.includes(clockIn),
     outExplicit: outExplicit && Boolean(clockOut) && outs.includes(clockOut),
-    rawText: text,
     candidates: { in: ins, out: outs, free: frees },
   };
+}
+
+/**
+ * @param {string} rawText
+ * @param {{today?: string}} options
+ */
+export function parseOcrText(rawText, options = {}) {
+  const today = options.today || todayStr();
+  const text = normalizeOcrText(rawText);
+  const dateInfo = extractDate(text, today);
+  const times = parseTimes(text);
+  return {
+    date: dateInfo.date,
+    dateExplicit: dateInfo.explicit,
+    ...times,
+    rawText: text,
+  };
+}
+
+/**
+ * 解析可能包含多个日期的截图文本（如多天打卡长图 / 列表）。
+ * - 只有一个或没有日期时，回退为单条（与 parseOcrText 行为一致）。
+ * - 存在多个日期时，按日期位置分段，每段解析一条上下班记录。
+ * @returns {Array<{date:string, clockIn:string, clockOut:string, dateExplicit:boolean, inExplicit:boolean, outExplicit:boolean, candidates:object, rawText:string}>}
+ */
+export function parseOcrRecords(rawText, options = {}) {
+  const today = options.today || todayStr();
+  const text = normalizeOcrText(rawText);
+  const spans = extractDateSpans(text, today);
+  if (spans.length <= 1) return [parseOcrText(rawText, options)];
+
+  const results = [];
+  for (let i = 0; i < spans.length; i += 1) {
+    const segStart = spans[i].index;
+    const segEnd = i + 1 < spans.length ? spans[i + 1].index : text.length;
+    const segText = text.slice(segStart, segEnd);
+    const times = parseTimes(segText);
+    results.push({ date: spans[i].date, dateExplicit: true, ...times, rawText: segText });
+  }
+  return results;
 }
 
 /**

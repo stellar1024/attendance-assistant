@@ -33,6 +33,11 @@ export function openRecordEditor(ctx, opts = {}) {
   const today = todayStr(ctx.now());
   const { record: existing = null, isNew = false, onSaved, onDeleted } = opts;
   const dateBase = opts.date || existing?.date || today;
+  // 不能给未来的日期新增考勤记录（编辑既有记录不受限，便于删除误录）
+  if (!existing && dateBase > today) {
+    toast(t('editor.noFutureDate'), 'info');
+    return null;
+  }
   const original = existing ? clone(existing) : blankRecord(dateBase);
   if (!original.leaveSegments) original.leaveSegments = [];
   let selectedType = original.type || 'auto';
@@ -360,6 +365,7 @@ export function openRecordEditor(ctx, opts = {}) {
 
   function validate(cand) {
     if (!isValidDateStr(cand.date)) return t('editor.dateRequired');
+    if (cand.date > todayStr(ctx.now())) return t('editor.noFutureDate');
     const i = timeToMinutes(cand.clockIn);
     const o = timeToMinutes(cand.clockOut);
     if (i !== null && o !== null && o <= i) return t('editor.invalidTime');

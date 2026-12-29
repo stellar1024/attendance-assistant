@@ -128,7 +128,7 @@ html.no-view-anim .view { animation: none; }
 
 /* 概览 KPI */
 .overview-card { display: flex; flex-direction: column; }
-.kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: 1; align-content: stretch; }
+.kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; flex: 1; align-content: stretch; }
 .kpi-tile {
   display: flex; flex-direction: column; gap: 4px; min-width: 0;
   padding: 13px 14px 12px; border-radius: 15px; background: var(--card-2); border: 1px solid var(--line);
@@ -150,6 +150,8 @@ html.no-view-anim .view { animation: none; }
   display: flex; align-items: center; gap: 5px; margin-top: 12px; padding-top: 11px;
   border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3);
 }
+.overview-foot > span { display: inline-flex; align-items: center; gap: 5px; }
+.overview-foot svg { flex: none; }
 
 /* 日历 */
 .calendar-card { padding-bottom: 16px; }
@@ -969,8 +971,9 @@ html[data-theme="dark"] .calc-rec-time { color: var(--accent-2); }
   .page-actions.ana-actions { justify-content: space-between; }
   .page-actions.ana-actions .btn { flex: none; }
 
-  .kpi-grid { gap: 8px; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .kpi-tile { padding: 11px 11px 10px; border-radius: 13px; }
+  .kpi-tile:nth-child(5) { grid-column: 1 / -1; }
   .kpi-value { font-size: 19px; }
   .kpi-sub { font-size: 11px; }
   .card-head { margin-bottom: 12px; gap: 10px; }

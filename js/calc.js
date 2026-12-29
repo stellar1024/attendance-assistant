@@ -167,6 +167,11 @@ export function createEngine(settings) {
   const breakEnd = timeToMinutes(w.breakEnd) ?? 780;
   const breakEnabled = Boolean(w.breakEnabled) && breakEnd > breakStart;
   const defaultBreak = breakEnabled ? [breakStart, breakEnd] : null;
+  const break2Start = timeToMinutes(w.break2Start) ?? 1080;
+  const break2End = timeToMinutes(w.break2End) ?? 1110;
+  const break2Enabled = Boolean(w.break2Enabled) && break2End > break2Start;
+  const defaultBreak2 = break2Enabled ? [break2Start, break2End] : null;
+  const break2AfterOvertime = w.break2AfterOvertime !== false;
   const workdays = new Set((w.workdays || [1, 2, 3, 4, 5]).map(Number));
   const overtimeCounts = Boolean(w.overtimeCountsInTotal);
   const overtimeThreshold = Math.max(0, Math.round(Number(w.overtimeThreshold ?? 30) || 0));
@@ -279,6 +284,15 @@ export function createEngine(settings) {
     return defaultBreak;
   }
 
+  /** 全部休息时段（记录覆盖的午休 + 全局休息时段2），用于扣除与推荐下班跳过 */
+  function getBreakIntervals(record) {
+    const list = [];
+    const b1 = getBreakInterval(record);
+    if (b1) list.push(b1);
+    if (defaultBreak2) list.push(defaultBreak2);
+    return list;
+  }
+
   function leaveEndsAt(record, point) {
     for (const [a, b] of getLeaveIntervals(record)) {
       if (a <= point && point < b) return b;
@@ -331,7 +345,7 @@ export function createEngine(settings) {
     if (!record) return null;
     const inMin = timeToMinutes(record.clockIn);
     if (inMin === null || expected <= 0) return null;
-    const brk = getBreakInterval(record);
+    const breaks = getBreakIntervals(record);
     const leave = unionIntervals(getLeaveIntervals(record));
     const baseline = earlyDeadline(record, standard);
     let cur = inMin;
@@ -339,7 +353,7 @@ export function createEngine(settings) {
     let guard = 0;
     while (need > 0 && guard < 1440 * 2) {
       guard += 1;
-      const inBreak = brk && cur >= brk[0] && cur < brk[1];
+      const inBreak = breaks.some(([a, b]) => cur >= a && cur < b);
       const inLeave = leave.some(([a, b]) => cur >= a && cur < b);
       if (!inBreak && !inLeave) need -= 1;
       cur += 1;
@@ -394,9 +408,9 @@ export function createEngine(settings) {
     const validPunchOrder = hasIn && hasOut && outMin > inMin;
     const invalidTime = hasIn && hasOut && outMin <= inMin;
 
-    const brk = getBreakInterval(record);
+    const breakIntervals = getBreakIntervals(record);
     const leaveIntervals = isLeave ? getLeaveIntervals(record) : [];
-    const deductionIntervals = unionIntervals([...(brk && validPunchOrder ? [brk] : []), ...leaveIntervals]);
+    const deductionIntervals = unionIntervals([...(validPunchOrder ? breakIntervals : []), ...leaveIntervals]);
 
     let presence = 0;
     let breakDeducted = 0;
@@ -404,7 +418,7 @@ export function createEngine(settings) {
     let worked = 0;
     if (validPunchOrder) {
       presence = outMin - inMin;
-      breakDeducted = brk ? overlap(inMin, outMin, brk[0], brk[1]) : 0;
+      breakDeducted = overlapUnion(breakIntervals, inMin, outMin);
       leaveDeducted = leaveIntervals.length ? overlapUnion(leaveIntervals, inMin, outMin) : 0;
       worked = Math.max(0, presence - overlapUnion(deductionIntervals, inMin, outMin));
     }
@@ -419,7 +433,15 @@ export function createEngine(settings) {
     let counted = 0;
     if (validPunchOrder) {
       if (scheduled) {
-        rawOvertime = Math.max(0, worked - expected);
+        // 休息时段2之后上班是否算加班：开关关闭时，加班基数只统计到休息时段2开始之前
+        let otWorked = worked;
+        if (!break2AfterOvertime && defaultBreak2) {
+          const capEnd = defaultBreak2[0];
+          const presenceCap = Math.max(0, Math.min(outMin, capEnd) - inMin);
+          const deductionCap = overlapUnion(deductionIntervals, inMin, Math.min(outMin, capEnd));
+          otWorked = Math.max(0, presenceCap - deductionCap);
+        }
+        rawOvertime = Math.max(0, otWorked - expected);
         // 工作日加班满起算阈值才计入加班；休息日 / 法定节假日的全部实际工时都算加班
         overtime = rawOvertime > 0 && rawOvertime >= overtimeThreshold ? rawOvertime : 0;
         if (overtimeCounts) counted = overtime > 0 ? worked : Math.min(worked, expected);
@@ -796,6 +818,8 @@ export function createEngine(settings) {
     breakEnd,
     breakEnabled,
     defaultBreak,
+    defaultBreak2,
+    break2AfterOvertime,
     workdays,
     overtimeCounts,
     getPeriodFor,

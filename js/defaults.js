@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.0.4';
+export const APP_VERSION = '1.0.5';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 1;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -98,6 +98,10 @@ export function createDefaultSettings() {
       breakEnabled: true,
       breakStart: '12:00',
       breakEnd: '13:00',
+      break2Enabled: false,
+      break2Start: '18:00',
+      break2End: '18:30',
+      break2AfterOvertime: true,
       standardMinutes: 480,
       overtimeCountsInTotal: false,
       overtimeThreshold: 30,
@@ -141,6 +145,10 @@ export function normalizeSettings(input = {}) {
   merged.work.flexEnd = validTime(merged.work.flexEnd) ? merged.work.flexEnd : merged.work.start;
   merged.work.breakStart = validTime(merged.work.breakStart) ? merged.work.breakStart : '12:00';
   merged.work.breakEnd = validTime(merged.work.breakEnd) ? merged.work.breakEnd : '13:00';
+  merged.work.break2Enabled = Boolean(merged.work.break2Enabled);
+  merged.work.break2Start = validTime(merged.work.break2Start) ? merged.work.break2Start : '18:00';
+  merged.work.break2End = validTime(merged.work.break2End) ? merged.work.break2End : '18:30';
+  merged.work.break2AfterOvertime = merged.work.break2AfterOvertime !== false;
   merged.payday.day = clampNumber(merged.payday.day, 1, 31, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(merged.trackingStartDate || ''))) merged.trackingStartDate = todayStr();
   if (!['previous', 'none'].includes(merged.payday.adjust)) merged.payday.adjust = 'previous';

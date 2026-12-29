@@ -155,6 +155,11 @@ export function renderDashboard(ctx) {
           <div class="kpi-value">${fmtDuration(summary.overtime)}</div>
           <div class="kpi-sub">${escapeHtml(t('dash.kpiOvertimeSub', { n: summary.overtimeDays }))} · ${escapeHtml(t(settings.work.overtimeCountsInTotal ? 'dash.kpiOvertimeOn' : 'dash.kpiOvertimeOff'))}</div>
         </div>
+        <div class="kpi-tile">
+          <div class="kpi-top"><span class="kpi-label">${t('dash.kpiAvgDaily')}</span><span class="kpi-ic tone-violet">${icon('chart', 17)}</span></div>
+          <div class="kpi-value">${fmtDuration(summary.avgDaily)}<span class="kpi-unit">${t('common.perDay')}</span></div>
+          <div class="kpi-sub">${escapeHtml(t('dash.kpiAvgDailySub', { n: summary.attendanceDays }))}</div>
+        </div>
       </div>
       <div class="overview-foot">
         <span>${icon('info', 14)} ${escapeHtml(t('dash.settledNote', { n: summary.settledWorkdays }))}</span>

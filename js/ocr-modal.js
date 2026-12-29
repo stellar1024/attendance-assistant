@@ -3,7 +3,7 @@ import { openModal, toast, escapeHtml, pickFile } from './ui.js';
 import { icon } from './icons.js';
 import { t, fmtDate } from './i18n.js';
 import { isValidDateStr, timeToMinutes, todayStr } from './calc.js';
-import { parseOcrText, assessOcrResult } from './ocr-parser.js';
+import { parseOcrText, parseOcrRecords, assessOcrResult } from './ocr-parser.js';
 import { recognizeImage } from './ocr.js';
 
 const MAX_SIZE = 12 * 1024 * 1024;
@@ -264,14 +264,28 @@ export function openOcrModal(ctx) {
           updateProgressUI(item);
         });
         if (aborted) break;
-        const parsed = parseOcrText(res.text, { today });
-        const assess = assessOcrResult(parsed, res.confidence, today);
-        Object.assign(item, {
-          status: 'done', text: res.text, confidence: assess.ocrConfidence, level: assess.level,
-          reasons: assess.reasons, date: parsed.date, clockIn: parsed.clockIn, clockOut: parsed.clockOut,
-          reviewed: assess.level !== 'low', progress: 1, stage: null,
-        });
+        // 一张截图可能包含多个日期的打卡记录，这里全部展开为独立条目
+        const records = parseOcrRecords(res.text, { today });
+        const applyParsed = (target, parsed) => {
+          const assess = assessOcrResult(parsed, res.confidence, today);
+          Object.assign(target, {
+            status: 'done', text: parsed.rawText || res.text, confidence: assess.ocrConfidence, level: assess.level,
+            reasons: assess.reasons, date: parsed.date, clockIn: parsed.clockIn, clockOut: parsed.clockOut,
+            reviewed: assess.level !== 'low', progress: 1, stage: null,
+          });
+        };
+        applyParsed(item, records[0] || parseOcrText(res.text, { today }));
         processed += 1;
+        for (let k = 1; k < records.length; k += 1) {
+          const extra = {
+            id: `ocr-${++seq}`, key: `${item.key}#${k}`, file: item.file, url: URL.createObjectURL(item.file),
+            name: item.name, size: item.size, status: 'queued', progress: 0, stage: null, text: '', confidence: 0,
+            parsed: null, level: null, reasons: [], reviewed: false, date: '', clockIn: '', clockOut: '', expanded: false, error: '',
+          };
+          applyParsed(extra, records[k]);
+          items.push(extra);
+          processed += 1;
+        }
       } catch (err) {
         console.error('[ocr] recognition failed', err);
         item.status = 'failed';

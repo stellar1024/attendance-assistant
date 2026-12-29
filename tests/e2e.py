@@ -194,6 +194,9 @@ async def run(url, args, data_dir=None):
         c.eq(await page.locator('#sidebar-links .sidebar-link-item').count(), 4, '侧栏快捷入口渲染默认 4 项')
         c.ok('企业微信' in await page.inner_text('#sidebar-links'), '侧栏快捷入口显示中文名称')
         c.eq(await page.locator('.links-card').count(), 0, '工作台已移除快捷入口卡片')
+        # 本月概览展示平均工时（共 5 张 KPI，含「平均工时」）
+        c.eq(await page.locator('.overview-card .kpi-tile').count(), 5, '本月概览共 5 张 KPI 卡片')
+        c.ok('平均工时' in await page.inner_text('.overview-card'), '本月概览展示平均工时')
         # 侧栏快捷入口在常规与矮视口下均可见
         links_box = await page.evaluate("""() => {
           const el = document.querySelector('#sidebar-links');
@@ -215,6 +218,20 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(450)
         p_after = await page.evaluate("document.querySelector('#bg-particles').toDataURL()")
         c.ok(p_before != p_after, '粒子背景持续动效并响应鼠标移动')
+        # 未来日期禁止新增：切到下个月点击未来日期应被拦截，不打开编辑弹窗
+        await page.click('[data-cal-next]')
+        await page.wait_for_timeout(300)
+        c.ok(await page.evaluate("""() => {
+          const cells = [...document.querySelectorAll('.cal-cell[data-cal-date]')];
+          const d = new Date(); const today = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+          const future = cells.find(c => c.dataset.calDate > today);
+          if (!future) return false;
+          future.click(); return true;
+        }"""), '切到未来月份并点击未来日期')
+        await page.wait_for_timeout(350)
+        c.eq(await page.locator('.record-editor-modal').count(), 0, '未来日期不会打开记录编辑弹窗')
+        await page.click('[data-cal-today]')
+        await page.wait_for_timeout(300)
         # 左下角「计算口径」与「关于」分离
         c.eq(await page.locator('#sidebar-rules').count(), 1, '左下角提供独立「计算口径」入口')
         c.eq(await page.locator('#sidebar-about').count(), 1, '左下角提供独立「关于」入口')
@@ -707,6 +724,16 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(600)
         c.eq(await page.evaluate('window.__attendance.settings.work.overtimeThreshold'), 45, '修改加班起算阈值并保存')
 
+        # 第二个休息时段 + 「休息时段2后算加班」开关
+        c.eq(await page.locator('[data-toggle="break2"]').count(), 1, '提供第二个休息时段开关')
+        await page.click('[data-toggle="break2"]')
+        await page.wait_for_timeout(350)
+        c.eq(await page.evaluate('window.__attendance.settings.work.break2Enabled'), True, '启用第二个休息时段')
+        c.ok(await page.locator('[data-break2-ot-row]').is_visible(), '开启后显示「第二休息后算加班」开关')
+        await page.click('[data-toggle="break2ot"]')
+        await page.wait_for_timeout(350)
+        c.eq(await page.evaluate('window.__attendance.settings.work.break2AfterOvertime'), False, '关闭第二休息后算加班开关')
+
         await page.click('.settings-tab[data-tab="appearance"]')
         await page.wait_for_selector('[data-theme-choice="light"]')
         await page.wait_for_timeout(300)
@@ -759,6 +786,20 @@ async def run(url, args, data_dir=None):
         await page.click('.modal [data-act="ok"]')
         await wait_until(lambda: Then(lambda: page.locator('.link-row').count(), lambda n: n == 4), desc='link deleted')
         c.eq(await page.locator('.link-row').count(), 4, '删除快捷链接')
+
+        # 快捷入口空态：删除全部内置链接后，侧栏只保留一个添加入口
+        while await page.locator('.link-row').count() > 0:
+            await page.locator('.link-row').first.locator('[data-link-del]').click()
+            await page.wait_for_selector('.modal')
+            await page.click('.modal [data-act="ok"]')
+            await page.wait_for_timeout(250)
+        await page.click('a[data-nav-link="dashboard"]')
+        await page.wait_for_selector('.view-dashboard')
+        await page.wait_for_timeout(300)
+        c.eq(await page.locator('#sidebar-links .sidebar-link-empty').count(), 1, '快捷入口为空时只显示一个添加入口')
+        c.ok(await page.locator('#sidebar-links-manage').evaluate('el => el.classList.contains("hidden")'), '空态时隐藏侧栏 + 管理按钮')
+        await page.click('#sidebar-links .sidebar-link-empty')
+        await page.wait_for_selector('[data-link-add]')
 
         # 回归：从深链接进入设置（#/settings/notify）后切换其它标签不应被旧 hash 卡住
         await page.evaluate("location.hash = '#/settings/notify'")

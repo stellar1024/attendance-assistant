@@ -12,9 +12,9 @@ export function initParticles() {
   if (!ctx) return null;
 
   const reduceQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  const LINK_DIST = 118;
-  const MOUSE_RADIUS = 150;
-  const MOUSE_FORCE = 0.22;
+  const LINK_DIST = 130;
+  const MOUSE_RADIUS = 170;
+  const MOUSE_FORCE = 0.26;
 
   let width = 0;
   let height = 0;
@@ -46,9 +46,9 @@ export function initParticles() {
     particles = Array.from({ length: count }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
-      vx: (Math.random() - 0.5) * 0.22,
-      vy: (Math.random() - 0.5) * 0.22,
-      r: 1.1 + Math.random() * 1.7,
+      vx: (Math.random() - 0.5) * 0.26,
+      vy: (Math.random() - 0.5) * 0.26,
+      r: 1.4 + Math.random() * 2.4,
       phase: Math.random() * Math.PI * 2,
       tone: Math.random() < 0.72 ? 0 : 1,
     }));
@@ -74,7 +74,7 @@ export function initParticles() {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fillStyle = p.tone === 0 ? accent : ink;
-      ctx.globalAlpha = 0.16;
+      ctx.globalAlpha = 0.34;
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -131,7 +131,7 @@ export function initParticles() {
         const dist = Math.hypot(dx, dy);
         if (dist < LINK_DIST) {
           ctx.strokeStyle = accent;
-          ctx.globalAlpha = (1 - dist / LINK_DIST) * 0.1;
+          ctx.globalAlpha = (1 - dist / LINK_DIST) * 0.22;
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(b.x, b.y);
@@ -145,7 +145,7 @@ export function initParticles() {
         const dist = Math.hypot(dx, dy);
         if (dist < MOUSE_RADIUS) {
           ctx.strokeStyle = accent;
-          ctx.globalAlpha = (1 - dist / MOUSE_RADIUS) * 0.18;
+          ctx.globalAlpha = (1 - dist / MOUSE_RADIUS) * 0.34;
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(pointer.x, pointer.y);
@@ -160,7 +160,7 @@ export function initParticles() {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r * pulse, 0, Math.PI * 2);
       ctx.fillStyle = p.tone === 0 ? accent : ink;
-      ctx.globalAlpha = (p.tone === 0 ? 0.22 : 0.15) * pulse;
+      ctx.globalAlpha = (p.tone === 0 ? 0.42 : 0.28) * pulse;
       ctx.fill();
     }
     ctx.globalAlpha = 1;
