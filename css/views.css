@@ -721,6 +721,36 @@ html[data-theme="dark"] .logo-option-tag { color: var(--accent-2); }
 .settings-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
 .settings-two-col .settings-card { display: flex; flex-direction: column; }
 .settings-two-col .sc-body { flex: 1; }
+
+/* ------------------------------- 备份中心（D） ------------------------------- */
+.snapshots-honest {
+  display: flex; align-items: flex-start; gap: 6px;
+  font-size: 12px; line-height: 1.55; color: var(--ink-3);
+  padding: 9px 11px; border-radius: 10px; background: var(--card-2); border: 1px dashed var(--line);
+  margin-bottom: 10px;
+}
+.snapshots-honest .ico { flex: none; margin-top: 1px; opacity: 0.75; }
+.snapshots-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.snapshot-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--line);
+}
+.snapshot-main { min-width: 0; flex: 1; }
+.snapshot-time { font-size: 13px; font-weight: 650; color: var(--ink); }
+.snapshot-meta {
+  display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 3px;
+  font-size: 11.5px; color: var(--ink-3);
+}
+.snapshot-actions { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.empty-mini {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 18px 12px; border-radius: 12px; background: var(--card-2); border: 1px dashed var(--line);
+  font-size: 12.5px; color: var(--ink-3);
+}
+@media (max-width: 640px) {
+  .snapshot-row { flex-direction: column; align-items: stretch; }
+  .snapshot-actions { justify-content: flex-start; }
+}
 .danger-card { border-color: color-mix(in srgb, var(--red) 26%, var(--line)); }
 .danger-card .sc-title { color: var(--red-ink); }
 

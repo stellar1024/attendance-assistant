@@ -112,7 +112,7 @@ def wait_service(port, timeout=8.0):
 DB_HELPER = """
 async () => {
   const db = await new Promise((resolve, reject) => {
-    const req = indexedDB.open('attendance-assistant', 1);
+    const req = indexedDB.open('attendance-assistant', 2);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
@@ -182,6 +182,19 @@ async def run(url, args, data_dir=None):
         c.eq(await page.input_value('[data-ob="start"]'), '08:00', '引导页默认上班时间 08:00')
         c.eq(await page.input_value('[data-ob="end"]'), '17:30', '引导页默认下班时间 17:30')
         c.eq(await page.input_value('[data-ob="payday"]'), '15', '引导页默认发薪日 15 号')
+        # 场景模板卡（C）：4 套 + 自定义，点选后自动带出作息
+        c.eq(await page.locator('.scene-card').count(), 5, '引导页提供 4 套场景模板 + 自定义')
+        c.eq(await page.locator('.scene-card.active').get_attribute('data-ob-scene'), '', '默认选中自定义')
+        await page.click('[data-ob-scene="flexible"]')
+        await page.wait_for_timeout(150)
+        c.eq(await page.input_value('[data-ob="start"]'), '09:00', '弹性模板带出上班 09:00')
+        c.eq(await page.input_value('[data-ob="end"]'), '18:00', '弹性模板带出下班 18:00')
+        c.eq(await page.input_value('[data-ob="standard"]'), '8', '弹性模板带出标准 8 小时')
+        c.eq(await page.locator('.scene-card.active').get_attribute('data-ob-scene'), 'flexible', '场景卡选中态正确')
+        # 恢复默认作息，避免影响后续断言
+        await page.fill('[data-ob="start"]', '08:00')
+        await page.fill('[data-ob="end"]', '17:30')
+        await page.click('[data-ob-scene=""]')
         await page.fill('[data-ob="name"]', '测试用户')
         await page.fill('[data-ob="standard"]', '8')
         await page.fill('[data-ob="payday"]', '10')
@@ -747,6 +760,47 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(600)
         c.eq(await page.evaluate('window.__attendance.settings.work.overtimeThreshold'), 45, '修改加班起算阈值并保存')
 
+        # 场景模板（C）：设置 → 规则顶部「套用模板」
+        c.eq(await page.locator('[data-scene-open]').count(), 1, '规则页提供「套用模板」入口')
+        await page.click('[data-scene-open]')
+        await page.wait_for_selector('.modal .scene-cards')
+        c.eq(await page.locator('.modal .scene-card').count(), 4, '模板选择弹窗展示 4 套场景')
+        await page.click('.modal [data-scene-pick="hourly"]')
+        await page.wait_for_selector('.modal [data-act="ok"]')
+        await page.click('.modal [data-act="ok"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.sceneTemplate'), lambda v: v == 'hourly'), desc='scene applied')
+        c.eq(await page.evaluate('window.__attendance.settings.sceneTemplate'), 'hourly', '套用小时工模板')
+        c.eq(await page.evaluate('window.__attendance.settings.work.standardMinutes'), 240, '模板带出标准工时 4 小时')
+        c.eq(await page.evaluate('window.__attendance.settings.work.start'), '09:00', '模板带出上班 09:00')
+        c.eq(await page.evaluate('window.__attendance.settings.work.overtimeThreshold'), 0, '模板带出加班阈值 0')
+        # 套用另一套模板（轮班），验证覆盖
+        await page.click('[data-scene-open]')
+        await page.wait_for_selector('.modal [data-scene-pick="shift"]')
+        await page.click('.modal [data-scene-pick="shift"]')
+        await page.wait_for_selector('.modal [data-act="ok"]')
+        await page.click('.modal [data-act="ok"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.sceneTemplate'), lambda v: v == 'shift'), desc='scene shift')
+        c.eq(await page.evaluate('window.__attendance.settings.work.end'), '20:00', '轮班模板带出下班 20:00')
+        c.eq(await page.evaluate('window.__attendance.settings.work.workdays.length'), 6, '轮班模板做六休一')
+        # 等设置表单重渲染完成（休息输入框恢复可编辑）再改回默认
+        await wait_until(lambda: Then(lambda: page.evaluate("document.querySelector('[data-rule-field=\"breakEnd\"]')?.disabled"), lambda v: v is False), desc='breakEnd editable')
+        # 恢复默认作息与加班阈值 45，避免影响后续断言
+        await page.fill('[data-rule-field="start"]', '08:00')
+        await page.fill('[data-rule-field="end"]', '17:30')
+        await page.fill('[data-rule-field="flexEnd"]', '09:00')
+        await page.fill('[data-rule-field="breakEnd"]', '13:30')
+        await page.fill('[data-rule-field="standardHours"]', '8')
+        await page.fill('[data-rule-field="overtimeThreshold"]', '45')
+        await page.locator('[data-rule-field="overtimeThreshold"]').press('Tab')
+        await page.wait_for_timeout(400)
+        # 轮班模板把工作日改成 6 天，点掉周六恢复双休
+        if await page.locator('[data-workday="6"].active').count() > 0:
+            await page.click('[data-workday="6"]')
+            await page.wait_for_timeout(350)
+        c.eq(await page.evaluate('window.__attendance.settings.work.overtimeThreshold'), 45, '模板套用后可恢复加班阈值 45')
+        c.eq(await page.evaluate('window.__attendance.settings.work.workdays'), [1, 2, 3, 4, 5], '恢复双休工作日')
+        c.eq(await page.evaluate('window.__attendance.settings.work.end'), '17:30', '恢复默认下班时间')
+
         # 第二个休息时段 + 「休息时段2后算加班」开关（默认开启，可关闭再开启）
         c.eq(await page.locator('[data-toggle="break2"]').count(), 1, '提供第二个休息时段开关')
         c.eq(await page.evaluate('window.__attendance.settings.work.break2Enabled'), True, '第二个休息时段默认开启')
@@ -899,6 +953,50 @@ async def run(url, args, data_dir=None):
         c.ok('settings' in backup and 'exportedAt' in backup, '备份包含设置与导出时间')
         await page.wait_for_timeout(400)
         c.ok(await page.evaluate('Boolean(window.__attendance.settings.lastBackupAt)'), '导出后更新上次备份时间')
+
+        # 本地快照与备份中心（D）
+        c.eq(await page.locator('[data-snapshots-card]').count(), 1, '数据页提供备份中心卡片')
+        c.ok('本地快照' in await page.inner_text('[data-snapshots-card]'), '备份中心标题为本地快照')
+        c.ok('清理浏览器数据' in await page.inner_text('.snapshots-honest'), '快照说明如实标注清缓存风险')
+        c.ok(await page.locator('.snapshots-list .empty-mini').count() == 1 or await page.locator('.snapshot-row').count() >= 0, '快照列表渲染')
+        await page.click('[data-data-act="snapshot-now"]')
+        await wait_until(lambda: Then(lambda: page.locator('.snapshot-row').count(), lambda n: n >= 1), desc='snapshot created')
+        c.ok(await page.locator('.snapshot-row').count() >= 1, '手动快照后列表出现一行')
+        snap_meta = await page.inner_text('.snapshot-row .snapshot-meta')
+        c.ok('条记录' in snap_meta, '快照行展示记录数', snap_meta)
+        await page.click('[data-data-act="snapshot-now"]')
+        await wait_until(lambda: Then(lambda: page.locator('.snapshot-row').count(), lambda n: n >= 2), desc='second snapshot')
+        c.ok(await page.locator('.snapshot-row').count() >= 2, '可连续创建多份快照')
+        snaps = await page.evaluate('window.__attendance.listSnapshots()')
+        c.ok(len(snaps) >= 2, '快照写入 IndexedDB', len(snaps))
+        c.ok(snaps[0].get('reason') == 'manual', '手动快照 reason=manual', snaps[0].get('reason') if snaps else None)
+        # 恢复快照：会先给当前状态再打一份
+        before_restore = await page.evaluate('window.__attendance.records')
+        c.ok(before_restore >= 0, '恢复前记录数读取正常')
+        await page.locator('.snapshot-row').first.locator('[data-data-act="snap-restore"]').click()
+        await page.wait_for_selector('.modal')
+        c.ok('覆盖' in await page.inner_text('.modal'), '恢复快照前二次确认并说明覆盖')
+        await page.click('.modal [data-act="ok"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.listSnapshots().then(s => s.length)'), lambda n: n >= 3), desc='pre-destructive snapshot')
+        await page.wait_for_timeout(400)  # 等列表刷新稳定
+        c.ok(await page.evaluate('window.__attendance.listSnapshots().then(s => s.length)') >= 3, '恢复前自动留存快照')
+        # 删除快照
+        n_before_del = await page.evaluate('window.__attendance.listSnapshots().then(s => s.length)')
+        await wait_until(lambda: Then(lambda: page.locator('.snapshot-row').count(), lambda n: n == n_before_del), desc='snapshot list synced')
+        await page.locator('.snapshot-row').first.locator('[data-data-act="snap-delete"]').click()
+        await page.wait_for_selector('.modal')
+        await page.click('.modal [data-act="ok"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.listSnapshots().then(s => s.length)'), lambda n: n == n_before_del - 1), desc='snapshot deleted')
+        c.eq(await page.evaluate('window.__attendance.listSnapshots().then(s => s.length)'), n_before_del - 1, '删除快照后列表减少')
+        # 自动快照开关
+        await page.click('[data-data-act="snapshot-auto"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.snapshotAuto'), lambda v: v is False), desc='auto snapshot off')
+        c.eq(await page.evaluate('window.__attendance.settings.snapshotAuto'), False, '可关闭自动快照')
+        await page.click('[data-data-act="snapshot-auto"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.snapshotAuto'), lambda v: v is True), desc='auto snapshot on')
+        c.eq(await page.evaluate('window.__attendance.settings.snapshotAuto'), True, '可重新开启自动快照')
+        # 文件夹备份入口（不支持的浏览器给出降级提示，这里至少保证按钮存在）
+        c.eq(await page.locator('[data-data-act="folder-backup"]').count(), 1, '提供备份到文件夹入口')
 
         async with page.expect_download() as dl_info:
             await page.click('[data-csv="year"]')

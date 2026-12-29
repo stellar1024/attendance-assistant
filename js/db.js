@@ -2,7 +2,10 @@
  * IndexedDB 封装 —— 所有考勤数据只保存在当前浏览器 / 设备中
  * stores: records (keyPath: date) / settings (keyPath: key)
  */
-import { DB_NAME, DB_VERSION, createDefaultSettings, normalizeSettings } from './defaults.js';
+import {
+  DB_NAME, DB_VERSION, APP_VERSION, createDefaultSettings, normalizeSettings,
+  SNAPSHOT_MAX_COUNT, SNAPSHOT_MAX_BYTES,
+} from './defaults.js';
 
 let dbPromise = null;
 
@@ -18,6 +21,8 @@ function openDb() {
       const db = req.result;
       if (!db.objectStoreNames.contains('records')) db.createObjectStore('records', { keyPath: 'date' });
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+      /* v2：本地自动快照（防误删 / 误覆盖，不防清缓存） */
+      if (!db.objectStoreNames.contains('snapshots')) db.createObjectStore('snapshots', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB'));
@@ -115,11 +120,162 @@ export function buildBackupPayload(settings, records) {
   return {
     app: 'attendance-assistant',
     schema: 1,
-    appVersion: '1.1.1',
+    appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     settings,
     records,
   };
+}
+
+/* ========================================================================== */
+/*                              本地自动快照（D）                               */
+/* ========================================================================== */
+/**
+ * 快照结构：{ id, createdAt, reason, recordCount, size, settings, records }
+ * reason: 'manual' | 'auto' | 'pre-destructive' | 'weekly' | 'record-delta'
+ * 只保留最近 SNAPSHOT_MAX_COUNT 份且总字节不超过 SNAPSHOT_MAX_BYTES（先丢最旧）。
+ */
+
+function snapshotId() {
+  return `snap-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function buildSnapshot(settings, records, reason = 'manual') {
+  const payload = buildBackupPayload(settings, records);
+  const body = JSON.stringify(payload);
+  return {
+    id: snapshotId(),
+    createdAt: payload.exportedAt,
+    reason,
+    recordCount: (records || []).length,
+    size: body.length,
+    settings: payload.settings,
+    records: payload.records,
+  };
+}
+
+export async function putSnapshot(snapshot) {
+  if (!snapshot?.id) return null;
+  const db = await openDb();
+  const tx = db.transaction('snapshots', 'readwrite');
+  tx.objectStore('snapshots').put(snapshot);
+  await txDone(tx);
+  await pruneSnapshots();
+  return snapshot;
+}
+
+/** 读取全部快照，按时间倒序（最新在前） */
+export async function listSnapshots() {
+  const db = await openDb();
+  const tx = db.transaction('snapshots', 'readonly');
+  const all = await reqResult(tx.objectStore('snapshots').getAll());
+  await txDone(tx);
+  return (all || [])
+    .filter((s) => s && s.id)
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
+export async function getSnapshot(id) {
+  const db = await openDb();
+  const tx = db.transaction('snapshots', 'readonly');
+  const row = await reqResult(tx.objectStore('snapshots').get(id));
+  await txDone(tx);
+  return row || null;
+}
+
+export async function deleteSnapshot(id) {
+  const db = await openDb();
+  const tx = db.transaction('snapshots', 'readwrite');
+  tx.objectStore('snapshots').delete(id);
+  await txDone(tx);
+}
+
+export async function clearSnapshots() {
+  const db = await openDb();
+  const tx = db.transaction('snapshots', 'readwrite');
+  tx.objectStore('snapshots').clear();
+  await txDone(tx);
+}
+
+/** 超出份数或总大小限制时，从最旧开始淘汰 */
+export async function pruneSnapshots() {
+  const all = await listSnapshots(); // 最新在前
+  const doomed = [];
+  let total = 0;
+  const keep = [];
+  for (const s of all) {
+    const size = Number(s.size) || JSON.stringify({ settings: s.settings, records: s.records }).length;
+    if (keep.length >= SNAPSHOT_MAX_COUNT || total + size > SNAPSHOT_MAX_BYTES) {
+      doomed.push(s.id);
+    } else {
+      keep.push(s);
+      total += size;
+    }
+  }
+  if (doomed.length) {
+    const db = await openDb();
+    const tx = db.transaction('snapshots', 'readwrite');
+    for (const id of doomed) tx.objectStore('snapshots').delete(id);
+    await txDone(tx);
+  }
+  return { kept: keep.length, removed: doomed.length };
+}
+
+/* ========================================================================== */
+/*                        可选文件夹备份（File System Access）                   */
+/* ========================================================================== */
+/**
+ * 目录句柄可被 IndexedDB 结构化克隆存储；权限在浏览器重启后可能需要重新授权。
+ * 不支持该 API 的浏览器只返回 null，界面降级为「仅导出 JSON」。
+ */
+
+const FOLDER_HANDLE_KEY = 'folderBackup';
+
+export async function saveFolderBackup(handle) {
+  const db = await openDb();
+  const tx = db.transaction('settings', 'readwrite');
+  if (handle) tx.objectStore('settings').put({ key: FOLDER_HANDLE_KEY, value: handle, updatedAt: new Date().toISOString() });
+  else tx.objectStore('settings').delete(FOLDER_HANDLE_KEY);
+  await txDone(tx);
+}
+
+export async function loadFolderBackup() {
+  try {
+    const db = await openDb();
+    const tx = db.transaction('settings', 'readonly');
+    const row = await reqResult(tx.objectStore('settings').get(FOLDER_HANDLE_KEY));
+    await txDone(tx);
+    return row?.value || null;
+  } catch {
+    return null;
+  }
+}
+
+/** 把 JSON 文本写入备份文件夹；返回写入的文件名，失败返回 null */
+export async function writeFolderBackupFile(jsonText, filename) {
+  const dir = await loadFolderBackup();
+  if (!dir || typeof dir.getFileHandle !== 'function') return null;
+  let perm = 'granted';
+  try {
+    if (dir.queryPermission) perm = await dir.queryPermission({ mode: 'readwrite' });
+    if (perm !== 'granted' && dir.requestPermission) perm = await dir.requestPermission({ mode: 'readwrite' });
+  } catch {
+    return null;
+  }
+  if (perm !== 'granted') return null;
+  try {
+    const fh = await dir.getFileHandle(filename, { create: true });
+    const w = await fh.createWritable();
+    await w.write(jsonText);
+    await w.close();
+    return filename;
+  } catch {
+    return null;
+  }
+}
+
+export function folderBackupSupported() {
+  return typeof globalThis.showDirectoryPicker === 'function';
 }
 
 /** 简单校验备份结构；返回 {ok, error, settings, records} */

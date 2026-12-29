@@ -2,11 +2,106 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.1.1';
+export const APP_VERSION = '1.2.0';
 export const DB_NAME = 'attendance-assistant';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
 export const REPO_URL = 'https://github.com/stellar1024/attendance-assistant';
+
+/** 场景模板上限：自动快照份数与总字节（防 IndexedDB 被历史快照撑爆） */
+export const SNAPSHOT_MAX_COUNT = 5;
+export const SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024;
+/** 记录数较上次快照变化超过该值时自动打一份快照 */
+export const SNAPSHOT_RECORD_DELTA = 20;
+/** 自动快照间隔（毫秒）：7 天 */
+export const SNAPSHOT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * 新手场景模板 —— 引导第一步选择，自动带出作息 / 休息 / 标准工时 / 加班阈值。
+ * 字段与 settings.work 对齐；未写的字段沿用默认值。
+ * i18n 键：scene.<id>.name / scene.<id>.desc / scene.<id>.badge
+ */
+export const SCENE_TEMPLATES = [
+  {
+    id: 'standard',
+    icon: 'briefcase',
+    /* 标准朝九晚六 · 午休 1 小时 · 双休 */
+    work: {
+      start: '09:00', end: '18:00', flexEnd: '09:00',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
+      break2Enabled: false, break2Start: '17:30', break2End: '18:00',
+      break2AfterOvertime: true,
+      standardMinutes: 480,
+      overtimeThreshold: 30,
+      overtimeCountsInTotal: false,
+      workdays: [1, 2, 3, 4, 5],
+    },
+  },
+  {
+    id: 'flexible',
+    icon: 'sunrise',
+    /* 弹性到岗 · 10 点前不算迟到 · 午休 1.5 小时 · 双休 */
+    work: {
+      start: '09:00', end: '18:00', flexEnd: '10:00',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
+      break2Enabled: false, break2Start: '17:30', break2End: '18:00',
+      break2AfterOvertime: true,
+      standardMinutes: 480,
+      overtimeThreshold: 30,
+      overtimeCountsInTotal: false,
+      workdays: [1, 2, 3, 4, 5],
+    },
+  },
+  {
+    id: 'shift',
+    icon: 'timer',
+    /* 综合工时 / 轮班 · 12 小时长白班 · 做六休一 · 双段休息 */
+    work: {
+      start: '08:00', end: '20:00', flexEnd: '08:30',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      break2AfterOvertime: true,
+      standardMinutes: 600,
+      overtimeThreshold: 60,
+      overtimeCountsInTotal: false,
+      workdays: [1, 2, 3, 4, 5, 6],
+    },
+  },
+  {
+    id: 'hourly',
+    icon: 'clock',
+    /* 小时工 / 兼职 · 半天 4 小时 · 无午休 · 每日按实际时长 */
+    work: {
+      start: '09:00', end: '13:00', flexEnd: '09:30',
+      breakEnabled: false, breakStart: '12:00', breakEnd: '13:00',
+      break2Enabled: false, break2Start: '17:30', break2End: '18:00',
+      break2AfterOvertime: true,
+      standardMinutes: 240,
+      overtimeThreshold: 0,
+      overtimeCountsInTotal: true,
+      workdays: [1, 2, 3, 4, 5, 6],
+    },
+  },
+];
+
+export const SCENE_TEMPLATE_IDS = SCENE_TEMPLATES.map((x) => x.id);
+
+export function getSceneTemplate(id) {
+  return SCENE_TEMPLATES.find((x) => x.id === id) || null;
+}
+
+/**
+ * 把场景模板套用到设置上（只覆盖 work 字段，其余设置保持不动）。
+ * 返回新的 settings 对象；id 非法时返回 null。
+ */
+export function applySceneTemplate(settings, templateId) {
+  const tpl = getSceneTemplate(templateId);
+  if (!tpl) return null;
+  const next = clone(settings || createDefaultSettings());
+  next.work = { ...(next.work || {}), ...clone(tpl.work) };
+  next.sceneTemplate = tpl.id;
+  return normalizeSettings(next);
+}
 
 export const LINK_COLORS = ['#2F6BE0', '#1E9E83', '#D9772B', '#7C5CE0', '#C24D7A', '#0E8FA8'];
 export const RECORD_PAGE_SIZES = [5, 10, 20, 50];
@@ -116,6 +211,10 @@ export function createDefaultSettings() {
     trackingStartDate: todayStr(),
     importMap: null,
     lastBackupAt: null,
+    sceneTemplate: null,
+    lastSnapshotAt: null,
+    snapshotAuto: true,
+    folderBackupDir: null,
     onboarded: false,
     createdAt: new Date().toISOString(),
   };
@@ -162,6 +261,9 @@ export function normalizeSettings(input = {}) {
   merged.toolOrder = normalizeToolOrder(merged.toolOrder);
   /* 表格导入的列映射记忆：{ date, clockIn, clockOut, leave, note } → 表头文本 */
   merged.importMap = normalizeImportMap(merged.importMap);
+  merged.sceneTemplate = SCENE_TEMPLATE_IDS.includes(merged.sceneTemplate) ? merged.sceneTemplate : null;
+  if (typeof merged.lastSnapshotAt !== 'string' || !merged.lastSnapshotAt) merged.lastSnapshotAt = null;
+  merged.snapshotAuto = merged.snapshotAuto !== false;
   return merged;
 }
 

@@ -29,6 +29,8 @@ import {
   createDefaultSettings, normalizeSettings, validTime, clone, APP_VERSION, DB_NAME,
   LINK_COLORS, RECORD_PAGE_SIZES, TOOL_IDS, defaultToolOrder, normalizeToolOrder,
   quickLinkDisplayName, quickLinkColor,
+  SCENE_TEMPLATES, SCENE_TEMPLATE_IDS, getSceneTemplate, applySceneTemplate,
+  SNAPSHOT_MAX_COUNT, SNAPSHOT_MAX_BYTES,
 } from '../js/defaults.js';
 import {
   LOGO_PRESETS, LOGO_PRESET_IDS, getLogoPreset, brandMark, brandFavicon, logoPresetDataUrl, BRAND_FAVICON,
@@ -933,7 +935,7 @@ test('表格导入映射字段集合固定', () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.1.1');
+  eq(APP_VERSION, '1.2.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -948,8 +950,96 @@ test('默认设置包含完整规则与内置节假日', () => {
   eq(s.quickLinks.length, 4);
   eq(s.onboarded, false);
   eq(s.localServiceUrl, 'http://127.0.0.1:47821');
+  eq(s.sceneTemplate, null);
+  eq(s.snapshotAuto, true);
   ok(validTime('09:00') && validTime('23:59'));
   ok(!validTime('24:00') && !validTime('9:00') && !validTime('') && !validTime(null));
+});
+
+test('场景模板：4 套定义完整，套用后只改 work 规则', () => {
+  eq(SCENE_TEMPLATE_IDS, ['standard', 'flexible', 'shift', 'hourly']);
+  for (const tpl of SCENE_TEMPLATES) {
+    ok(tpl.id && tpl.icon && tpl.work, `模板 ${tpl.id} 完整`);
+    ok(validTime(tpl.work.start) && validTime(tpl.work.end) && validTime(tpl.work.flexEnd), `${tpl.id} 时间合法`);
+    ok(tpl.work.standardMinutes >= 30 && tpl.work.standardMinutes <= 1440, `${tpl.id} 标准工时合法`);
+    ok(Array.isArray(tpl.work.workdays) && tpl.work.workdays.length >= 1, `${tpl.id} 工作日非空`);
+  }
+  eq(SCENE_TEMPLATES[0].work.start, '09:00');
+  eq(SCENE_TEMPLATES[0].work.end, '18:00');
+  eq(SCENE_TEMPLATES[1].work.flexEnd, '10:00');
+  eq(SCENE_TEMPLATES[2].work.workdays, [1, 2, 3, 4, 5, 6]);
+  eq(SCENE_TEMPLATES[3].work.standardMinutes, 240);
+
+  eq(getSceneTemplate('nope'), null);
+  eq(applySceneTemplate(createDefaultSettings(), 'nope'), null);
+
+  const base = createDefaultSettings();
+  base.payday.day = 20;
+  base.trackingStartDate = '2026-12-01';
+  base.profile = { name: '知夏' };
+  const applied = applySceneTemplate(base, 'flexible');
+  eq(applied.work.start, '09:00');
+  eq(applied.work.flexEnd, '10:00');
+  eq(applied.work.breakEnd, '13:30');
+  eq(applied.work.standardMinutes, 480);
+  eq(applied.payday.day, 20, '套用模板不改发薪日');
+  eq(applied.trackingStartDate, '2026-12-01', '套用模板不改统计起始日');
+  eq(applied.profile.name, '知夏', '套用模板不改称呼');
+  eq(applied.sceneTemplate, 'flexible');
+
+  const hourly = applySceneTemplate(base, 'hourly');
+  eq(hourly.work.standardMinutes, 240);
+  eq(hourly.work.overtimeCountsInTotal, true);
+  ok(hourly.work.breakEnabled === false);
+
+  const normalized = normalizeSettings({ sceneTemplate: 'shift', snapshotAuto: false });
+  eq(normalized.sceneTemplate, 'shift');
+  eq(normalized.snapshotAuto, false);
+  eq(normalizeSettings({ sceneTemplate: 'bogus' }).sceneTemplate, null);
+});
+
+test('快照策略：自动触发与份数/体积淘汰', async () => {
+  const { shouldAutoSnapshot, pickSnapshotsToKeep, snapshotFileName } = await import('../js/snapshots.js');
+  const T0 = Date.parse('2026-12-29T08:00:00Z');
+  const weekMs = 7 * 24 * 60 * 60 * 1000;
+
+  // manual / pre-destructive 一律允许
+  ok(shouldAutoSnapshot({ reason: 'manual', autoOn: false, now: T0 }));
+  ok(shouldAutoSnapshot({ reason: 'pre-destructive', autoOn: false, now: T0 }));
+
+  // 关闭自动 → 每周/记录变化都不打
+  ok(!shouldAutoSnapshot({ reason: 'weekly', autoOn: false, now: T0, lastSnapshotAt: null }));
+  ok(!shouldAutoSnapshot({ reason: 'record-delta', autoOn: false, now: T0, recordCount: 50, lastSnapshotRecords: 0 }));
+
+  // 周快照：超过 7 天才打
+  ok(shouldAutoSnapshot({ reason: 'weekly', autoOn: true, now: T0, lastSnapshotAt: null }));
+  ok(shouldAutoSnapshot({ reason: 'weekly', autoOn: true, now: T0, lastSnapshotAt: new Date(T0 - weekMs).toISOString() }));
+  ok(!shouldAutoSnapshot({ reason: 'weekly', autoOn: true, now: T0, lastSnapshotAt: new Date(T0 - 86400000).toISOString() }));
+
+  // 记录数变化 ≥ 20 才打
+  ok(shouldAutoSnapshot({ reason: 'record-delta', autoOn: true, now: T0, recordCount: 30, lastSnapshotRecords: 5 }));
+  ok(!shouldAutoSnapshot({ reason: 'record-delta', autoOn: true, now: T0, recordCount: 15, lastSnapshotRecords: 5 }));
+
+  // 淘汰：先按份数，再按体积
+  const items = [
+    { id: 'a', size: 100, createdAt: '2026-12-28T10:00:00Z' },
+    { id: 'b', size: 100, createdAt: '2026-12-27T10:00:00Z' },
+    { id: 'c', size: 100, createdAt: '2026-12-26T10:00:00Z' },
+    { id: 'd', size: 100, createdAt: '2026-12-25T10:00:00Z' },
+    { id: 'e', size: 100, createdAt: '2026-12-24T10:00:00Z' },
+    { id: 'f', size: 100, createdAt: '2026-12-23T10:00:00Z' },
+  ];
+  const byCount = pickSnapshotsToKeep(items, { maxCount: 5, maxBytes: 10 * 1024 * 1024 });
+  eq(byCount.keep, ['a', 'b', 'c', 'd', 'e']);
+  eq(byCount.drop, ['f']);
+
+  const byBytes = pickSnapshotsToKeep(items, { maxCount: 5, maxBytes: 250 });
+  eq(byBytes.keep, ['a', 'b']);
+  eq(byBytes.drop, ['c', 'd', 'e', 'f']);
+
+  eq(SNAPSHOT_MAX_COUNT, 5);
+  eq(SNAPSHOT_MAX_BYTES, 5 * 1024 * 1024);
+  ok(/^attendance-snapshot-\d{8}-\d{6}\.json$/.test(snapshotFileName(new Date('2026-12-29T12:08:37'))));
 });
 
 test('normalizeSettings 修正非法字段并补齐缺失项', () => {

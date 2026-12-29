@@ -8,11 +8,15 @@ import { icon, brandMark, brandFavicon } from './icons.js';
 import {
   APP_VERSION, createDefaultSettings, normalizeSettings, clone,
   quickLinkDisplayName, quickLinkColor, REPO_URL,
+  SCENE_TEMPLATES, applySceneTemplate,
 } from './defaults.js';
 import {
   loadAll, saveSettings as dbSaveSettings, putRecord, putRecords as dbPutRecords, deleteRecord as dbDeleteRecord,
   clearRecords, replaceAll, buildBackupPayload,
+  buildSnapshot, putSnapshot, listSnapshots, getSnapshot, deleteSnapshot, pruneSnapshots,
+  saveFolderBackup, writeFolderBackupFile, folderBackupSupported,
 } from './db.js';
+import { snapshotFileName, shouldAutoSnapshot } from './snapshots.js';
 import {
   t, setLocale, applyI18n, fmtDate, fileStamp, weekdayShort, statusLabel, leaveTypeLabel, leaveModeLabel,
   typeLabel, dayKindLabel, sourceLabel,
@@ -248,6 +252,7 @@ const ctx = {
     state.records = sortRecords([...map.values()]);
     state.recordsByDate = map;
     renderView({ keepScroll: true });
+    ctx.maybeAutoSnapshot('record-delta');
   },
 
   async deleteRecord(date) {
@@ -265,6 +270,7 @@ const ctx = {
     state.records = sortRecords([...map.values()]);
     state.recordsByDate = map;
     renderView({ keepScroll: true });
+    ctx.maybeAutoSnapshot('record-delta');
   },
 
   openRecordsForDate(date) {
@@ -290,6 +296,11 @@ const ctx = {
     next.lastBackupAt = new Date().toISOString();
     state.settings = normalizeSettings(next);
     await dbSaveSettings(state.settings);
+    /* 手动导出同步写一份到已授权的备份文件夹（若支持） */
+    try {
+      const written = await writeFolderBackupFile(JSON.stringify(payload, null, 2), snapshotFileName());
+      if (written) toast(t('data.folderWritten', { name: written }), 'success');
+    } catch { /* ignore */ }
     return payload;
   },
 
@@ -298,6 +309,8 @@ const ctx = {
   },
 
   async restoreFromBackup({ settings: backupSettings, records, mode = 'merge' }) {
+    /* 恢复前先给当前状态留一份快照（合并/覆盖都留） */
+    await ctx.maybeAutoSnapshot('pre-destructive');
     const incoming = sortRecords((records || []).filter((r) => r && r.date));
     if (mode === 'replace') {
       const next = normalizeSettings({ ...(backupSettings || state.settings), onboarded: true });
@@ -321,6 +334,7 @@ const ctx = {
   },
 
   async clearAllRecords() {
+    await ctx.maybeAutoSnapshot('pre-destructive');
     await clearRecords();
     state.records = [];
     state.recordsByDate = new Map();
@@ -329,6 +343,7 @@ const ctx = {
   },
 
   async factoryReset() {
+    await ctx.maybeAutoSnapshot('pre-destructive');
     const fresh = normalizeSettings({ ...createDefaultSettings(), onboarded: true });
     await replaceAll({ settings: fresh, records: [] });
     state.settings = fresh;
@@ -347,6 +362,7 @@ const ctx = {
   },
 
   async loadDemo() {
+    await ctx.maybeAutoSnapshot('pre-destructive');
     const demo = createDemoData(state.settings, ctx.now());
     const next = normalizeSettings(demo.settings);
     const records = sortRecords(demo.records);
@@ -362,6 +378,97 @@ const ctx = {
     translateStatic();
     syncJobsSoon();
     renderView();
+  },
+
+  /* ---------------------------- 本地快照（D） ---------------------------- */
+  async createSnapshot(reason = 'manual') {
+    const snap = buildSnapshot(state.settings, state.records, reason);
+    await putSnapshot(snap);
+    const next = clone(state.settings);
+    next.lastSnapshotAt = snap.createdAt;
+    state.settings = normalizeSettings(next);
+    await dbSaveSettings(state.settings);
+    try {
+      const payload = buildBackupPayload(snap.settings, snap.records);
+      await writeFolderBackupFile(JSON.stringify(payload, null, 2), snapshotFileName(new Date(snap.createdAt)));
+    } catch { /* ignore */ }
+    return snap;
+  },
+
+  async maybeAutoSnapshot(reason = 'record-delta') {
+    try {
+      const lastList = await listSnapshots();
+      const last = lastList[0] || null;
+      const doIt = shouldAutoSnapshot({
+        autoOn: state.settings.snapshotAuto !== false,
+        lastSnapshotAt: state.settings.lastSnapshotAt || last?.createdAt || null,
+        recordCount: state.records.length,
+        lastSnapshotRecords: last?.recordCount || 0,
+        now: Date.now(),
+        reason,
+      });
+      if (!doIt) return null;
+      return await ctx.createSnapshot(reason === 'pre-destructive' ? 'pre-destructive' : reason);
+    } catch {
+      return null;
+    }
+  },
+
+  async listSnapshots() {
+    return listSnapshots();
+  },
+
+  async getSnapshot(id) {
+    return getSnapshot(id);
+  },
+
+  async deleteSnapshot(id) {
+    await deleteSnapshot(id);
+  },
+
+  async restoreFromSnapshot(id, mode = 'replace') {
+    const snap = await getSnapshot(id);
+    if (!snap) return false;
+    /* restoreFromBackup 内部会在恢复前自动打快照，这里不重复打 */
+    await ctx.restoreFromBackup({ settings: snap.settings, records: snap.records, mode: mode === 'merge' ? 'merge' : 'replace' });
+    return true;
+  },
+
+  async exportSnapshotFile(id) {
+    const snap = await getSnapshot(id);
+    if (!snap) return false;
+    const payload = buildBackupPayload(snap.settings, snap.records);
+    downloadText(JSON.stringify(payload, null, 2), t('export.backupName', { stamp: fileStamp(new Date(snap.createdAt)) }), 'application/json');
+    return true;
+  },
+
+  folderBackupSupported,
+
+  async pickFolderBackup() {
+    if (!folderBackupSupported()) return { ok: false, reason: 'unsupported' };
+    try {
+      const dir = await globalThis.showDirectoryPicker({ mode: 'readwrite' });
+      if (!dir) return { ok: false, reason: 'cancelled' };
+      await saveFolderBackup(dir);
+      const next = clone(state.settings);
+      next.folderBackupDir = dir.name || '';
+      state.settings = normalizeSettings(next);
+      await dbSaveSettings(state.settings);
+      /* 立刻写一份当前备份 */
+      const payload = buildBackupPayload(state.settings, state.records);
+      const written = await writeFolderBackupFile(JSON.stringify(payload, null, 2), snapshotFileName());
+      return { ok: true, name: dir.name, written };
+    } catch (err) {
+      return { ok: false, reason: err?.name === 'AbortError' ? 'cancelled' : 'error' };
+    }
+  },
+
+  async clearFolderBackup() {
+    await saveFolderBackup(null);
+    const next = clone(state.settings);
+    next.folderBackupDir = null;
+    state.settings = normalizeSettings(next);
+    await dbSaveSettings(state.settings);
   },
 
   openCalcSheet,
@@ -845,6 +952,22 @@ function openOnboarding() {
         <div class="onboard-hero-title">${escapeHtml(t('onboarding.sub'))}</div>
       </div>
     </div>
+    <div class="scene-pick">
+      <div class="scene-pick-label">${escapeHtml(t('scene.pickLabel'))}</div>
+      <div class="scene-cards" data-ob-scenes>
+        ${SCENE_TEMPLATES.map((tpl) => `
+          <button type="button" class="scene-card" data-ob-scene="${tpl.id}" aria-pressed="false">
+            <span class="scene-card-ic">${icon(tpl.icon, 18)}</span>
+            <span class="scene-card-name">${escapeHtml(t(`scene.${tpl.id}.name`))}</span>
+            <span class="scene-card-desc">${escapeHtml(t(`scene.${tpl.id}.desc`))}</span>
+          </button>`).join('')}
+        <button type="button" class="scene-card scene-card-custom active" data-ob-scene="" aria-pressed="true">
+          <span class="scene-card-ic">${icon('settings', 18)}</span>
+          <span class="scene-card-name">${escapeHtml(t('scene.custom.name'))}</span>
+          <span class="scene-card-desc">${escapeHtml(t('scene.custom.desc'))}</span>
+        </button>
+      </div>
+    </div>
     <div class="form-stack">
       <label class="field">
         <span class="field-label">${escapeHtml(t('onboarding.name'))}</span>
@@ -878,6 +1001,31 @@ function openOnboarding() {
   });
   const modal = ctrl.modal;
   const val = (f) => modal.querySelector(`[data-ob="${f}"]`)?.value ?? '';
+  let pickedScene = '';
+
+  function applySceneToForm(id) {
+    pickedScene = id || '';
+    modal.querySelectorAll('[data-ob-scene]').forEach((el) => {
+      const on = el.dataset.obScene === pickedScene;
+      el.classList.toggle('active', on);
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (!pickedScene) return;
+    const tpl = SCENE_TEMPLATES.find((x) => x.id === pickedScene);
+    if (!tpl) return;
+    const w = tpl.work;
+    const setVal = (f, v) => { const el = modal.querySelector(`[data-ob="${f}"]`); if (el) el.value = v; };
+    setVal('start', w.start);
+    setVal('end', w.end);
+    const stdH = w.standardMinutes / 60;
+    setVal('standard', stdH % 1 === 0 ? String(stdH) : String(stdH));
+  }
+
+  modal.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-ob-scene]');
+    if (!card) return;
+    applySceneToForm(card.dataset.obScene || '');
+  });
 
   modal.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-ob-action]');
@@ -913,7 +1061,12 @@ function openOnboarding() {
         toast(t('onboarding.invalid'), 'error');
         return;
       }
-      const next = clone(state.settings);
+      let next = clone(state.settings);
+      /* 先套场景模板（带出休息/加班/工作日等），再用手动字段覆盖表单四项 */
+      if (pickedScene) {
+        const applied = applySceneTemplate(next, pickedScene);
+        if (applied) next = applied;
+      }
       next.profile = { ...(next.profile || {}), name: val('name').trim().slice(0, 24) };
       next.work.start = start;
       next.work.end = end;
@@ -1092,6 +1245,9 @@ async function boot() {
   } else if (!state.settings.profile?.name && state.records.length === 0) {
     /* 已跳过引导且没有任何数据的用户，不再打扰 */
   }
+
+  /* 启动后补一次周快照（不阻塞首屏） */
+  setTimeout(() => { ctx.maybeAutoSnapshot('weekly').catch(() => {}); }, 1200);
 }
 
 boot().catch((err) => {
@@ -1124,4 +1280,9 @@ window.__attendance = {
   get records() { return state.records.length; },
   get recordList() { return state.records; },
   get settings() { return state.settings; },
+  createSnapshot: (reason) => ctx.createSnapshot(reason),
+  listSnapshots: () => listSnapshots(),
+  deleteSnapshot: (id) => ctx.deleteSnapshot(id),
+  restoreFromSnapshot: (id, mode) => ctx.restoreFromSnapshot(id, mode),
+  maybeAutoSnapshot: (reason) => ctx.maybeAutoSnapshot(reason),
 };

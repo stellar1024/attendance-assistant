@@ -10,9 +10,15 @@ import {
 import {
   escapeHtml, openModal, confirmDialog, toast, uidSafe, pickFile, readFileAsText, processLogoFile,
 } from '../ui.js';
-import { clone, quickLinkDisplayName, quickLinkColor } from '../defaults.js';
+import {
+  clone, quickLinkDisplayName, quickLinkColor,
+  SCENE_TEMPLATES, applySceneTemplate,
+} from '../defaults.js';
 import { BUILTIN_HOLIDAYS, HOLIDAY_SOURCES } from '../holidays-data.js';
-import { validateBackup, storageEstimate } from '../db.js';
+import {
+  validateBackup, storageEstimate,
+  listSnapshots, deleteSnapshot,
+} from '../db.js';
 import { browserPermission, requestBrowserPermission, resolveServiceUrl, onServiceChange } from '../notify.js';
 import { REPO_URL, APP_VERSION } from '../defaults.js';
 import { openImportTableModal } from '../import-table.js';
@@ -144,6 +150,7 @@ export function renderSettings(ctx) {
         <section class="card settings-card">
           <div class="sc-head">
             <div><h2 class="sc-title">${t('rules.workTitle')}</h2><p class="sc-sub">${t('rules.workSub')}</p></div>
+            <button type="button" class="btn btn-soft btn-sm" data-scene-open>${icon('sparkles', 15)} ${t('rules.applyTemplate')}</button>
           </div>
           <div class="sc-body">
             <div class="form-grid three">
@@ -414,6 +421,7 @@ export function renderSettings(ctx) {
 
   async function handleRulesClick(btn, e) {
     const c = ctx.container;
+    if (btn.hasAttribute('data-scene-open')) { openSceneTemplatePicker(); return; }
     if (btn.dataset.workday) {
       const on = !btn.classList.contains('active');
       btn.classList.toggle('active', on);
@@ -770,6 +778,31 @@ export function renderSettings(ctx) {
           </div>
         </section>
 
+        <section class="card settings-card" data-snapshots-card>
+          <div class="sc-head">
+            <div><h2 class="sc-title">${t('data.snapshotsTitle')}</h2><p class="sc-sub">${t('data.snapshotsSub')}</p></div>
+            <button type="button" class="btn btn-soft btn-sm" data-data-act="snapshot-now">${icon('camera', 15)} ${t('data.snapshotNow')}</button>
+          </div>
+          <div class="sc-body">
+            <div class="snapshots-honest">${icon('info', 14)} ${escapeHtml(t('data.snapshotsHonest'))}</div>
+            <div class="snapshots-list" data-snapshots-list>
+              <div class="data-note">${t('common.loading')}</div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-row-text">
+                <div class="setting-label">${t('data.snapshotAuto')}</div>
+                <div class="setting-desc">${t('data.snapshotAutoHint')}</div>
+              </div>
+              <button type="button" class="switch ${sc.snapshotAuto !== false ? 'on' : ''}" role="switch" aria-checked="${sc.snapshotAuto !== false}" data-data-act="snapshot-auto" aria-label="${t('data.snapshotAuto')}"><i></i></button>
+            </div>
+            <div class="data-actions">
+              <button type="button" class="btn btn-soft" data-data-act="folder-backup">${icon('hardDrive', 16)} ${t('data.folderBtn')}</button>
+              ${sc.folderBackupDir ? `<button type="button" class="btn btn-ghost" data-data-act="folder-clear">${t('data.folderClear')}</button>` : ''}
+            </div>
+            <p class="field-hint">${escapeHtml(sc.folderBackupDir ? t('data.folderActive', { name: sc.folderBackupDir }) : t('data.folderHint'))}</p>
+          </div>
+        </section>
+
         <section class="card settings-card">
           <div class="sc-head"><div><h2 class="sc-title">${t('data.importTableTitle')}</h2><p class="sc-sub">${t('data.importTableSub')}</p></div></div>
           <div class="sc-body">
@@ -856,6 +889,35 @@ export function renderSettings(ctx) {
           : `<span class="chip chip-gray">${t('data.storageUnpersisted')}</span>`;
       } catch { /* ignore */ }
     }
+    await refreshSnapshotsUi();
+  }
+
+  /** D：备份中心 —— 列出本地快照 */
+  async function refreshSnapshotsUi() {
+    const listEl = ctx.container.querySelector('[data-snapshots-list]');
+    if (!listEl) return;
+    let snaps = [];
+    try { snaps = await listSnapshots(); } catch { /* ignore */ }
+    if (!snaps.length) {
+      listEl.innerHTML = `<div class="empty-mini">${icon('database', 18)}<span>${escapeHtml(t('data.snapshotsEmpty'))}</span></div>`;
+      return;
+    }
+    listEl.innerHTML = snaps.map((s) => `
+      <div class="snapshot-row" data-snap-id="${escapeHtml(s.id)}">
+        <div class="snapshot-main">
+          <div class="snapshot-time">${escapeHtml(fmtDateTime(s.createdAt))}</div>
+          <div class="snapshot-meta">
+            <span class="chip chip-gray">${escapeHtml(t(`data.snapReason.${s.reason || 'manual'}`))}</span>
+            <span>${escapeHtml(t('data.snapRecords', { n: s.recordCount ?? (s.records?.length || 0) }))}</span>
+            <span>${escapeHtml(fmtBytes(s.size || 0))}</span>
+          </div>
+        </div>
+        <div class="snapshot-actions">
+          <button type="button" class="btn btn-soft btn-sm" data-data-act="snap-restore" data-snap="${escapeHtml(s.id)}">${t('data.snapRestore')}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-data-act="snap-export" data-snap="${escapeHtml(s.id)}">${t('data.snapExport')}</button>
+          <button type="button" class="btn btn-danger-ghost btn-sm" data-data-act="snap-delete" data-snap="${escapeHtml(s.id)}">${t('common.delete')}</button>
+        </div>
+      </div>`).join('');
   }
 
   function openImportModal(result) {
@@ -880,6 +942,47 @@ export function renderSettings(ctx) {
       ctrl.close();
       await ctx.restoreFromBackup({ settings: result.settings, records: result.records, mode });
       toast(t('data.importDone', { n: result.records.length }), 'success');
+    });
+  }
+
+  /** C：设置页套用场景模板（覆盖前二次确认） */
+  function openSceneTemplatePicker() {
+    const body = `
+      <div class="scene-pick">
+        <p class="field-hint">${escapeHtml(t('scene.applyHint'))}</p>
+        <div class="scene-cards" data-scene-cards>
+          ${SCENE_TEMPLATES.map((tpl) => `
+            <button type="button" class="scene-card ${ctx.settings.sceneTemplate === tpl.id ? 'active' : ''}" data-scene-pick="${tpl.id}" aria-pressed="${ctx.settings.sceneTemplate === tpl.id}">
+              <span class="scene-card-ic">${icon(tpl.icon, 18)}</span>
+              <span class="scene-card-name">${escapeHtml(t(`scene.${tpl.id}.name`))}</span>
+              <span class="scene-card-desc">${escapeHtml(t(`scene.${tpl.id}.desc`))}</span>
+            </button>`).join('')}
+        </div>
+      </div>`;
+    const ctrl = openModal({
+      title: t('scene.title'), size: 'md', icon: 'sparkles', body,
+      footer: `<button type="button" class="btn btn-ghost" data-modal-close>${t('common.cancel')}</button>`,
+    });
+    ctrl.modal.addEventListener('click', async (e) => {
+      const card = e.target.closest('[data-scene-pick]');
+      if (!card) return;
+      const id = card.dataset.scenePick;
+      const name = t(`scene.${id}.name`);
+      ctrl.close();
+      confirmDialog({
+        title: t('scene.title'),
+        message: t('scene.applyConfirm', { name }),
+        confirmText: t('common.confirm'),
+        danger: false,
+        iconName: 'sparkles',
+        onConfirm: async () => {
+          const next = applySceneTemplate(ctx.settings, id);
+          if (!next) return;
+          await ctx.saveSettings(next, { shell: true });
+          toast(t('scene.applied', { name }), 'success');
+          ctx.refresh({ keepScroll: true });
+        },
+      });
     });
   }
 
@@ -957,6 +1060,82 @@ export function renderSettings(ctx) {
       confirmDialog({
         title: t('data.demoTitle'), message: t('data.demoConfirm'), confirmText: t('data.demoBtn'), danger: false, iconName: 'sparkles',
         onConfirm: async () => { await ctx.loadDemo(); toast(t('data.demoDone'), 'success'); },
+      });
+      return;
+    }
+    if (act === 'snapshot-now') {
+      const snap = await ctx.createSnapshot('manual');
+      toast(t('data.snapCreated', { n: snap?.recordCount ?? 0 }), 'success');
+      await refreshSnapshotsUi();
+      return;
+    }
+    if (act === 'snapshot-auto') {
+      const next = clone(ctx.settings);
+      next.snapshotAuto = !next.snapshotAuto;
+      await ctx.saveSettings(next, { shell: false });
+      btn.classList.toggle('on', next.snapshotAuto);
+      btn.setAttribute('aria-checked', String(next.snapshotAuto));
+      toast(next.snapshotAuto ? t('data.snapAutoOn') : t('data.snapAutoOff'), 'success');
+      return;
+    }
+    if (act === 'folder-backup') {
+      if (!ctx.folderBackupSupported()) {
+        toast(t('data.folderUnsupported'), 'info');
+        return;
+      }
+      const res = await ctx.pickFolderBackup();
+      if (res.ok) {
+        toast(t('data.folderLinked', { name: res.name }), 'success');
+        ctx.refresh({ keepScroll: true });
+      } else if (res.reason === 'cancelled') {
+        /* 用户取消，静默 */
+      } else {
+        toast(t('data.folderError'), 'error');
+      }
+      return;
+    }
+    if (act === 'folder-clear') {
+      await ctx.clearFolderBackup();
+      toast(t('data.folderCleared'), 'success');
+      ctx.refresh({ keepScroll: true });
+      return;
+    }
+    if (act === 'snap-restore') {
+      const id = btn.dataset.snap;
+      const snap = await ctx.getSnapshot(id);
+      if (!snap) { toast(t('data.snapMissing'), 'error'); return; }
+      confirmDialog({
+        title: t('data.snapRestore'),
+        message: t('data.snapRestoreConfirm', { n: snap.recordCount ?? (snap.records?.length || 0), time: fmtDateTime(snap.createdAt) }),
+        confirmText: t('data.snapRestore'),
+        danger: true,
+        iconName: 'rotate',
+        onConfirm: async () => {
+          await ctx.restoreFromSnapshot(id, 'replace');
+          toast(t('data.snapRestored'), 'success');
+          ctx.refresh({ keepScroll: true });
+        },
+      });
+      return;
+    }
+    if (act === 'snap-export') {
+      const ok = await ctx.exportSnapshotFile(btn.dataset.snap);
+      toast(ok ? t('dash.backupDone') : t('data.snapMissing'), ok ? 'success' : 'error');
+      return;
+    }
+    if (act === 'snap-delete') {
+      const id = btn.dataset.snap;
+      confirmDialog({
+        title: t('common.delete'),
+        message: t('data.snapDeleteConfirm'),
+        confirmText: t('common.delete'),
+        danger: true,
+        iconName: 'trash',
+        onConfirm: async () => {
+          await deleteSnapshot(id);
+          toast(t('data.snapDeleted'), 'success');
+          await refreshSnapshotsUi();
+        },
       });
       return;
     }
