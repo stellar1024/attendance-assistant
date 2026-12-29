@@ -31,6 +31,8 @@ export function createDemoData(baseSettings, now = new Date()) {
   const settings = normalizeSettings(clone(baseSettings || {}));
   settings.profile = { name: locale === 'en' ? 'Alex' : '知夏' };
   settings.onboarded = true;
+  /* 演示记录按 09:00–18:00 的典型作息生成，避免与用户自定义作息错位 */
+  settings.work = { ...settings.work, start: '09:00', end: '18:00', flexEnd: '09:30' };
   settings.trackingStartDate = startDate;
   settings.lastBackupAt = new Date(now.getTime() - 3 * 86400000).toISOString();
   settings.periods = [

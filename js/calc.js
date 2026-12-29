@@ -160,8 +160,8 @@ export function hasRecordContent(record) {
 export function createEngine(settings) {
   const w = settings.work;
   const standardDefault = Number(w.standardMinutes) || 480;
-  const workStart = timeToMinutes(w.start) ?? 540;
-  const workEnd = timeToMinutes(w.end) ?? 1080;
+  const workStart = timeToMinutes(w.start) ?? 480;
+  const workEnd = timeToMinutes(w.end) ?? 1050;
   const flexEnd = Math.max(workStart, timeToMinutes(w.flexEnd) ?? workStart);
   const breakStart = timeToMinutes(w.breakStart) ?? 720;
   const breakEnd = timeToMinutes(w.breakEnd) ?? 780;

@@ -188,6 +188,9 @@ async def run(url, args, data_dir=None):
         greeting = await page.inner_text('.hero-greeting')
         c.ok('测试用户' in greeting, '引导称呼写入工作台问候', greeting)
         c.eq(await page.evaluate('window.__attendance.records'), 0, '新用户初始无记录')
+        c.eq(await page.evaluate('window.__attendance.settings.work.start'), '08:00', '默认上班时间为 08:00')
+        c.eq(await page.evaluate('window.__attendance.settings.work.end'), '17:30', '默认下班时间为 17:30')
+        c.eq(await page.evaluate('window.__attendance.settings.work.flexEnd'), '08:30', '默认弹性截止为 08:30')
         c.ok(await page.locator('.cal-cell').count() >= 35, '本月日历渲染完整网格')
 
         # 快捷入口位于侧栏「快捷操作」下方，工作台不再保留快捷入口卡片
@@ -337,7 +340,7 @@ async def run(url, args, data_dir=None):
         await page.wait_for_selector('.record-editor-modal')
         panel = await page.inner_text('.calc-panel')
         panel_norm = ' '.join(panel.split())
-        c.ok('应出勤' in panel_norm and '5 小时' in panel_norm and '3 小时' in panel_norm, '上午请假按 09:00–12:00 扣除 3 小时，应出勤 5 小时', panel_norm[:160])
+        c.ok('应出勤' in panel_norm and '4 小时' in panel_norm and '8 小时' in panel_norm, '上午请假按 08:00–12:00 扣除 4 小时，应出勤 4 小时', panel_norm[:160])
         await page.click('.record-editor-modal [data-modal-close]')
         await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='editor closed')
 
@@ -907,7 +910,7 @@ async def run(url, args, data_dir=None):
         await page.click('.modal [data-clear-confirm]')
         await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 0), desc='records cleared')
         c.eq(await page.evaluate('window.__attendance.records'), 0, '清空全部考勤记录')
-        c.ok((lambda v: v == '09:00')(await page.evaluate('window.__attendance.settings.work.start')), '清空记录后规则保留')
+        c.ok((lambda v: v == '08:00')(await page.evaluate('window.__attendance.settings.work.start')), '清空记录后规则保留')
 
         # 从备份合并恢复
         async with page.expect_file_chooser() as fc_info:

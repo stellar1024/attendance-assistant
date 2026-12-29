@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.0.6';
+export const APP_VERSION = '1.0.7';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 1;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -92,9 +92,9 @@ export function createDefaultSettings() {
     recordsPageSize: 10,
     toolOrder: defaultToolOrder(),
     work: {
-      start: '09:00',
-      end: '18:00',
-      flexEnd: '09:30',
+      start: '08:00',
+      end: '17:30',
+      flexEnd: '08:30',
       breakEnabled: true,
       breakStart: '12:00',
       breakEnd: '13:00',
@@ -140,9 +140,9 @@ export function normalizeSettings(input = {}) {
     : [1, 2, 3, 4, 5];
   merged.work.standardMinutes = clampNumber(merged.work.standardMinutes, 30, 1440, 480);
   merged.work.overtimeThreshold = clampNumber(merged.work.overtimeThreshold ?? 30, 0, 240, 30);
-  merged.work.start = validTime(merged.work.start) ? merged.work.start : '09:00';
-  merged.work.end = validTime(merged.work.end) ? merged.work.end : '18:00';
-  merged.work.flexEnd = validTime(merged.work.flexEnd) ? merged.work.flexEnd : merged.work.start;
+  merged.work.start = validTime(merged.work.start) ? merged.work.start : '08:00';
+  merged.work.end = validTime(merged.work.end) ? merged.work.end : '17:30';
+  merged.work.flexEnd = validTime(merged.work.flexEnd) ? merged.work.flexEnd : addMinutes(merged.work.start, 30);
   merged.work.breakStart = validTime(merged.work.breakStart) ? merged.work.breakStart : '12:00';
   merged.work.breakEnd = validTime(merged.work.breakEnd) ? merged.work.breakEnd : '13:00';
   merged.work.break2Enabled = Boolean(merged.work.break2Enabled);
@@ -166,6 +166,12 @@ function clampNumber(n, min, max, fallback) {
   const v = Number(n);
   if (!Number.isFinite(v)) return fallback;
   return Math.min(max, Math.max(min, Math.round(v)));
+}
+
+function addMinutes(time, delta) {
+  const [h, m] = String(time).split(':').map(Number);
+  const total = Math.min(23 * 60 + 59, Math.max(0, (Number(h) || 0) * 60 + (Number(m) || 0) + delta));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
 export function validTime(v) {
