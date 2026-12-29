@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.0.3';
+export const APP_VERSION = '1.0.4';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 1;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -10,7 +10,9 @@ export const REPO_URL = 'https://github.com/stellar1024/attendance-assistant';
 
 export const LINK_COLORS = ['#2F6BE0', '#1E9E83', '#D9772B', '#7C5CE0', '#C24D7A', '#0E8FA8'];
 export const RECORD_PAGE_SIZES = [5, 10, 20, 50];
-export const TOOL_IDS = ['lock', 'pomodoro', 'countdown', 'reminders'];
+/* 默认按「锁屏 + 提醒」「番茄钟 + 倒计时」成对排列，两列逐行等高 */
+export const TOOL_IDS = ['lock', 'reminders', 'pomodoro', 'countdown'];
+const LEGACY_TOOL_ORDER = ['lock', 'pomodoro', 'countdown', 'reminders'];
 
 export function defaultToolOrder() {
   return [...TOOL_IDS];
@@ -22,7 +24,10 @@ export function normalizeToolOrder(input) {
   for (const id of input) {
     if (TOOL_IDS.includes(id) && !seen.includes(id)) seen.push(id);
   }
-  return seen.length === TOOL_IDS.length ? seen : defaultToolOrder();
+  if (seen.length !== TOOL_IDS.length) return defaultToolOrder();
+  /* 1.0.3 的旧默认顺序迁移为新默认顺序（成对等高布局） */
+  if (seen.join(',') === LEGACY_TOOL_ORDER.join(',')) return defaultToolOrder();
+  return seen;
 }
 
 export function quickLinkDisplayName(link, locale = 'zh') {

@@ -7,7 +7,7 @@
 import { icon, brandMark, brandFavicon } from './icons.js';
 import {
   APP_VERSION, createDefaultSettings, normalizeSettings, clone,
-  quickLinkDisplayName, quickLinkColor,
+  quickLinkDisplayName, quickLinkColor, REPO_URL,
 } from './defaults.js';
 import {
   loadAll, saveSettings as dbSaveSettings, putRecord, putRecords as dbPutRecords, deleteRecord as dbDeleteRecord,
@@ -31,6 +31,7 @@ import { renderRecords } from './views/records.js';
 import { renderAnalytics } from './views/analytics.js';
 import { renderTools } from './views/tools.js';
 import { renderSettings } from './views/settings.js';
+import { initParticles } from './particles.js';
 
 const ROUTES = ['dashboard', 'records', 'analytics', 'tools', 'settings'];
 const SETTINGS_TABS = ['rules', 'appearance', 'links', 'data', 'notify'];
@@ -526,7 +527,8 @@ function bindShell() {
   });
   els.sidebarLinksManage?.addEventListener('click', () => { closeSidebar(); ctx.navigate('#/settings/links'); });
   els.sidebarLinks?.addEventListener('click', (e) => { if (e.target.closest('a')) closeSidebar(); });
-  els.sidebarAbout.addEventListener('click', () => { closeSidebar(); openCalcSheet(); });
+  els.sidebarRules?.addEventListener('click', () => { closeSidebar(); openCalcSheet(); });
+  els.sidebarAbout?.addEventListener('click', () => { closeSidebar(); openAboutSheet(); });
 
   els.svcChip.addEventListener('click', () => ctx.navigate('#/settings/notify'));
 
@@ -761,6 +763,48 @@ function openCalcSheet() {
 }
 
 /* ========================================================================== */
+/*                                  关于弹窗                                   */
+/* ========================================================================== */
+
+function openAboutSheet() {
+  const logoHtml = brandMark(58, {
+    logo: state.settings?.logo,
+    logoPreset: state.settings?.logoPreset,
+    rounded: 16,
+  });
+  const ctrl = openModal({
+    title: t('about.title'),
+    icon: 'info',
+    size: 'md',
+    className: 'about-modal',
+    body: `
+      <div class="about-hero">
+        <span class="about-mark">${logoHtml}</span>
+        <div class="about-hero-text">
+          <div class="about-name">${escapeHtml(t('app.name'))}</div>
+          <div class="about-tag">${escapeHtml(t('about.lead'))}</div>
+          <div class="about-version">${escapeHtml(t('app.version', { v: APP_VERSION }))}</div>
+        </div>
+      </div>
+      <p class="about-desc">${escapeHtml(t('about.desc'))}</p>
+      <div class="about-note">${icon('shieldCheck', 16)}<span>${escapeHtml(t('about.privacy'))}</span></div>
+      <div class="about-meta">
+        <span class="about-chip">${escapeHtml(t('about.features'))}</span>
+        <span class="about-chip">${escapeHtml(t('about.license'))}</span>
+      </div>`,
+    footer: `
+      <button type="button" class="btn btn-ghost" data-about-rules>${icon('help', 15)} ${escapeHtml(t('about.rulesBtn'))}</button>
+      <span class="flex-spacer"></span>
+      <a class="btn btn-soft" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${icon('link', 15)} ${escapeHtml(t('about.repo'))}</a>
+      <button type="button" class="btn btn-primary" data-modal-close>${escapeHtml(t('common.close'))}</button>`,
+  });
+  ctrl.footer.querySelector('[data-about-rules]')?.addEventListener('click', () => {
+    ctrl.close();
+    openCalcSheet();
+  });
+}
+
+/* ========================================================================== */
 /*                                   首次引导                                  */
 /* ========================================================================== */
 
@@ -973,6 +1017,7 @@ function cacheEls() {
   els.quickAdd = document.getElementById('quick-add');
   els.sidebarLinks = document.getElementById('sidebar-links');
   els.sidebarLinksManage = document.getElementById('sidebar-links-manage');
+  els.sidebarRules = document.getElementById('sidebar-rules');
   els.sidebarAbout = document.getElementById('sidebar-about');
   els.pageTitle = document.getElementById('page-title');
   els.topbar = document.getElementById('topbar');
@@ -1008,6 +1053,7 @@ async function boot() {
   bindWindow();
   applyTheme();
   translateStatic();
+  initParticles();
   startRuntimeLoop();
 
   if (!location.hash) {

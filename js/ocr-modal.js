@@ -158,7 +158,10 @@ export function openOcrModal(ctx) {
       <div class="ocr-drop-ic">${icon('upload', 28)}</div>
       <div class="ocr-drop-title">${t('ocr.dropTitle')}</div>
       <p class="ocr-drop-sub">${t('ocr.dropSub')}</p>
-      <button type="button" class="btn btn-primary" data-ocr-pick>${icon('image', 16)} ${t('ocr.choose')}</button>
+      <div class="ocr-drop-actions">
+        <button type="button" class="btn btn-primary" data-ocr-pick>${icon('image', 16)} ${t('ocr.choose')}</button>
+        <button type="button" class="btn btn-soft" data-ocr-clipboard>${icon('copy', 16)} ${t('ocr.clipboard')}</button>
+      </div>
       <p class="ocr-paste">${icon('copy', 13)} ${t('ocr.pasteHint')}</p>
       <span class="privacy-chip">${icon('shieldCheck', 14)} ${t('ocr.privacy')}</span>
     </div>`;
@@ -187,6 +190,7 @@ export function openOcrModal(ctx) {
                 <button type="button" class="seg-btn ${policy === 'overwrite' ? 'active' : ''}" data-policy="overwrite" ${running ? 'disabled' : ''}>${t('ocr.policyOverwrite')}</button>
               </div>
             </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-ocr-clipboard ${running ? 'disabled' : ''}>${icon('copy', 15)} ${t('ocr.clipboard')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-ocr-add ${running ? 'disabled' : ''}>${icon('plus', 15)} ${t('ocr.addMore')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-ocr-clear ${running ? 'disabled' : ''}>${t('ocr.clear')}</button>
           </div>
@@ -352,7 +356,36 @@ export function openOcrModal(ctx) {
 
   /* --------------------------- 事件委托 --------------------------- */
 
+  async function pasteFromClipboard() {
+    if (running) return;
+    if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+      try {
+        const clipItems = await navigator.clipboard.read();
+        const files = [];
+        for (const item of clipItems) {
+          const type = (item.types || []).find((tp) => tp.startsWith('image/'));
+          if (!type) continue;
+          const blob = await item.getType(type);
+          const ext = (type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') || 'png';
+          files.push(new File([blob], `clipboard-${Date.now()}-${files.length + 1}.${ext}`, { type, lastModified: Date.now() }));
+        }
+        if (files.length) { addFiles(files); return; }
+        toast(t('ocr.clipboardEmpty'), 'info');
+        return;
+      } catch (err) {
+        console.warn('[ocr] clipboard read failed', err);
+        toast(t('ocr.clipboardDenied'), 'info');
+        return;
+      }
+    }
+    toast(t('ocr.clipboardDenied'), 'info');
+  }
+
   wrap.addEventListener('click', (e) => {
+    if (e.target.closest('[data-ocr-clipboard]')) {
+      pasteFromClipboard();
+      return;
+    }
     if (e.target.closest('[data-ocr-pick]') || (e.target.closest('[data-ocr-drop]') && !e.target.closest('button'))) {
       wrap.querySelector('#ocr-file-input')?.click();
       return;

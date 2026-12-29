@@ -142,6 +142,27 @@ export async function sendTestNotification(settings) {
   }
 }
 
+/**
+ * 请求本机服务调用系统锁屏指令。
+ * 服务离线、平台不支持或命令失败时返回 { ok: false }，由页面锁屏兜底。
+ */
+export async function requestSystemLock(settings) {
+  const url = resolveServiceUrl(settings);
+  try {
+    const res = await fetchWithTimeout(`${url}/api/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }, 2500);
+    if (!res.ok) return { ok: false };
+    const data = await res.json();
+    if (data && data.ok === true) return { ok: true, channel: data.channel || '' };
+    return { ok: false, error: data?.error || '' };
+  } catch {
+    return { ok: false };
+  }
+}
+
 /* ------------------------- 浏览器通知（兜底） ------------------------- */
 
 export function browserPermission() {

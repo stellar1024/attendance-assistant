@@ -7,7 +7,7 @@ import {
   setCountdownConfig, startOrResumeCountdown, pauseCountdown, resetCountdown, fmtClock, primeAudio,
 } from '../runtime.js';
 import { clone, normalizeToolOrder } from '../defaults.js';
-import { browserPermission, requestBrowserPermission, onServiceChange } from '../notify.js';
+import { browserPermission, requestBrowserPermission, onServiceChange, requestSystemLock } from '../notify.js';
 
 const POMO_MODES = ['focus', 'short', 'long'];
 const POMO_R = 82;
@@ -242,77 +242,25 @@ export function renderTools(ctx) {
       </div>
     </div>`;
 
-  /* ------------------------------ 卡片拖拽排序与自适应铺满 ------------------------------ */
+  /* ------------------------------ 卡片拖拽排序（CSS Grid 成对等高铺满） ------------------------------ */
   const masonry = ctx.container.querySelector('[data-tools-masonry]');
   const cardById = {};
   [...masonry.querySelectorAll('.tool-card')].forEach((el) => { cardById[el.dataset.tool] = el; });
   let order = toolOrder.slice();
   let cards = order.map((id) => cardById[id]).filter(Boolean);
-  let layoutRaf = null;
-  let lastWidth = 0;
   let drag = null;
-
-  function bestColumns(heights, gap) {
-    const n = heights.length;
-    if (n <= 1) return heights.map(() => 0);
-    let best = null;
-    const combos = 1 << (n - 1);
-    for (let mask = 0; mask < combos; mask += 1) {
-      const cols = [0];
-      for (let i = 1; i < n; i += 1) cols.push((mask >> (i - 1)) & 1);
-      const colH = [0, 0];
-      for (let i = 0; i < n; i += 1) {
-        const col = cols[i];
-        colH[col] += heights[i] + (colH[col] > 0 ? gap : 0);
-      }
-      const max = Math.max(colH[0], colH[1]);
-      const diff = Math.abs(colH[0] - colH[1]);
-      if (!best || max < best.max - 0.5 || (Math.abs(max - best.max) <= 0.5 && diff < best.diff)) {
-        best = { cols, max, diff };
-      }
-    }
-    return best ? best.cols : heights.map(() => 0);
-  }
-
-  function layoutTools() {
-    if (!masonry || !cards.length) return;
-    const width = masonry.clientWidth;
-    if (!width) return;
-    lastWidth = width;
-    const cols = width >= 860 ? 2 : 1;
-    const gap = 18;
-    const colW = cols === 2 ? (width - gap) / 2 : width;
-    const heights = cards.map((card) => {
-      card.style.width = `${colW}px`;
-      return card.offsetHeight;
-    });
-    const assign = cols === 2 ? bestColumns(heights, gap) : heights.map(() => 0);
-    const colH = [0, 0];
-    const pos = [];
-    cards.forEach((card, i) => {
-      const col = assign[i];
-      const top = colH[col];
-      const left = col === 0 ? 0 : colW + gap;
-      pos.push({ left, top });
-      colH[col] += heights[i] + gap;
-    });
-    const totalH = Math.max(colH[0], colH[1]) - (cards.length ? gap : 0);
-    masonry.style.height = `${Math.max(0, totalH)}px`;
-    cards.forEach((card, i) => {
-      card.style.left = `${pos[i].left}px`;
-      card.style.top = `${pos[i].top}px`;
-    });
-  }
-
-  function scheduleLayout() {
-    if (layoutRaf) cancelAnimationFrame(layoutRaf);
-    layoutRaf = requestAnimationFrame(() => { layoutRaf = null; layoutTools(); });
-  }
 
   function persistOrder(nextOrder) {
     const next = clone(ctx.settings);
     next.toolOrder = nextOrder;
     ctx.saveSettings(next, { shell: false }).catch(() => {});
+  }
+
+  function applyOrder(next, persist) {
+    order = next;
+    cards = order.map((id) => cardById[id]).filter(Boolean);
+    cards.forEach((card) => masonry.appendChild(card));
+    if (persist) persistOrder(order);
   }
 
   function cardUnderPointer(x, y, exclude) {
@@ -362,14 +310,9 @@ export function renderTools(ctx) {
       const idx = next.indexOf(d.targetId);
       if (idx >= 0) {
         next.splice(idx + (d.after ? 1 : 0), 0, d.card.dataset.tool);
-        if (next.join(',') !== order.join(',')) {
-          order = next;
-          cards = order.map((id) => cardById[id]).filter(Boolean);
-          persistOrder(order);
-        }
+        if (next.join(',') !== order.join(',')) applyOrder(next, true);
       }
     }
-    layoutTools();
   }
 
   function onPointerDown(e) {
@@ -407,27 +350,12 @@ export function renderTools(ctx) {
     const next = order.slice();
     next.splice(from, 1);
     next.splice(to, 0, id);
-    order = next;
-    cards = order.map((cid) => cardById[cid]).filter(Boolean);
-    persistOrder(order);
-    layoutTools();
+    applyOrder(next, true);
     handle.focus({ preventScroll: true });
   }
 
   ctx.container.addEventListener('pointerdown', onPointerDown);
   ctx.container.addEventListener('keydown', onHandleKeyDown);
-  const onResize = () => { if (masonry && masonry.clientWidth !== lastWidth) scheduleLayout(); };
-  window.addEventListener('resize', onResize);
-  let masonryObserver = null;
-  if (typeof ResizeObserver !== 'undefined') {
-    masonryObserver = new ResizeObserver(() => {
-      if (masonry && masonry.clientWidth !== lastWidth) scheduleLayout();
-    });
-    masonryObserver.observe(masonry);
-  }
-  if (document.fonts?.ready) document.fonts.ready.then(() => scheduleLayout()).catch(() => {});
-  layoutTools();
-  requestAnimationFrame(() => { masonry?.classList.add('ready'); });
 
   /* 倒计时可编辑状态下，仅就地同步输入框、预览时间与快捷预设，不整体重绘（避免输入过程中焦点与节点被重建） */
   function syncCountdownEditor(ms) {
@@ -489,7 +417,6 @@ export function renderTools(ctx) {
     if (nextEl) nextEl.innerHTML = `${icon('arrowDown', 14)} ${escapeHtml(t('tools.nextUp', { mode: modeLabel(nextPomoMode(pNow)) }))}`;
     const doneEl = ctx.container.querySelector('[data-pomo-done]');
     if (doneEl) doneEl.innerHTML = `${icon('checkCircle', 15)} ${escapeHtml(t('tools.pomodoroDone', { n: focusDoneCount(ctx.runtime) }))}`;
-    scheduleLayout();
   }
 
   function syncCountdownUi() {
@@ -515,7 +442,6 @@ export function renderTools(ctx) {
       b.disabled = !canEdit;
       b.classList.toggle('active', canEdit && Number(b.dataset.cdPreset) * 60000 === cNow.durationMs);
     });
-    scheduleLayout();
   }
 
   function syncBrowserRowUi() {
@@ -524,7 +450,6 @@ export function renderTools(ctx) {
     if (main && main.dataset.perm !== permNow) {
       main.dataset.perm = permNow;
       main.innerHTML = browserRowMainHtml(permNow);
-      scheduleLayout();
     }
   }
 
@@ -543,7 +468,6 @@ export function renderTools(ctx) {
     const area = ctx.container.querySelector('[data-reminder-area]');
     if (area) area.innerHTML = reminderListHtml();
     syncBrowserRowUi();
-    scheduleLayout();
   }
 
   function syncRuntimeUi() {
@@ -731,7 +655,18 @@ export function renderTools(ctx) {
     }
     const act = btn.dataset.act;
     if (act === 'rem-add') { openReminderEditor(null); return; }
-    if (act === 'lock') { ctx.lockScreen(); return; }
+    if (act === 'lock') {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const res = await requestSystemLock(ctx.settings);
+        if (res.ok) { toast(t('tools.systemLocked'), 'success'); return; }
+        ctx.lockScreen();
+      } finally {
+        btn.disabled = false;
+      }
+      return;
+    }
     if (act === 'svc-guide') { ctx.navigate('#/settings/notify'); return; }
     if (act === 'svc-recheck') {
       const ok = await ctx.recheckService();
@@ -793,13 +728,10 @@ export function renderTools(ctx) {
   return () => {
     window.removeEventListener('aa:tick', onTick);
     window.removeEventListener('aa:runtime-sync', onRuntimeSync);
-    window.removeEventListener('resize', onResize);
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', endDrag);
     window.removeEventListener('pointercancel', endDrag);
     document.body.classList.remove('tool-dragging');
-    masonryObserver?.disconnect();
-    if (layoutRaf) cancelAnimationFrame(layoutRaf);
     ctx.container.removeEventListener('pointerdown', onPointerDown);
     ctx.container.removeEventListener('keydown', onHandleKeyDown);
     offSvc();

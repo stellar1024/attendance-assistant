@@ -110,7 +110,7 @@ export function openModal(opts = {}) {
   let previousFocus = document.activeElement;
 
   const controller = {
-    backdrop, modal, body: bodyEl, footer: footerEl,
+    backdrop, modal, body: bodyEl, footer: footerEl, dismissible,
     setBody(html) { bodyEl.innerHTML = html; },
     setFooter(html) { if (footerEl) footerEl.innerHTML = html; },
     close(result) {

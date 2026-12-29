@@ -57,9 +57,12 @@ export function renderAnalytics(ctx) {
   ];
   const kpiHtml = `<div class="ana-kpis">${kpis.map((k) => `
     <div class="card ana-kpi">
-      <div class="kpi-top"><span class="kpi-label">${t(k.label)}</span><span class="kpi-ic tone-${k.tone}">${icon(k.ic, 17)}</span></div>
-      <div class="kpi-value">${k.value}</div>
-      <div class="kpi-sub">${escapeHtml(k.sub)}</div>
+      <span class="kpi-ic tone-${k.tone}">${icon(k.ic, 18)}</span>
+      <div class="ana-kpi-text">
+        <div class="kpi-label">${t(k.label)}</div>
+        <div class="kpi-value">${k.value}</div>
+        <div class="kpi-sub">${escapeHtml(k.sub)}</div>
+      </div>
     </div>`).join('')}</div>`;
 
   /* ------------------------------ 状态占比 ------------------------------ */
@@ -131,23 +134,23 @@ export function renderAnalytics(ctx) {
 
       ${kpiHtml}
 
-      <div class="ana-row ana-row-1">
-        <div class="card chart-card">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">${t('analytics.trend')}</h2>
-              <p class="card-sub">${t('analytics.trendSub')}</p>
-            </div>
-            <div class="chart-legend">
-              <span><i class="lg-bar"></i>${t('analytics.seriesCounted')}</span>
-              <span><i class="lg-line"></i>${t('analytics.seriesExpected')}</span>
-            </div>
+      <div class="card chart-card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">${t('analytics.trend')}</h2>
+            <p class="card-sub">${t('analytics.trendSub')}</p>
           </div>
-          <div class="chart-body">
-            ${hasData ? `<div id="chart-trend" class="chart chart-trend"></div>` : `<div class="chart-empty">${icon('chart', 26)}<span>${t('analytics.emptyTrend')}</span></div>`}
+          <div class="chart-legend">
+            <span><i class="lg-bar"></i>${t('analytics.seriesCounted')}</span>
+            <span><i class="lg-line"></i>${t('analytics.seriesExpected')}</span>
           </div>
         </div>
+        <div class="chart-body">
+          ${hasData ? `<div id="chart-trend" class="chart chart-trend"></div>` : `<div class="chart-empty">${icon('chart', 26)}<span>${t('analytics.emptyTrend')}</span></div>`}
+        </div>
+      </div>
 
+      <div class="ana-row ana-row-2">
         <div class="card donut-card">
           <div class="card-head">
             <div>
@@ -156,28 +159,19 @@ export function renderAnalytics(ctx) {
             </div>
           </div>
           ${hasData && groups.length ? `
-            <div class="donut-wrap">
-              <div id="chart-donut" class="chart chart-donut"></div>
-              <div class="donut-center">
-                <b>${totalDays}</b>
-                <span>${t('analytics.breakdownCenter')} · ${t('common.days')}</span>
+            <div class="donut-layout">
+              <div class="donut-wrap">
+                <div id="chart-donut" class="chart chart-donut"></div>
+                <div class="donut-center">
+                  <b>${totalDays}</b>
+                  <span>${t('analytics.breakdownCenter')} · ${t('common.days')}</span>
+                </div>
               </div>
-            </div>
-            <div class="donut-legend">${donutLegend}</div>`
+              <div class="donut-legend">${donutLegend}</div>
+            </div>`
             : `<div class="chart-empty">${icon('chart', 26)}<span>${t('analytics.breakdownEmpty')}</span></div>`}
         </div>
-      </div>
 
-      <div class="ana-row ana-row-2">
-        <div class="card insights-card">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">${t('analytics.insights')}</h2>
-              <p class="card-sub">${t('analytics.insightsSub')}</p>
-            </div>
-          </div>
-          <div class="insights-grid">${insightsHtml}</div>
-        </div>
         <div class="card leave-card">
           <div class="card-head">
             <div>
@@ -187,6 +181,16 @@ export function renderAnalytics(ctx) {
           </div>
           <div class="leave-mix">${leaveMixHtml}</div>
         </div>
+      </div>
+
+      <div class="card insights-card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">${t('analytics.insights')}</h2>
+            <p class="card-sub">${t('analytics.insightsSub')}</p>
+          </div>
+        </div>
+        <div class="insights-grid">${insightsHtml}</div>
       </div>
 
       <div class="ana-foot">

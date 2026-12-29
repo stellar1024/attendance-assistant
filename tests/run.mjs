@@ -664,7 +664,7 @@ section('设置归一化 / 备份校验');
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.0.3');
+  eq(APP_VERSION, '1.0.4');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '09:00', end: '18:00', flexEnd: '09:30', breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
@@ -789,7 +789,7 @@ test('默认设置包含 Logo 预设、分页大小与工具顺序', () => {
   eq(s.logo, null);
   eq(s.logoPreset, 'classic');
   eq(s.recordsPageSize, 10);
-  eq(s.toolOrder, ['lock', 'pomodoro', 'countdown', 'reminders']);
+  eq(s.toolOrder, ['lock', 'reminders', 'pomodoro', 'countdown']);
   eq(s.toolOrder, TOOL_IDS);
   eq(s.toolOrder, defaultToolOrder());
   eq(RECORD_PAGE_SIZES, [5, 10, 20, 50]);
@@ -806,7 +806,7 @@ test('normalizeSettings 清洗 Logo 预设、分页大小与工具顺序', () =>
   eq(bad.logo, null);
   eq(bad.logoPreset, 'classic');
   eq(bad.recordsPageSize, 10);
-  eq(bad.toolOrder, ['lock', 'pomodoro', 'countdown', 'reminders']);
+  eq(bad.toolOrder, ['lock', 'reminders', 'pomodoro', 'countdown']);
 
   const good = normalizeSettings({
     logo: 'data:image/png;base64,abc',
@@ -824,6 +824,10 @@ test('normalizeSettings 清洗 Logo 预设、分页大小与工具顺序', () =>
   eq(legacy.logoPreset, 'classic');
   eq(legacy.recordsPageSize, 10);
   eq(legacy.toolOrder, defaultToolOrder());
+
+  // 1.0.3 的旧默认顺序迁移为新默认顺序（成对等高），用户自定义顺序保持不变
+  const migrated = normalizeSettings({ toolOrder: ['lock', 'pomodoro', 'countdown', 'reminders'] });
+  eq(migrated.toolOrder, defaultToolOrder());
 });
 
 test('normalizeToolOrder 去重、补全与非法输入回退', () => {
@@ -1151,7 +1155,7 @@ test('本机服务：健康检查、任务同步与清理、到点通知、动�
   const port = await freePort();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aa-unit-svc-'));
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'local-service.mjs'), '--port', String(port), '--no-open'], {
-    env: { ...process.env, AA_NO_OPEN: '1', AA_NO_SYSTEM_NOTIFY: '1', AA_DATA_DIR: dataDir },
+    env: { ...process.env, AA_NO_OPEN: '1', AA_NO_SYSTEM_NOTIFY: '1', AA_NO_SYSTEM_LOCK: '1', AA_DATA_DIR: dataDir },
     stdio: 'ignore',
   });
   const base = `http://127.0.0.1:${port}`;
@@ -1336,6 +1340,14 @@ test('本机服务：健康检查、任务同步与清理、到点通知、动�
     entry = readLog().find((e) => e.jobId === 'test');
     eq(entry.title, '测试通知');
     eq(entry.body, '来自单元测试');
+
+    // 系统锁屏接口：禁用系统锁屏时明确返回 ok:false，交由前端页面锁屏兜底
+    const lockRes = await postJson('/api/lock', {});
+    eq(lockRes.status, 200);
+    eq(lockRes.body.ok, false);
+    eq(lockRes.body.platform, process.platform);
+    ok(typeof lockRes.body.error === 'string' && lockRes.body.error.length > 0);
+    eq((await fetch(`${base}/api/lock`, { method: 'OPTIONS' })).status, 204);
 
     // 数据目录持久化：重启服务后任务与触发记录仍在
     child.kill();

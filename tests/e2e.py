@@ -194,6 +194,46 @@ async def run(url, args, data_dir=None):
         c.eq(await page.locator('#sidebar-links .sidebar-link-item').count(), 4, '侧栏快捷入口渲染默认 4 项')
         c.ok('企业微信' in await page.inner_text('#sidebar-links'), '侧栏快捷入口显示中文名称')
         c.eq(await page.locator('.links-card').count(), 0, '工作台已移除快捷入口卡片')
+        # 侧栏快捷入口在常规与矮视口下均可见
+        links_box = await page.evaluate("""() => {
+          const el = document.querySelector('#sidebar-links');
+          const r = el.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, vh: window.innerHeight, rows: new Set([...el.children].map(c => Math.round(c.getBoundingClientRect().top))).size };
+        }""")
+        c.ok(links_box['top'] >= 0 and links_box['bottom'] <= links_box['vh'] and links_box['rows'] >= 2, '侧栏快捷入口双列紧凑展示且完整可见', links_box)
+        # 全局粒子背景
+        p_info = await page.evaluate("""() => {
+          const c = document.querySelector('#bg-particles');
+          if (!c) return null;
+          const cs = getComputedStyle(c);
+          const r = c.getBoundingClientRect();
+          return { w: c.width, h: c.height, pe: cs.pointerEvents, z: cs.zIndex, cover: r.width >= window.innerWidth - 1 && r.height >= window.innerHeight - 1, url: c.toDataURL().length };
+        }""")
+        c.ok(p_info and p_info['w'] > 0 and p_info['h'] > 0 and p_info['cover'] and p_info['pe'] == 'none', '粒子背景铺满视口且不拦截鼠标事件', p_info)
+        p_before = await page.evaluate("document.querySelector('#bg-particles').toDataURL()")
+        await page.mouse.move(600, 400)
+        await page.wait_for_timeout(450)
+        p_after = await page.evaluate("document.querySelector('#bg-particles').toDataURL()")
+        c.ok(p_before != p_after, '粒子背景持续动效并响应鼠标移动')
+        # 左下角「计算口径」与「关于」分离
+        c.eq(await page.locator('#sidebar-rules').count(), 1, '左下角提供独立「计算口径」入口')
+        c.eq(await page.locator('#sidebar-about').count(), 1, '左下角提供独立「关于」入口')
+        c.ok('计算口径' in await page.inner_text('#sidebar-rules') and '关于' in await page.inner_text('#sidebar-about') and '计算口径' not in await page.inner_text('#sidebar-about'), '计算口径与关于入口文案分离')
+        await page.click('#sidebar-rules')
+        await page.wait_for_selector('.modal')
+        c.eq(await page.locator('.calc-sheet-item').count(), 8, '计算口径入口打开 8 条口径说明')
+        await page.click('.modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.modal').count(), lambda n: n == 0), desc='rules modal closed')
+        await page.click('#sidebar-about')
+        await page.wait_for_selector('.about-modal')
+        about_txt = await page.inner_text('.about-modal')
+        app_ver = await page.evaluate('window.__attendance.version')
+        c.ok('关于考勤统计助手' in about_txt and f'版本 {app_ver}' in about_txt and 'MIT-NC' in about_txt and 'GitHub' in about_txt, '关于弹窗展示版本、协议与仓库入口', about_txt[:80].replace('\n', ' '))
+        await page.click('.about-modal [data-about-rules]')
+        await page.wait_for_selector('.calc-sheet-item')
+        c.eq(await page.locator('.calc-sheet-item').count(), 8, '关于弹窗可跳转到计算口径')
+        await page.click('.modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.modal').count(), lambda n: n == 0), desc='about modal closed')
         bad_units = await page.evaluate(r"""() => (document.body.innerText.match(/\d+(?:\.\d+)?\s*[hm]\b/g) || []).slice(0, 5)""")
         c.eq(bad_units, [], '中文界面工作台不出现 h / m 时长单位')
         await page.click('#sidebar-links-manage')
@@ -233,6 +273,7 @@ async def run(url, args, data_dir=None):
         await page.goto(f'{url}#/records')
         await page.wait_for_selector('.view-records')
         await page.wait_for_timeout(300)
+        cal_h = await page.evaluate("Math.round(document.querySelector('.records-card').getBoundingClientRect().height)")
         await shot(page, '06-records-calendar.png')
 
         async def add_record(date, cin=None, cout=None, leave=None, mode=None):
@@ -275,6 +316,8 @@ async def run(url, args, data_dir=None):
         await page.click('[data-view="table"]')
         await page.wait_for_selector('.records-table')
         c.eq(await page.evaluate('location.hash'), '#/records/table', '切换到表格视图后同步地址栏子路由')
+        table_h = await page.evaluate("Math.round(document.querySelector('.records-card').getBoundingClientRect().height)")
+        c.ok(abs(cal_h - table_h) <= 2, '日历视图卡片高度与表格默认高度对齐', f'calendar={cal_h}, table={table_h}')
         rows_all = await page.locator('.records-table tbody tr').count()
         c.ok(rows_all >= 4, f'表格视图列出本月记录（{rows_all} 行）')
         c.eq(await page.locator('.table-pager [data-page-size]').count(), 1, '表格视图提供每页条数选择')
@@ -307,6 +350,9 @@ async def run(url, args, data_dir=None):
         print('\n[4] 截图识别（本地 Tesseract OCR）')
         await page.click('.page-actions [data-act="ocr"]')
         await page.wait_for_selector('.ocr-drop')
+        c.eq(await page.locator('[data-ocr-clipboard]').count(), 1, '截图识别弹窗提供「从剪贴板识别」按钮')
+        c.ok('Ctrl' in await page.inner_text('.ocr-paste') or '⌘' in await page.inner_text('.ocr-paste'), '剪贴板粘贴快捷键提示可见')
+        await page.wait_for_timeout(450)
         await shot(page, '05a-ocr-drop.png')
 
         async def upload_and_wait(files, expect_cards):
@@ -376,6 +422,28 @@ async def run(url, args, data_dir=None):
         await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 7), desc='records 7')
         c.eq(await page.evaluate('window.__attendance.records'), 7, '人工核对后的记录成功写入')
 
+        # 剪贴板粘贴截图：模拟 Ctrl+V 粘贴图片事件加入识别队列
+        await page.click('.page-actions [data-act="ocr"]')
+        await page.wait_for_selector('.ocr-drop')
+        pasted = await page.evaluate("""() => {
+          const b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+          const file = new File([bytes], 'clip.png', { type: 'image/png' });
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+          document.dispatchEvent(ev);
+          return ev.defaultPrevented;
+        }""")
+        c.ok(bool(pasted), '粘贴截图事件被弹窗捕获')
+        await wait_until(lambda: Then(lambda: page.locator('.ocr-card').count(), lambda n: n >= 1), desc='clipboard pasted card')
+        pasted_name = (await page.inner_text('.ocr-file-name')).strip()
+        c.ok(pasted_name.startswith('pasted-'), '剪贴板中的截图以图片形式加入识别队列', pasted_name)
+        await page.click('.ocr-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.ocr-modal').count(), lambda n: n == 0), desc='clipboard modal closed')
+
         # ------------------------------------------------------------------
         print('\n[5] 统计分析（ECharts，浅色 / 深色）')
         await page.goto(f'{url}#/analytics')
@@ -385,6 +453,29 @@ async def run(url, args, data_dir=None):
         c.ok(await page.locator('#chart-donut canvas').count() == 1, '状态占比环形图渲染 canvas')
         kpi_text = await page.inner_text('.ana-kpis')
         c.ok('总工时' in kpi_text or '计入工时' in kpi_text, '统计 KPI 卡片完整')
+        ana_layout = await page.evaluate("""() => {
+          const kpis = [...document.querySelectorAll('.ana-kpi')].map((c) => { const r = c.getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height) }; });
+          const chart = document.querySelector('.chart-card').getBoundingClientRect();
+          const donut = document.querySelector('.donut-card').getBoundingClientRect();
+          const leave = document.querySelector('.leave-card').getBoundingClientRect();
+          const insights = document.querySelector('.insights-card').getBoundingClientRect();
+          const insItems = [...document.querySelectorAll('.insights-card .insight-item')].map((el) => Math.round(el.getBoundingClientRect().top));
+          return {
+            kpiCount: kpis.length,
+            kpiRow1: kpis.filter((k) => k.top === kpis[0].top).length,
+            kpiRows: new Set(kpis.map((k) => k.top)).size,
+            chartW: Math.round(chart.width), cardW: Math.round(donut.width + leave.width),
+            donutTop: Math.round(donut.top), leaveTop: Math.round(leave.top),
+            donutH: Math.round(donut.height), leaveH: Math.round(leave.height),
+            insightsTop: Math.round(insights.top), leaveBottom: Math.round(leave.bottom),
+            insightCols: new Set(insItems).size,
+          };
+        }""")
+        c.eq(ana_layout['kpiCount'], 6, '统计 KPI 共 6 张卡片')
+        c.ok(ana_layout['kpiRow1'] == 3 and ana_layout['kpiRows'] == 2, 'KPI 卡片按 3 列 × 2 行重新排版', ana_layout)
+        c.ok(abs(ana_layout['donutTop'] - ana_layout['leaveTop']) <= 1 and abs(ana_layout['donutH'] - ana_layout['leaveH']) <= 1, '状态占比与请假构成并排等高', ana_layout)
+        c.ok(ana_layout['chartW'] > ana_layout['cardW'], '工时趋势图独占整行宽度', ana_layout)
+        c.ok(ana_layout['insightCols'] == 1 and ana_layout['insightsTop'] >= ana_layout['leaveBottom'], '出勤洞察以 4 列横条置于图表下方', ana_layout)
         bad_units = await page.evaluate(r"""() => (document.body.innerText.match(/\d+(?:\.\d+)?\s*[hm]\b/g) || []).slice(0, 5)""")
         c.eq(bad_units, [], '中文界面统计页不出现 h / m 时长单位')
         await shot(page, '08-analytics-light.png', full_page=True)
@@ -431,8 +522,9 @@ async def run(url, args, data_dir=None):
                 return { id: c.dataset.tool, left: r.left - mr.left, top: r.top - mr.top, w: r.width, h: r.height, right: r.right - mr.left, bottom: r.bottom - mr.top };
               });
               const first = info.slice().sort((a, b) => a.top - b.top || a.left - b.left)[0];
-              const col0 = info.filter((c) => c.left < 10);
-              const col1 = info.filter((c) => c.left >= 10);
+              const cols = [...new Set(info.map((c) => Math.round(c.left)))].sort((a, b) => a - b);
+              const rows = [...new Set(info.map((c) => Math.round(c.top)))].sort((a, b) => a - b);
+              const rowCards = rows.map((top) => info.filter((c) => Math.round(c.top) === top));
               let overlap = 0;
               for (let i = 0; i < info.length; i += 1) for (let j = i + 1; j < info.length; j += 1) {
                 const a = info[i], b = info[j];
@@ -441,12 +533,18 @@ async def run(url, args, data_dir=None):
                 if (ox > 1 && oy > 1) overlap += 1;
               }
               const colBottom = (arr) => arr.reduce((mx, c) => Math.max(mx, c.bottom), 0);
+              const col0 = info.filter((c) => Math.round(c.left) === cols[0]);
+              const col1 = info.filter((c) => Math.round(c.left) === cols[1]);
               return {
-                count: info.length, cols: [col0.length, col1.length], width: mr.width, height: mr.height,
+                count: info.length, colCount: cols.length, rowCount: rows.length,
+                width: mr.width, height: mr.height,
                 first: first && first.id, firstLeft: first && first.left, firstTop: first && first.top,
                 minColW: Math.min(...info.map((c) => c.w)), maxColW: Math.max(...info.map((c) => c.w)),
-                col0Bottom: colBottom(col0), col1Bottom: colBottom(col1), maxCardH: Math.max(...info.map((c) => c.h)),
+                col0Bottom: colBottom(col0), col1Bottom: colBottom(col1),
                 colGap: col1.length ? Math.min(...col1.map((c) => c.left)) - Math.max(...col0.map((c) => c.right)) : -1,
+                gapV: rows.length > 1 ? Math.round(info.find((c) => Math.round(c.top) === rows[1]).top - Math.max(...info.filter((c) => Math.round(c.top) === rows[0]).map((c) => c.bottom))) : -1,
+                rowAligned: rowCards.every((row) => row.length === 2 && Math.abs(row[0].h - row[1].h) <= 1 && Math.abs(row[0].top - row[1].top) <= 1),
+                rowPairs: rowCards.map((row) => row.map((c) => c.id).sort().join('+')),
                 bottomOverflow: Math.max(...info.map((c) => c.bottom)) - mr.height,
                 overlap,
               };
@@ -454,15 +552,16 @@ async def run(url, args, data_dir=None):
 
         lay = await tools_layout()
         c.eq(lay['count'], 4, '效率工具渲染 4 张卡片')
-        c.eq(lay['cols'], [2, 2], '宽屏下工具卡片双列铺开')
+        c.eq(lay['colCount'], 2, '宽屏下工具卡片双列铺开')
+        c.eq(lay['rowCount'], 2, '四张卡片排成两行')
         c.eq(lay['first'], 'lock', '一键锁屏默认排在第一位')
         c.ok(abs(lay['firstLeft']) <= 1 and abs(lay['firstTop']) <= 1, '第一张卡片贴齐左上角', lay)
         c.ok(abs(lay['minColW'] - (lay['width'] - 18) / 2) <= 2 and abs(lay['minColW'] - lay['maxColW']) <= 1, '两列卡片等宽铺满容器', lay)
-        c.ok(abs(lay['colGap'] - 18) <= 2, '列间距一致（18px）', lay)
-        c.ok(abs(lay['bottomOverflow']) <= 2, '容器高度贴合卡片底部，无多余留白', lay)
+        c.ok(abs(lay['colGap'] - 18) <= 2 and abs(lay['gapV'] - 18) <= 2, '行间距与列间距一致（18px）', lay)
+        c.ok(lay['rowAligned'] and lay['rowPairs'] == ['lock+reminders', 'countdown+pomodoro'], '锁屏与上下班提醒等高、番茄钟与倒计时等高', lay)
+        c.ok(abs(lay['bottomOverflow']) <= 2 and abs(lay['col0Bottom'] - lay['col1Bottom']) <= 2, '卡片铺满两行且底部对齐，无多余留白', lay)
         c.eq(lay['overlap'], 0, '卡片之间互不重叠')
-        c.ok(abs(lay['col0Bottom'] - lay['col1Bottom']) <= lay['maxCardH'], '两列高度均衡，无大面积空白', lay)
-        c.eq(await page.evaluate('window.__attendance.settings.toolOrder'), ['lock', 'pomodoro', 'countdown', 'reminders'], '默认工具顺序持久化为锁屏优先')
+        c.eq(await page.evaluate('window.__attendance.settings.toolOrder'), ['lock', 'reminders', 'pomodoro', 'countdown'], '默认工具顺序持久化为锁屏优先、成对等高')
         bad_units = await page.evaluate(r"""() => (document.body.innerText.match(/\d+(?:\.\d+)?\s*[hm]\b/g) || []).slice(0, 5)""")
         c.eq(bad_units, [], '中文界面效率工具不出现 h / m 时长单位')
 
@@ -474,25 +573,27 @@ async def run(url, args, data_dir=None):
         await page.mouse.move(pb['x'] + pb['width'] / 2, pb['y'] + pb['height'] - 24, steps=14)
         await page.wait_for_timeout(180)
         await page.mouse.up()
-        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.toolOrder[0]'), lambda v: v == 'pomodoro'), desc='drag reorder persisted')
-        c.eq(await page.evaluate('window.__attendance.settings.toolOrder'), ['pomodoro', 'lock', 'countdown', 'reminders'], '拖拽后工具顺序更新并保存')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.toolOrder[0]'), lambda v: v == 'reminders'), desc='drag reorder persisted')
+        c.eq(await page.evaluate('window.__attendance.settings.toolOrder'), ['reminders', 'pomodoro', 'lock', 'countdown'], '拖拽后工具顺序更新并保存')
         await page.wait_for_timeout(250)
         lay2 = await tools_layout()
-        c.eq(lay2['first'], 'pomodoro', '拖拽后视觉首位同步为番茄钟')
+        c.eq(lay2['first'], 'reminders', '拖拽后视觉首位同步为上下班提醒')
         c.eq(lay2['overlap'], 0, '拖拽重排后卡片仍不重叠')
-        c.ok(abs(lay2['bottomOverflow']) <= 2 and abs(lay2['col0Bottom'] - lay2['col1Bottom']) <= lay2['maxCardH'], '拖拽重排后布局仍铺满页面', lay2)
+        c.ok(lay2['rowAligned'] and abs(lay2['bottomOverflow']) <= 2 and abs(lay2['col0Bottom'] - lay2['col1Bottom']) <= 2, '拖拽重排后仍按行等高铺满页面', lay2)
         await page.reload()
         await page.wait_for_selector('.view-tools')
         await page.wait_for_timeout(600)
-        c.eq(await page.evaluate('window.__attendance.settings.toolOrder[0]'), 'pomodoro', '刷新后保留拖拽后的工具顺序')
+        c.eq(await page.evaluate('window.__attendance.settings.toolOrder[0]'), 'reminders', '刷新后保留拖拽后的工具顺序')
         lay3 = await tools_layout()
-        c.eq(lay3['first'], 'pomodoro', '刷新后卡片按新顺序渲染')
+        c.eq(lay3['first'], 'reminders', '刷新后卡片按新顺序渲染')
 
-        # 键盘方向键把锁屏移回第一位
+        # 键盘方向键把锁屏逐步移回第一位
         await page.locator('[data-tool="lock"] [data-drag-handle]').focus()
         await page.keyboard.press('ArrowUp')
-        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.toolOrder[0]'), lambda v: v == 'lock'), desc='keyboard reorder')
-        c.eq(await page.evaluate('window.__attendance.settings.toolOrder'), ['lock', 'pomodoro', 'countdown', 'reminders'], '方向键可调整卡片顺序并恢复默认')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.toolOrder'), lambda v: v == ['reminders', 'lock', 'pomodoro', 'countdown']), desc='keyboard reorder 1')
+        await page.keyboard.press('ArrowUp')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.toolOrder'), lambda v: v == ['lock', 'reminders', 'pomodoro', 'countdown']), desc='keyboard reorder 2')
+        c.eq(await page.evaluate('window.__attendance.settings.toolOrder'), ['lock', 'reminders', 'pomodoro', 'countdown'], '方向键可调整卡片顺序并恢复默认')
         await page.wait_for_timeout(250)
         c.eq((await tools_layout())['first'], 'lock', '键盘重排后锁屏回到首位')
         await page.click('[data-pomo-toggle]')
@@ -589,6 +690,8 @@ async def run(url, args, data_dir=None):
         await page.keyboard.press('Escape')
         await wait_until(lambda: Then(lambda: page.locator('.lock-screen').count(), lambda n: n == 0), desc='lock dismissed')
         c.ok(True, 'Esc 解除锁屏')
+        lock_api = http_json(f'http://127.0.0.1:{port}/api/lock', {})
+        c.ok(lock_api.get('ok') is False and lock_api.get('platform'), '本机服务提供系统锁屏接口并在不可用时返回失败', lock_api)
         await shot(page, '10-tools.png', full_page=True)
 
         # ------------------------------------------------------------------
@@ -783,6 +886,13 @@ async def run(url, args, data_dir=None):
         await shot(page, '02-dashboard-light.png', full_page=True)
         c.ok(await page.locator('.hero-card').count() == 1, '演示数据工作台渲染 Hero 卡片')
         c.ok(await page.locator('.calendar-card .cal-cell.tone-green, .calendar-card .cal-cell.tone-blue').count() > 3, '演示数据日历呈现多状态配色')
+        align = await page.evaluate("""() => {
+          const cal = document.querySelector('.calendar-card').getBoundingClientRect();
+          const hol = document.querySelector('.holidays-card').getBoundingClientRect();
+          const pay = document.querySelector('.payday-card').getBoundingClientRect();
+          return { calBottom: Math.round(cal.bottom), holBottom: Math.round(hol.bottom), payBottom: Math.round(pay.bottom), diff: Math.round(Math.abs(cal.bottom - hol.bottom)), gap: Math.round(hol.top - pay.bottom) };
+        }""")
+        c.ok(align['diff'] <= 1 and align['holBottom'] > align['payBottom'] and align['gap'] >= 10, '「即将放假」卡片底部与「本月日历」卡片底部对齐', align)
         await page.click('#theme-btn')
         await wait_until(lambda: Then(lambda: page.evaluate("document.documentElement.dataset.theme"), lambda v: v == 'dark'), desc='dark')
         await page.wait_for_timeout(900)
@@ -929,6 +1039,24 @@ async def run(url, args, data_dir=None):
         c.ok(len(merrors) == 0, '移动端全程无控制台错误', '; '.join(merrors[:2]))
         await mctx.close()
 
+        # 矮视口（常见笔记本浏览器高度）下侧栏快捷入口无需滚动即可见
+        sctx = await browser.new_context(viewport={'width': 1366, 'height': 580}, locale='zh-CN')
+        spage = await sctx.new_page()
+        await spage.goto(url, wait_until='networkidle')
+        await spage.wait_for_selector('.onboard-modal')
+        await spage.click('[data-ob-action="skip"]')
+        await spage.wait_for_timeout(600)
+        s_info = await spage.evaluate("""() => {
+          const links = document.querySelector('#sidebar-links');
+          const r = links.getBoundingClientRect();
+          const sb = document.querySelector('#sidebar');
+          const foot = document.querySelector('.sidebar-foot').getBoundingClientRect();
+          return { count: links.querySelectorAll('.sidebar-link-item').length, top: Math.round(r.top), bottom: Math.round(r.bottom), vh: window.innerHeight, sbScroll: sb.scrollHeight, sbClient: sb.clientHeight, footBottom: Math.round(foot.bottom) };
+        }""")
+        c.ok(s_info['count'] == 4 and s_info['top'] >= 0 and s_info['bottom'] <= s_info['vh'], '矮视口下侧栏快捷入口完整可见', s_info)
+        c.ok(s_info['sbScroll'] <= s_info['sbClient'] + 1 and s_info['footBottom'] <= s_info['vh'], '矮视口下侧栏压缩布局无需滚动', s_info)
+        await sctx.close()
+
         await browser.close()
 
     print(f'\n===== E2E 结果：{c.passed} 项通过，{len(c.failed)} 项失败 =====')
@@ -954,7 +1082,7 @@ async def main():
     if not url:
         port = free_port()
         data_dir = tempfile.mkdtemp(prefix='aa-e2e-')
-        env = dict(os.environ, AA_NO_OPEN='1', AA_NO_SYSTEM_NOTIFY='1', AA_DATA_DIR=data_dir)
+        env = dict(os.environ, AA_NO_OPEN='1', AA_NO_SYSTEM_NOTIFY='1', AA_NO_SYSTEM_LOCK='1', AA_DATA_DIR=data_dir)
         proc = subprocess.Popen(['node', os.path.join(ROOT, 'server', 'local-service.mjs'), '--port', str(port), '--no-open'],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
         wait_service(port)

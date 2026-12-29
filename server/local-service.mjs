@@ -8,12 +8,12 @@
  *        - Windows：PowerShell + WinRT Toast
  *        - macOS：osascript display notification
  *        - Linux：notify-send（找不到则只写日志）
- *   3. 提供 /api/health、/api/jobs/sync、/api/jobs、/api/notify 四个本地接口
+ *   3. 提供 /api/health、/api/jobs/sync、/api/jobs、/api/notify、/api/lock 五个本地接口
  *
  * 仅监听本机回环地址，不接收外部连接，也不会上传任何数据。
  *
  * 用法：node server/local-service.mjs [--port 47821] [--no-open] [--data-dir <dir>]
- * 环境变量：AA_PORT / AA_NO_OPEN=1 / AA_DATA_DIR / AA_NO_SYSTEM_NOTIFY=1
+ * 环境变量：AA_PORT / AA_NO_OPEN=1 / AA_DATA_DIR / AA_NO_SYSTEM_NOTIFY=1 / AA_NO_SYSTEM_LOCK=1
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -26,7 +26,7 @@ import { spawn, execFile } from 'node:child_process';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
-const VERSION = '1.0.3';
+const VERSION = '1.0.4';
 const APP_ID = 'attendance-assistant';
 const HOST = '127.0.0.1';
 
@@ -200,6 +200,47 @@ async function logNotification(title, body, meta = {}) {
     await ensureDataDir();
     await fsp.appendFile(LOG_FILE, `${JSON.stringify({ at: new Date().toISOString(), title, body, ...meta })}\n`, 'utf8');
   } catch { /* ignore log failure */ }
+}
+
+/* ------------------------------ 系统锁屏 ------------------------------ */
+async function runSystemLock(platform = process.platform) {
+  if (process.env.AA_NO_SYSTEM_LOCK === '1') return { ok: false, error: 'system lock disabled' };
+  if (platform === 'win32') {
+    const res = await runFile('rundll32.exe', ['user32.dll,LockWorkStation']);
+    return res.ok ? { ok: true, channel: 'rundll32' } : { ok: false, error: res.error || res.stderr || 'rundll32 failed' };
+  }
+  if (platform === 'darwin') {
+    const res = await runFile('/usr/bin/osascript', ['-e', 'tell application "System Events" to keystroke "q" using {command down, control down}']);
+    if (res.ok) return { ok: true, channel: 'osascript' };
+    const legacy = await runFile('/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession', ['-suspend']);
+    if (legacy.ok) return { ok: true, channel: 'CGSession' };
+    return { ok: false, error: legacy.error || res.error || 'macOS lock failed' };
+  }
+  /* Linux / 其它类 Unix：依次尝试常见锁屏命令 */
+  const candidates = [
+    ['loginctl', ['lock-session']],
+    ['xdg-screensaver', ['lock']],
+    ['gnome-screensaver-command', ['-l']],
+    ['i3lock', []],
+  ];
+  let lastError = 'no system lock command available';
+  for (const [cmd, argv] of candidates) {
+    const res = await runFile(cmd, argv);
+    if (res.ok) return { ok: true, channel: cmd };
+    if (res.error) lastError = res.error;
+  }
+  /* swaylock / hyprlock 会前台阻塞直到解锁，放到后台启动即可 */
+  for (const cmd of ['swaylock', 'hyprlock']) {
+    const started = await new Promise((resolve) => {
+      try {
+        const child = spawn(cmd, [], { detached: true, stdio: 'ignore' });
+        child.once('error', () => resolve(false));
+        child.once('spawn', () => { child.unref(); resolve(true); });
+      } catch { resolve(false); }
+    });
+    if (started) return { ok: true, channel: cmd };
+  }
+  return { ok: false, error: lastError };
 }
 
 async function sendSystemNotification(title, body, meta = {}) {
@@ -525,6 +566,19 @@ async function handleApi(req, res, url) {
     const body = String(data.body || '').slice(0, 400);
     const result = await sendSystemNotification(title, body, { jobId: 'test', kind: 'test' });
     sendJson(res, 200, { ok: true, platform: process.platform, channel: result.channel || null });
+    return;
+  }
+
+  if (pathname === '/api/lock' && req.method === 'POST') {
+    const result = await runSystemLock();
+    log(result.ok ? `系统锁屏 → ${result.channel}` : `系统锁屏不可用：${result.error || 'unknown'}`);
+    sendJson(res, 200, {
+      ok: Boolean(result.ok),
+      channel: result.ok ? result.channel : null,
+      error: result.ok ? null : (result.error || 'system lock failed'),
+      platform: process.platform,
+      version: VERSION,
+    });
     return;
   }
 

@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="./css/views.css">
 </head>
 <body>
+  <canvas class="bg-particles" id="bg-particles" aria-hidden="true"></canvas>
   <a class="skip-link" href="#app-main" data-i18n="a11y.skip">跳到主要内容</a>
 
   <div class="app-shell" id="app">
@@ -89,10 +90,16 @@
         </div>
       </div>
       <div class="sidebar-foot">
-        <button type="button" class="sidebar-link" id="sidebar-about">
-          <span data-icon="info" data-icon-size="14"></span>
-          <span data-i18n="nav.about">计算口径与关于</span>
-        </button>
+        <div class="sidebar-foot-links">
+          <button type="button" class="sidebar-link" id="sidebar-rules">
+            <span data-icon="help" data-icon-size="14"></span>
+            <span data-i18n="nav.rules">计算口径</span>
+          </button>
+          <button type="button" class="sidebar-link" id="sidebar-about">
+            <span data-icon="info" data-icon-size="14"></span>
+            <span data-i18n="nav.about">关于</span>
+          </button>
+        </div>
         <span class="sidebar-version" id="sidebar-version"></span>
       </div>
     </aside>

@@ -115,7 +115,7 @@ export function buildBackupPayload(settings, records) {
   return {
     app: 'attendance-assistant',
     schema: 1,
-    appVersion: '1.0.3',
+    appVersion: '1.0.4',
     exportedAt: new Date().toISOString(),
     settings,
     records,
