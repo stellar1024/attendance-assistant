@@ -1122,5 +1122,6 @@ window.__attendance = {
   version: APP_VERSION,
   get route() { return state.route.name; },
   get records() { return state.records.length; },
+  get recordList() { return state.records; },
   get settings() { return state.settings; },
 };

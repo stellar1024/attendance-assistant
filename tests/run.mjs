@@ -35,6 +35,10 @@ import {
 } from '../js/icons.js';
 import { setLocale, getLocale, t, fmtDuration, fmtHourValue } from '../js/i18n.js';
 import { parseOcrText, parseOcrRecords, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
+import {
+  parseDelimited, parseDateCell, parseTimeCell, parseLeaveCell,
+  guessColumnMap, detectHeader, buildImportRows, toRecord, resolveConflicts, IMP_FIELDS,
+} from '../js/import-parse.js';
 import * as rt from '../js/runtime.js';
 import { buildBackupPayload, validateBackup } from '../js/db.js';
 
@@ -728,11 +732,208 @@ test('置信度分级：高 / 中 / 低与原因码', () => {
 /* -------------------------------------------------------------------------- */
 /*                          4. 设置归一化与备份校验                            */
 /* -------------------------------------------------------------------------- */
-section('设置归一化 / 备份校验');
+section('表格考勤导入解析（CSV / XLSX）');
+
+test('parseDelimited：逗号 / 制表符 / 引号转义 / BOM / CRLF', () => {
+  eq(parseDelimited('日期,上班,下班\n2026-12-01,09:00,18:00\n'), [
+    ['日期', '上班', '下班'], ['2026-12-01', '09:00', '18:00'],
+  ]);
+  eq(parseDelimited('\uFEFF日期\t上班\r\n2026/12/1\t9:00'), [
+    ['日期', '上班'], ['2026/12/1', '9:00'],
+  ]);
+  eq(parseDelimited('a;b\n1;"x;y"'), [['a', 'b'], ['1', 'x;y']]);
+  eq(parseDelimited('a,b\n1,"say ""hi"""'), [['a', 'b'], ['1', 'say "hi"']]);
+  eq(parseDelimited('日期;上班\n2026-12-01;09:00'), [['日期', '上班'], ['2026-12-01', '09:00']]);
+  eq(parseDelimited('  \n\n'), []);
+});
+
+test('parseDateCell：多格式日期与 Excel 序列号', () => {
+  eq(parseDateCell('2026-12-01'), '2026-12-01');
+  eq(parseDateCell('2026/12/1'), '2026-12-01');
+  eq(parseDateCell('2026.12.01'), '2026-12-01');
+  eq(parseDateCell('2026年12月1日'), '2026-12-01');
+  eq(parseDateCell('2026年12月1日 周二'), '2026-12-01');
+  eq(parseDateCell('20261201'), '2026-12-01');
+  eq(parseDateCell('2026-12-01 09:00'), '2026-12-01');
+  eq(parseDateCell('2026-12-01 09:00:00'), '2026-12-01');
+  eq(parseDateCell('12/1', 2026), '2026-12-01');
+  eq(parseDateCell('12月1日', 2026), '2026-12-01');
+  eq(parseDateCell(new Date(2026, 11, 1)), '2026-12-01');
+  eq(parseDateCell(46357), '2026-12-01'); // Excel 序列号
+  eq(parseDateCell('46357'), '2026-12-01');
+  eq(parseDateCell(''), null);
+  eq(parseDateCell('不是日期'), null);
+  eq(parseDateCell('2026-02-30'), null);
+  eq(parseDateCell('13/40', 2026), null);
+});
+
+test('parseTimeCell：多格式时间、Excel 时间分数与 HHmm', () => {
+  eq(parseTimeCell('09:00'), '09:00');
+  eq(parseTimeCell('9:5'), '09:05');
+  eq(parseTimeCell('9：5'), '09:05');
+  eq(parseTimeCell('09:00:30'), '09:00');
+  eq(parseTimeCell('8:30'), '08:30');
+  eq(parseTimeCell('830'), '08:30');
+  eq(parseTimeCell('1830'), '18:30');
+  eq(parseTimeCell('8点30分'), '08:30');
+  eq(parseTimeCell('8时'), '08:00');
+  eq(parseTimeCell('下午 6:05'), '18:05');
+  eq(parseTimeCell('上午12:00'), '00:00');
+  eq(parseTimeCell('下午12:00'), '12:00');
+  eq(parseTimeCell('6:05 PM'), '18:05');
+  eq(parseTimeCell('2026-12-01 09:00'), '09:00');
+  eq(parseTimeCell(0.3541666666666667), '08:30'); // Excel 时间分数
+  eq(parseTimeCell(new Date(2026, 11, 1, 18, 40)), '18:40');
+  eq(parseTimeCell(''), null);
+  eq(parseTimeCell('早班'), null);
+  eq(parseTimeCell(9999), null);
+});
+
+test('parseLeaveCell：假别与时段映射', () => {
+  eq(parseLeaveCell(''), null);
+  eq(parseLeaveCell(null), null);
+  eq(parseLeaveCell('年假'), { leaveType: 'annual', leaveMode: 'full' });
+  eq(parseLeaveCell('病假(上午)'), { leaveType: 'sick', leaveMode: 'am' });
+  eq(parseLeaveCell('事假 下午'), { leaveType: 'personal', leaveMode: 'pm' });
+  eq(parseLeaveCell('调休'), { leaveType: 'comp', leaveMode: 'full' });
+  eq(parseLeaveCell('全天'), { leaveType: 'personal', leaveMode: 'full' });
+  eq(parseLeaveCell('AM'), { leaveType: 'personal', leaveMode: 'am' });
+});
+
+test('detectHeader 与 guessColumnMap：表头关键词、保存映射与内容猜测', () => {
+  const withHeader = [
+    ['日期', '上班打卡', '下班打卡', '请假', '备注'],
+    ['2026-12-01', '09:00', '18:00', '', ''],
+    ['2026-12-02', '09:10', '18:20', '', ''],
+  ];
+  eq(detectHeader(withHeader), true);
+  const map = guessColumnMap(withHeader, null, true);
+  eq(map, { date: 0, clockIn: 1, clockOut: 2, leave: 3, note: 4 });
+
+  /* 保存的表头映射优先 */
+  const shuffled = [
+    ['备注', '下班打卡', '日期', '上班打卡'],
+    ['', '18:00', '2026-12-01', '09:00'],
+    ['', '18:20', '2026-12-02', '09:10'],
+  ];
+  const saved = { date: '日期', clockIn: '上班打卡', clockOut: '下班打卡', note: '备注' };
+  eq(guessColumnMap(shuffled, saved, true), { date: 2, clockIn: 3, clockOut: 1, leave: null, note: 0 });
+
+  /* 无表头：按内容猜日期列与前后时间列 */
+  const noHeader = [
+    ['2026-12-01', '09:00', '18:00', ''],
+    ['2026-12-02', '09:10', '18:20', ''],
+  ];
+  eq(detectHeader(noHeader), false);
+  eq(guessColumnMap(noHeader, null, false), { date: 0, clockIn: 1, clockOut: 2, leave: null, note: null });
+
+  /* 英文表头 */
+  const en = [['Date', 'Clock In', 'Clock Out', 'Leave', 'Note'], ['2026-12-01', '09:00', '18:00', '', 'ok']];
+  eq(guessColumnMap(en, null, true), { date: 0, clockIn: 1, clockOut: 2, leave: 3, note: 4 });
+});
+
+test('buildImportRows：正常 / 待核对 / 坏行隔离 / 未来日期拒绝', () => {
+  const rows = [
+    ['日期', '上班', '下班', '请假', '备注'],
+    ['2026-12-01', '09:00', '18:00', '', '正常'],
+    ['2026-12-02', '09:00', '', '', '缺下班'],
+    ['2026-12-03', '', '18:00', '', '缺上班'],
+    ['2026-12-04', '18:00', '09:00', '', '时间倒置'],
+    ['2026-12-05', '', '', '年假', '全天年假'],
+    ['2026-12-06', '', '', '', '无信息'],
+    ['坏日期', '09:00', '18:00', '', ''],
+    ['2027-01-05', '09:00', '18:00', '', '未来'],
+    ['', '', '', '', ''],
+  ];
+  const mapping = { date: 0, clockIn: 1, clockOut: 2, leave: 3, note: 4 };
+  const { items, rejected, blank } = buildImportRows(rows, mapping, { today: '2026-12-10', hasHeader: true });
+  eq(items.map((i) => i.date), ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']);
+  eq(items[0].status, 'ok');
+  eq(items[0].note, '正常');
+  eq(items[1].status, 'pending');
+  eq(items[1].reasons, ['missingOut']);
+  eq(items[2].reasons, ['missingIn']);
+  eq(items[3].reasons, ['timeOrder']);
+  eq(items[4].leave, { leaveType: 'annual', leaveMode: 'full' });
+  eq(items[4].status, 'ok');
+  eq(rejected.map((r) => r.reason), ['noData', 'badDate', 'futureDate']);
+  eq(blank, 1);
+});
+
+test('buildImportRows：同日期多行合并策略', () => {
+  const rows = [
+    ['2026-12-01', '09:00', ''],
+    ['2026-12-01', '', '18:30'],
+    ['2026-12-02', '09:10', '18:10'],
+    ['2026-12-02', '09:20', '18:20'],
+  ];
+  const mapping = { date: 0, clockIn: 1, clockOut: 2, leave: null, note: null };
+  const combined = buildImportRows(rows, mapping, { today: '2026-12-10', hasHeader: false, merge: 'combine' });
+  eq(combined.items.length, 2);
+  eq(combined.items[0], { date: '2026-12-01', clockIn: '09:00', clockOut: '18:30', leave: null, note: '', status: 'ok', reasons: [], line: 1 });
+  eq(combined.items[1].clockIn, '09:10');
+  eq(combined.items[1].clockOut, '18:20');
+  const first = buildImportRows(rows, mapping, { today: '2026-12-10', hasHeader: false, merge: 'first' });
+  eq(first.items[0].clockOut, '');
+  eq(first.items[1].clockIn, '09:10');
+  const last = buildImportRows(rows, mapping, { today: '2026-12-10', hasHeader: false, merge: 'last' });
+  eq(last.items[0].clockIn, '');
+  eq(last.items[0].clockOut, '18:30');
+  eq(last.items[1].clockIn, '09:20');
+});
+
+test('toRecord 与 resolveConflicts：跳过 / 覆盖 / 仅补空缺', () => {
+  const item = {
+    date: '2026-12-01', clockIn: '09:00', clockOut: '18:00',
+    leave: null, note: '表格', status: 'ok', reasons: [], line: 2,
+  };
+  const rec = toRecord(item, '2026-12-10T00:00:00.000Z');
+  eq(rec.source, 'table');
+  eq(rec.type, 'auto');
+  eq(rec.leaveSegments, []);
+  const leaveItem = {
+    date: '2026-12-02', clockIn: '', clockOut: '',
+    leave: { leaveType: 'annual', leaveMode: 'am' }, note: '', status: 'ok', reasons: [], line: 3,
+  };
+  eq(toRecord(leaveItem).type, 'leave');
+  eq(toRecord(leaveItem).leaveMode, 'am');
+
+  const existing = new Map([
+    ['2026-12-01', {
+      date: '2026-12-01', type: 'auto', clockIn: '08:50', clockOut: '',
+      breakStart: '', breakEnd: '', break2Start: '', break2End: '',
+      leaveType: 'personal', leaveMode: 'full', leaveSegments: [],
+      note: '已有', source: 'manual', ocrConfidence: null,
+      createdAt: 'T0', updatedAt: 'T0',
+    }],
+  ]);
+  const skip = resolveConflicts([item, leaveItem], existing, 'skip', 'T1');
+  eq(skip.writes.length, 1);
+  eq(skip.writes[0].date, '2026-12-02');
+  eq(skip.skipped, 1);
+
+  const over = resolveConflicts([item], existing, 'overwrite', 'T1');
+  eq(over.writes.length, 1);
+  eq(over.writes[0].clockIn, '09:00');
+  eq(over.writes[0].createdAt, 'T0');
+  eq(over.writes[0].source, 'table');
+
+  const fill = resolveConflicts([item], existing, 'fill', 'T1');
+  eq(fill.writes[0].clockIn, '08:50'); // 已有值不动
+  eq(fill.writes[0].clockOut, '18:00'); // 空字段补齐
+  eq(fill.writes[0].note, '已有');
+  eq(fill.filled, 1);
+});
+
+test('表格导入映射字段集合固定', () => {
+  eq(IMP_FIELDS, ['date', 'clockIn', 'clockOut', 'leave', 'note']);
+});
+
+
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.1.0');
+  eq(APP_VERSION, '1.1.1');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',

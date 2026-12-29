@@ -1,0 +1,423 @@
+/**
+ * 表格考勤导入 · 纯解析模块（无 DOM 依赖）
+ * 输入：CSV / TSV 文本 或 XLSX 单元格网格（string | number | Date）
+ * 输出：统一的导入行与记录草稿，供 import-table.js 写入 IndexedDB。
+ */
+
+/* ------------------------------ 文本解析 ------------------------------ */
+
+/** 解析 CSV / TSV 文本为字符串二维数组（支持 BOM、逗号/制表符/分号、引号转义、CRLF） */
+export function parseDelimited(text) {
+  const src = String(text || '').replace(/^﻿/, '');
+  if (!src.trim()) return [];
+  /* 取前若干行探测分隔符：逗号 / 制表符 / 分号 */
+  const sample = src.split(/\r\n|\n|\r/).slice(0, 10).join('\n');
+  const counts = [
+    [',', (sample.match(/,/g) || []).length],
+    ['\t', (sample.match(/\t/g) || []).length],
+    [';', (sample.match(/;/g) || []).length],
+  ].sort((a, b) => b[1] - a[1]);
+  const delim = counts[0][1] > 0 ? counts[0][0] : ',';
+
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { field += '"'; i += 1; } else inQuotes = false;
+      } else field += ch;
+      continue;
+    }
+    if (ch === '"') { inQuotes = true; continue; }
+    if (ch === delim) { row.push(field); field = ''; continue; }
+    if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && src[i + 1] === '\n') i += 1;
+      row.push(field); field = '';
+      rows.push(row); row = [];
+      continue;
+    }
+    field += ch;
+  }
+  row.push(field);
+  rows.push(row);
+  /* 去掉尾部全空行 */
+  while (rows.length && rows[rows.length - 1].every((c) => String(c ?? '').trim() === '')) rows.pop();
+  return rows.map((r) => r.map((c) => String(c ?? '').trim()));
+}
+
+/* ------------------------------ 单元格解析 ------------------------------ */
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+function ymd(y, m, d) {
+  if (!(y >= 1900 && y <= 2100) || !(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return null;
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return `${y}-${pad2(m)}-${pad2(d)}`;
+}
+
+/** Excel 序列号 → 'YYYY-MM-DD'（1900 日期系统） */
+function excelSerialToDate(serial) {
+  if (!Number.isFinite(serial) || serial < 1 || serial > 80000) return null;
+  const ms = Math.round((serial - 25569) * 86400000);
+  const dt = new Date(ms);
+  return ymd(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+
+/**
+ * 日期单元格 → 'YYYY-MM-DD' | null
+ * 支持：Date 对象、Excel 序列号、YYYYMMDD、YYYY-M-D / YYYY/M/D / YYYY.M.D、
+ * YYYY年M月D日、M/D 或 M-D 或 M月D日（年份取 refYear）、带时间的日期时间串。
+ */
+export function parseDateCell(value, refYear = new Date().getFullYear()) {
+  if (value == null) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    /* UTC 零点整视为「无时区日期」（XLSX 序列号转换产物），按 UTC 取年月日 */
+    const utcMidnight = value.getUTCHours() === 0 && value.getUTCMinutes() === 0
+      && value.getUTCSeconds() === 0 && value.getUTCMilliseconds() === 0;
+    if (utcMidnight) return ymd(value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate());
+    return ymd(value.getFullYear(), value.getMonth() + 1, value.getDate());
+  }
+  if (typeof value === 'number') {
+    if (Number.isInteger(value) && value >= 19000101 && value <= 21001231) {
+      return ymd(Math.floor(value / 10000), Math.floor((value % 10000) / 100), value % 100);
+    }
+    return excelSerialToDate(value);
+  }
+  let s = String(value).trim().replace(/[ 　]/g, ' ');
+  if (!s) return null;
+  /* 先剥离星期后缀与时间部分 */
+  s = s.replace(/[(（].*?[)）]/g, '').replace(/(?:周|星期|礼拜)[一二三四五六日天]/g, '').trim();
+  const timeSplit = s.match(/^(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)\s+(?:[上下]午|AM|PM|\d{1,2}[:：时])/i);
+  if (timeSplit) s = timeSplit[1];
+  let m = s.match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/);
+  if (m) return ymd(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m) return ymd(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[-/.月](\d{1,2})日?$/);
+  if (m) return ymd(refYear, +m[1], +m[2]);
+  /* 纯数字再兜底一次（88888、45000 等） */
+  if (/^\d+(\.\d+)?$/.test(s)) return parseDateCell(Number(s), refYear);
+  return null;
+}
+
+function hhmm(h, min) {
+  if (!(h >= 0 && h <= 23) || !(min >= 0 && min <= 59)) return null;
+  return `${pad2(h)}:${pad2(min)}`;
+}
+
+/**
+ * 时间单元格 → 'HH:mm' | null
+ * 支持：Date 对象（XLSX cellDates）、一天的小数分数（Excel 时间）、HHmm 整数（830/1830）、
+ * HH:mm(:ss)、H:mm、全角冒号、上午/下午 与 AM/PM 前后缀、8点30分 / 8时30分、日期时间串。
+ */
+export function parseTimeCell(value) {
+  if (value == null || value === '') return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return hhmm(value.getHours(), value.getMinutes());
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    if (value >= 0 && value < 1) {
+      const mins = Math.round(value * 1440);
+      return hhmm(Math.floor(mins / 60), mins % 60);
+    }
+    if (Number.isInteger(value) && value >= 0 && value <= 2359 && value % 100 < 60) {
+      return hhmm(Math.floor(value / 100), value % 100);
+    }
+    return null;
+  }
+  let s = String(value).trim().replace(/[ 　]/g, ' ');
+  if (!s) return null;
+  let period = ''; // 'am' | 'pm'
+  if (/上午|AM|A\.M\./i.test(s)) period = 'am';
+  else if (/下午|PM|P\.M\./i.test(s)) period = 'pm';
+  s = s.replace(/上午|下午|AM|PM|A\.M\.|P\.M\./gi, '').trim();
+  /* 日期时间串 → 取时间部分 */
+  const dtSplit = s.match(/\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s+(.+)$/);
+  if (dtSplit) s = dtSplit[1].trim();
+  let m = s.match(/^(\d{1,2})[:：时点](\d{1,2})?(?:[:：分]?(\d{1,2})?)?(?:\s*分)?$/);
+  if (m) {
+    let h = +m[1];
+    const min = m[2] != null ? +m[2] : 0;
+    if (period === 'pm' && h < 12) h += 12;
+    if (period === 'am' && h === 12) h = 0;
+    return hhmm(h, min);
+  }
+  m = s.match(/^(\d{1,2})时$/);
+  if (m) {
+    let h = +m[1];
+    if (period === 'pm' && h < 12) h += 12;
+    if (period === 'am' && h === 12) h = 0;
+    return hhmm(h, 0);
+  }
+  /* 3/4 位 HHmm */
+  m = s.match(/^(\d{3,4})$/);
+  if (m) {
+    const v = +m[1];
+    if (v % 100 < 60 && Math.floor(v / 100) < 24) return hhmm(Math.floor(v / 100), v % 100);
+    return null;
+  }
+  /* 兜底：纯数字 */
+  if (/^\d+(\.\d+)?$/.test(s)) return parseTimeCell(Number(s));
+  return null;
+}
+
+const LEAVE_TYPE_PATTERNS = [
+  [/年假|annual/i, 'annual'],
+  [/病假|病事|sick/i, 'sick'],
+  [/调休|补休|comp/i, 'comp'],
+  [/事假|personal|请假|缺勤|absence/i, 'personal'],
+];
+
+/** 请假单元格 → { leaveType, leaveMode } | null（空单元格返回 null） */
+export function parseLeaveCell(value) {
+  if (value == null) return null;
+  const s = String(value).trim();
+  if (!s) return null;
+  let leaveMode = 'full';
+  if (/上午|AM|A\.M\./i.test(s) && !/下午|PM/i.test(s)) leaveMode = 'am';
+  else if (/下午|PM|P\.M\./i.test(s) && !/上午|AM/i.test(s)) leaveMode = 'pm';
+  let leaveType = 'personal';
+  for (const [re, type] of LEAVE_TYPE_PATTERNS) {
+    if (re.test(s)) { leaveType = type; break; }
+  }
+  return { leaveType, leaveMode };
+}
+
+/* ------------------------------ 列映射 ------------------------------ */
+
+export const IMP_FIELDS = ['date', 'clockIn', 'clockOut', 'leave', 'note'];
+
+const FIELD_PATTERNS = {
+  date: [/日期|考勤日期|打卡日期|月份日期|date|day(?!.*out)/i],
+  clockIn: [/上班(?!.*假)|签到|到岗|进场|上班时间|上半[天班]|clock[\s_-]*in|check[\s_-]*in|^in$/i],
+  clockOut: [/下班(?!.*假)|签退|离岗|离场|下班时间|下半[天班]|clock[\s_-]*out|check[\s_-]*out|^out$/i],
+  leave: [/请假|假别|假种|假勤|leave|absence/i],
+  note: [/备注|说明|注释|remark|note|comment/i],
+};
+
+/**
+ * 自动猜测列映射。savedMap 为 { field: 表头文本 }，表头完全一致时优先复用。
+ * 返回 { field: colIndex | null }
+ */
+export function guessColumnMap(rows, savedMap = null, hasHeader = true) {
+  const header = hasHeader && rows.length ? rows[0].map((c) => String(c ?? '').trim()) : [];
+  const map = { date: null, clockIn: null, clockOut: null, leave: null, note: null };
+  const used = new Set();
+
+  /* 1) 上次保存的表头映射 */
+  if (savedMap && hasHeader) {
+    for (const field of IMP_FIELDS) {
+      const label = savedMap[field];
+      if (!label) continue;
+      const idx = header.findIndex((h, i) => h === label && !used.has(i));
+      if (idx >= 0) { map[field] = idx; used.add(idx); }
+    }
+  }
+
+  /* 2) 表头关键词匹配 */
+  if (hasHeader) {
+    for (const field of IMP_FIELDS) {
+      if (map[field] != null) continue;
+      for (let i = 0; i < header.length; i += 1) {
+        if (used.has(i) || !header[i]) continue;
+        if (FIELD_PATTERNS[field].some((re) => re.test(header[i]))) {
+          map[field] = i; used.add(i); break;
+        }
+      }
+    }
+  }
+
+  /* 3) 按内容猜剩余列：日期列看日期解析命中率；时间列取前两列命中的（上班在前） */
+  const body = (hasHeader ? rows.slice(1) : rows).slice(0, 20);
+  const scoreCol = (idx, parseFn) => {
+    let hit = 0;
+    for (const r of body) {
+      const v = r[idx];
+      if (v != null && String(v).trim() !== '' && parseFn(v)) hit += 1;
+    }
+    return hit;
+  };
+  if (map.date == null) {
+    let best = null;
+    let bestScore = 0;
+    for (let i = 0; i < (rows[0]?.length || 0); i += 1) {
+      if (used.has(i)) continue;
+      const sc = scoreCol(i, (v) => parseDateCell(v));
+      if (sc > bestScore) { bestScore = sc; best = i; }
+    }
+    if (best != null && bestScore > 0) { map.date = best; used.add(best); }
+  }
+  const timeCols = [];
+  for (let i = 0; i < (rows[0]?.length || 0); i += 1) {
+    if (used.has(i)) continue;
+    const sc = scoreCol(i, (v) => parseTimeCell(v));
+    if (sc > 0) timeCols.push(i);
+  }
+  if (map.clockIn == null && timeCols.length) { map.clockIn = timeCols[0]; used.add(timeCols[0]); }
+  if (map.clockOut == null && timeCols.length > 1) {
+    const idx = timeCols.find((c) => !used.has(c));
+    if (idx != null) { map.clockOut = idx; used.add(idx); }
+  }
+  return map;
+}
+
+/** 首行是否为表头：首行无法解析出日期、而后续行可以 */
+export function detectHeader(rows) {
+  if (!rows.length) return false;
+  const body = rows.slice(1, 8);
+  const rowHasDate = (r) => r.some((c) => parseDateCell(c));
+  if (rowHasDate(rows[0])) return false;
+  return body.some(rowHasDate) || rows[0].some((c) => /[一-龥a-zA-Z]/.test(String(c || '')));
+}
+
+/* ------------------------------ 行构建 ------------------------------ */
+
+/**
+ * 将网格构建为导入行。
+ * opts: { today='YYYY-MM-DD', merge='combine'|'first'|'last', hasHeader }
+ * 返回 { items, rejected, blank, scanned }
+ *   items: [{ date, clockIn, clockOut, leave, note, status:'ok'|'pending', reasons, line }]
+ *   rejected: [{ line, reason }]（坏行隔离，不参与导入）
+ */
+export function buildImportRows(rows, mapping, opts = {}) {
+  const today = opts.today || new Date().toISOString().slice(0, 10);
+  const merge = ['combine', 'first', 'last'].includes(opts.merge) ? opts.merge : 'combine';
+  const hasHeader = opts.hasHeader !== false;
+  const dataRows = hasHeader ? rows.slice(1) : rows;
+  const refYear = Number(today.slice(0, 4)) || new Date().getFullYear();
+
+  const parsed = [];
+  const rejected = [];
+  let blank = 0;
+  dataRows.forEach((row, i) => {
+    const line = i + (hasHeader ? 2 : 1);
+    const cellOf = (field) => (mapping[field] != null ? row[mapping[field]] : null);
+    const rawAll = row.map((c) => String(c ?? '').trim()).join('');
+    if (!rawAll) { blank += 1; return; }
+
+    const date = parseDateCell(cellOf('date'), refYear);
+    if (!date) { rejected.push({ line, reason: 'badDate' }); return; }
+    if (date > today) { rejected.push({ line, reason: 'futureDate' }); return; }
+
+    const leave = mapping.leave != null ? parseLeaveCell(cellOf('leave')) : null;
+    const reasons = [];
+    const rawIn = cellOf('clockIn');
+    const rawOut = cellOf('clockOut');
+    const clockIn = parseTimeCell(rawIn);
+    const clockOut = parseTimeCell(rawOut);
+    if (rawIn != null && String(rawIn).trim() !== '' && !clockIn) reasons.push('badTime');
+    if (rawOut != null && String(rawOut).trim() !== '' && !clockOut) reasons.push('badTime');
+
+    const note = mapping.note != null ? String(cellOf('note') ?? '').trim() : '';
+
+    if (!leave && !clockIn && !clockOut) { rejected.push({ line, reason: 'noData' }); return; }
+
+    let status = 'ok';
+    if (!leave) {
+      if (clockIn && clockOut) {
+        if (clockOut <= clockIn) { status = 'pending'; reasons.push('timeOrder'); }
+      } else if (clockIn && !clockOut) { status = 'pending'; reasons.push('missingOut'); }
+      else { status = 'pending'; reasons.push('missingIn'); }
+    }
+    parsed.push({ date, clockIn: clockIn || '', clockOut: clockOut || '', leave, note, status, reasons, line });
+  });
+
+  /* 同日期合并 */
+  const byDate = new Map();
+  for (const it of parsed) {
+    if (!byDate.has(it.date)) { byDate.set(it.date, []); }
+    byDate.get(it.date).push(it);
+  }
+  const items = [];
+  for (const [date, list] of byDate) {
+    if (list.length === 1 || merge === 'first') { items.push(list[0]); continue; }
+    if (merge === 'last') { items.push(list[list.length - 1]); continue; }
+    /* combine：首次上班 + 末次下班 */
+    const firstIn = list.find((r) => r.clockIn);
+    const lastOut = [...list].reverse().find((r) => r.clockOut);
+    const leave = list.find((r) => r.leave)?.leave || null;
+    const notes = list.map((r) => r.note).filter(Boolean);
+    const reasons = [];
+    const clockIn = firstIn?.clockIn || '';
+    const clockOut = lastOut?.clockOut || '';
+    let status = 'ok';
+    if (!leave) {
+      if (clockIn && clockOut) {
+        if (clockOut <= clockIn) { status = 'pending'; reasons.push('timeOrder'); }
+      } else if (clockIn && !clockOut) { status = 'pending'; reasons.push('missingOut'); }
+      else if (!clockIn && clockOut) { status = 'pending'; reasons.push('missingIn'); }
+      else { status = 'pending'; reasons.push('missingIn', 'missingOut'); }
+    }
+    if (list.some((r) => r.reasons.includes('badTime'))) reasons.push('badTime');
+    items.push({ date, clockIn, clockOut, leave, note: notes.join(' / '), status, reasons, line: list[0].line });
+  }
+  items.sort((a, b) => a.date.localeCompare(b.date));
+  return { items, rejected, blank, scanned: parsed.length + rejected.length };
+}
+
+/* ------------------------------ 冲突解决 ------------------------------ */
+
+/** 单行导入草稿 → 完整记录对象 */
+export function toRecord(item, nowIso = new Date().toISOString()) {
+  const isLeave = Boolean(item.leave);
+  return {
+    date: item.date,
+    type: isLeave ? 'leave' : 'auto',
+    clockIn: item.clockIn || '',
+    clockOut: item.clockOut || '',
+    breakStart: '', breakEnd: '', break2Start: '', break2End: '',
+    leaveType: item.leave?.leaveType || 'personal',
+    leaveMode: item.leave?.leaveMode || 'full',
+    leaveSegments: [],
+    note: item.note || '',
+    source: 'table',
+    ocrConfidence: null,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+/**
+ * 与已有记录的冲突解决。
+ * policy: 'skip'（跳过已有）| 'overwrite'（覆盖）| 'fill'（仅补空缺：只填空字段）
+ * 返回 { writes, skipped, filled }，writes 为可直接 putRecords 的记录数组。
+ */
+export function resolveConflicts(items, existingByDate, policy = 'skip', nowIso = new Date().toISOString()) {
+  const writes = [];
+  let skipped = 0;
+  let filled = 0;
+  for (const item of items) {
+    const existing = existingByDate?.get?.(item.date) || null;
+    if (!existing) {
+      writes.push(toRecord(item, nowIso));
+      continue;
+    }
+    if (policy === 'skip') { skipped += 1; continue; }
+    if (policy === 'overwrite') {
+      const rec = toRecord(item, nowIso);
+      rec.createdAt = existing.createdAt || nowIso;
+      writes.push(rec);
+      continue;
+    }
+    /* fill：只补齐空字段，不动已有值 */
+    const rec = { ...existing };
+    const src = toRecord(item, nowIso);
+    for (const key of ['clockIn', 'clockOut', 'breakStart', 'breakEnd', 'break2Start', 'break2End', 'note']) {
+      if (!rec[key] && src[key]) rec[key] = src[key];
+    }
+    if (rec.type !== 'leave' && src.type === 'leave') {
+      rec.type = 'leave';
+      rec.leaveType = src.leaveType;
+      rec.leaveMode = src.leaveMode;
+    }
+    rec.updatedAt = nowIso;
+    writes.push(rec);
+    filled += 1;
+  }
+  return { writes, skipped, filled };
+}

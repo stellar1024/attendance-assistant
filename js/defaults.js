@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.1.1';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 1;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -114,6 +114,7 @@ export function createDefaultSettings() {
     quickLinks: defaultQuickLinks(),
     localServiceUrl: `http://127.0.0.1:${DEFAULT_SERVICE_PORT}`,
     trackingStartDate: todayStr(),
+    importMap: null,
     lastBackupAt: null,
     onboarded: false,
     createdAt: new Date().toISOString(),
@@ -159,7 +160,20 @@ export function normalizeSettings(input = {}) {
   const pageSize = Number(merged.recordsPageSize);
   merged.recordsPageSize = RECORD_PAGE_SIZES.includes(pageSize) ? pageSize : 10;
   merged.toolOrder = normalizeToolOrder(merged.toolOrder);
+  /* 表格导入的列映射记忆：{ date, clockIn, clockOut, leave, note } → 表头文本 */
+  merged.importMap = normalizeImportMap(merged.importMap);
   return merged;
+}
+
+function normalizeImportMap(input) {
+  if (!input || typeof input !== 'object') return null;
+  const out = {};
+  let any = false;
+  for (const key of ['date', 'clockIn', 'clockOut', 'leave', 'note']) {
+    const v = input[key];
+    if (typeof v === 'string' && v.trim()) { out[key] = v.trim(); any = true; }
+  }
+  return any ? out : null;
 }
 
 function clampNumber(n, min, max, fallback) {

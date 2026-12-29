@@ -967,6 +967,163 @@ async def run(url, args, data_dir=None):
         c.eq(await page.evaluate('window.__attendance.settings.onboarded'), True, '恢复出厂设置后不再重复弹出引导')
 
         # ------------------------------------------------------------------
+        print('\n[8c] Excel / CSV 考勤表导入')
+        base = TODAY - dt.timedelta(days=70)
+
+        def fdate(i, fmt):
+            d = base + dt.timedelta(days=i)
+            if fmt == 0:
+                return d.isoformat()
+            if fmt == 1:
+                return f'{d.year}/{d.month}/{d.day}'
+            return f'{d.year}年{d.month}月{d.day}日'
+
+        ins = ['09:00', '9:05', '8点30分', '9：10']
+        outs = ['18:00', '18:10', '下午6:05', '18：20']
+        csv_lines = ['日期,上班打卡,下班打卡,请假类型,备注']
+        for i in range(25):
+            csv_lines.append(f'{fdate(i, i % 3)},{ins[i % 4]},{outs[i % 4]},,例行')
+        csv_lines.append(f'{fdate(0, 0)},,18:30,,补下班')          # 同日期多行 → 合并
+        csv_lines.append(f'{fdate(25, 0)},,,年假,休年假')          # 请假行
+        csv_lines.append(f'{fdate(26, 0)},09:00,,,缺下班')         # 待核对
+        csv_lines.append(f'{(TODAY + dt.timedelta(days=5)).isoformat()},09:00,18:00,,未来')  # 拒绝
+        csv_lines.append('日期未知,09:00,18:00,,坏行')              # 拒绝
+        assert len(csv_lines) - 1 == 30
+        imp_csv = os.path.join(tempfile.gettempdir(), 'aa-e2e-import.csv')
+        with open(imp_csv, 'w', encoding='utf-8-sig') as f:
+            f.write('\n'.join(csv_lines) + '\n')
+
+        await page.click('a[data-nav-link="settings"]')
+        await page.click('.settings-tab[data-tab="data"]')
+        await page.wait_for_selector('[data-data-act="import-table"]')
+        c.ok('导入考勤表' in await page.inner_text('.view-settings'), '数据与备份提供「导入考勤表」卡片')
+        await page.click('[data-data-act="import-table"]')
+        await page.wait_for_selector('.import-modal')
+        c.ok(await page.locator('[data-imp-drop]').count() == 1, '导入弹窗提供拖拽选区')
+        await page.set_input_files('#imp-file-input', imp_csv)
+        await page.wait_for_selector('[data-imp-col]')
+        colmap = await page.evaluate("""() => [...document.querySelectorAll('[data-imp-col]')].map((s) => s.value)""")
+        c.ok(colmap == ['date', 'clockIn', 'clockOut', 'leave', 'note'], '列映射按表头自动识别（日期/上班/下班/请假/备注）', colmap)
+        c.ok(await page.is_checked('[data-imp-header]'), '自动识别首行为表头')
+        raw_rows = await page.locator('.imp-raw-table tr').count()
+        c.ok(raw_rows >= 4, '映射步骤展示原始数据预览', raw_rows)
+        await page.click('[data-imp-next]')
+        await page.wait_for_selector('.imp-table')
+        summary = await page.inner_text('.imp-banner')
+        c.ok('共 30 行' in summary and '已拒绝 2' in summary, '预览汇总：30 行中隔离 2 行坏行', summary)
+        c.ok('待核对 1' in summary, '缺下班的行标记为待核对', summary)
+        c.eq(await page.locator('.imp-table tbody tr').count(), 20, '预览默认展示前 20 行')
+        c.eq(await page.locator('.imp-rejected li').count(), 2, '拒绝行集中展示原因（未来日期 / 坏行）')
+        c.ok(await page.locator('[data-imp-commit]').is_disabled(), '存在待核对行时禁止提交')
+        await shot(page, '31-import-preview.png', full_page=True)
+        # 补齐缺下班的行
+        await page.fill('.imp-row-warn [data-imp-field="clockOut"]', '18:00')
+        await page.wait_for_timeout(300)
+        c.ok(not await page.locator('[data-imp-commit]').is_disabled(), '补齐缺失时间后可提交')
+        await page.click('[data-imp-commit]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 27), desc='imported 27')
+        c.eq(await page.evaluate('window.__attendance.records'), 27, '导入 27 条记录（合并同日期、拒绝坏行）')
+        recs = await page.evaluate('window.__attendance.recordList')
+        by_date = {r['date']: r for r in recs}
+        merged = by_date.get(fdate(0, 0))
+        c.ok([merged['clockIn'], merged['clockOut']] == ['09:00', '18:30'], '同日期多行合并为首次上班 + 末次下班', merged)
+        leave_rec = by_date.get(fdate(25, 0))
+        c.eq(leave_rec['type'], 'leave', '请假列生成请假记录')
+        c.eq(leave_rec['leaveType'], 'annual', '请假列识别假别（年假）')
+        c.eq(recs[0]['source'], 'table', '导入记录来源标记为表格导入')
+
+        # 冲突策略：跳过（不覆盖已有）→ 覆盖
+        csv2 = os.path.join(tempfile.gettempdir(), 'aa-e2e-import2.csv')
+        with open(csv2, 'w', encoding='utf-8-sig') as f:
+            f.write('日期,上班打卡,下班打卡,请假类型,备注\n')
+            f.write(f'{fdate(0, 0)},10:00,19:00,,冲突行\n')
+            f.write(f'{fdate(27, 0)},09:00,18:00,,新日期\n')
+        await page.click('a[data-nav-link="settings"]')
+        await page.click('.settings-tab[data-tab="data"]')
+        await page.wait_for_selector('[data-data-act="import-table"]')
+        await page.click('[data-data-act="import-table"]')
+        await page.wait_for_selector('.import-modal')
+        await page.set_input_files('#imp-file-input', csv2)
+        await page.wait_for_selector('[data-imp-col]')
+        await page.click('[data-imp-next]')
+        await page.wait_for_selector('.imp-table')
+        await page.click('[data-imp-commit]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 28), desc='skip policy import')
+        toast_txt = await page.inner_text('#toast-root')
+        c.ok('跳过 1 条已有记录' in toast_txt, '默认「跳过」策略不覆盖已有记录', toast_txt)
+        recs = await page.evaluate('window.__attendance.recordList')
+        by_date = {r['date']: r for r in recs}
+        c.eq(by_date[fdate(0, 0)]['clockIn'], '09:00', '跳过策略保持原记录不变')
+        c.eq(by_date[fdate(27, 0)]['note'], '新日期', '未冲突的行正常写入')
+        # 「覆盖」策略
+        await page.click('a[data-nav-link="settings"]')
+        await page.click('.settings-tab[data-tab="data"]')
+        await page.wait_for_selector('[data-data-act="import-table"]')
+        await page.click('[data-data-act="import-table"]')
+        await page.wait_for_selector('.import-modal')
+        await page.set_input_files('#imp-file-input', csv2)
+        await page.wait_for_selector('[data-imp-col]')
+        await page.click('[data-imp-next]')
+        await page.wait_for_selector('.imp-table')
+        await page.click('[data-imp-policy="overwrite"]')
+        await page.click('[data-imp-commit]')
+        await wait_until(
+            lambda: Then(lambda: page.evaluate('(d) => { const r = (window.__attendance.recordList || []).find((x) => x.date === d); return r && r.clockIn; }', fdate(0, 0)), lambda v: v == '10:00'),
+            desc='overwrite applied',
+        )
+        recs = await page.evaluate('window.__attendance.recordList')
+        by_date = {r['date']: r for r in recs}
+        c.eq(by_date[fdate(0, 0)]['clockIn'], '10:00', '「覆盖」策略更新已有记录')
+        c.eq(by_date[fdate(0, 0)]['clockOut'], '19:00', '「覆盖」策略同步更新下班时间')
+        c.eq(by_date[fdate(27, 0)]['clockOut'], '18:00', '「覆盖」策略保持同值字段')
+
+        # XLSX 导入（openpyxl 生成真实 Excel 文件，走本地 SheetJS 解析）
+        import openpyxl
+        wb_x = openpyxl.Workbook()
+        ws_x = wb_x.active
+        ws_x.append(['日期', '上班时间', '下班时间', '请假', '备注'])
+        ws_x.append([base + dt.timedelta(days=30), '09:00', '18:00', '', 'xlsx 普通'])
+        ws_x.append([base + dt.timedelta(days=31), dt.time(8, 30), dt.time(17, 40), '', 'xlsx 时间单元格'])
+        ws_x.append([fdate(32, 2), '09:00', '18:00', '病假', 'xlsx 中文日期'])
+        xlsx_path = os.path.join(tempfile.gettempdir(), 'aa-e2e-import.xlsx')
+        wb_x.save(xlsx_path)
+        await page.click('a[data-nav-link="settings"]')
+        await page.click('.settings-tab[data-tab="data"]')
+        await page.wait_for_selector('[data-data-act="import-table"]')
+        await page.click('[data-data-act="import-table"]')
+        await page.wait_for_selector('.import-modal')
+        await page.set_input_files('#imp-file-input', xlsx_path)
+        await page.wait_for_selector('[data-imp-col]')
+        colmap_x = await page.evaluate("""() => [...document.querySelectorAll('[data-imp-col]')].map((s) => s.value)""")
+        c.ok(colmap_x == ['date', 'clockIn', 'clockOut', 'leave', 'note'], 'XLSX 列映射自动识别', colmap_x)
+        await page.click('[data-imp-next]')
+        await page.wait_for_selector('.imp-table')
+        await page.click('[data-imp-commit]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 31), desc='xlsx imported')
+        c.eq(await page.evaluate('window.__attendance.records'), 31, 'XLSX 导入 3 条（日期序列号 / 时间单元格 / 中文日期）')
+        recs = await page.evaluate('window.__attendance.recordList')
+        by_date = {r['date']: r for r in recs}
+        x2 = by_date.get(fdate(31, 0))
+        c.ok([x2['clockIn'], x2['clockOut']] == ['08:30', '17:40'], 'XLSX 时间单元格正确换算', x2)
+        x3 = by_date.get(fdate(32, 0))
+        c.eq(x3['type'], 'leave', 'XLSX 请假列生成请假记录')
+
+        # 截图识别弹窗提供「改用表格导入」入口（记录页工具条）
+        await page.click('a[data-nav-link="records"]')
+        await page.wait_for_selector('.page-actions [data-act="ocr"]')
+        await page.click('.page-actions [data-act="ocr"]')
+        await page.wait_for_selector('.ocr-drop')
+        c.eq(await page.locator('[data-ocr-table]').count(), 1, '截图识别弹窗提供「改用表格导入」入口')
+        await page.click('.ocr-drop [data-ocr-table]')
+        await page.wait_for_selector('.import-modal')
+        c.ok(await page.locator('[data-imp-drop]').count() == 1, '可从截图识别切换到表格导入')
+        await page.click('.import-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.import-modal').count(), lambda n: n == 0), desc='import modal closed')
+        # 回到设置页，交棒给下一段
+        await page.click('a[data-nav-link="settings"]')
+        await page.wait_for_selector('.settings-tab')
+
+        # ------------------------------------------------------------------
         print('\n[9] 深色 / 浅色主题、演示数据与文档截图')
         await page.wait_for_timeout(400)
         await page.click('.settings-tab[data-tab="data"]')

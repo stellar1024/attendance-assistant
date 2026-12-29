@@ -15,6 +15,7 @@ import { BUILTIN_HOLIDAYS, HOLIDAY_SOURCES } from '../holidays-data.js';
 import { validateBackup, storageEstimate } from '../db.js';
 import { browserPermission, requestBrowserPermission, resolveServiceUrl, onServiceChange } from '../notify.js';
 import { REPO_URL, APP_VERSION } from '../defaults.js';
+import { openImportTableModal } from '../import-table.js';
 
 const TABS = [
   { key: 'rules', label: 'settings.tabRules', icon: 'clock' },
@@ -769,6 +770,15 @@ export function renderSettings(ctx) {
           </div>
         </section>
 
+        <section class="card settings-card">
+          <div class="sc-head"><div><h2 class="sc-title">${t('data.importTableTitle')}</h2><p class="sc-sub">${t('data.importTableSub')}</p></div></div>
+          <div class="sc-body">
+            <div class="data-actions">
+              <button type="button" class="btn btn-soft" data-data-act="import-table">${icon('upload', 16)} ${t('data.importTableBtn')}</button>
+            </div>
+          </div>
+        </section>
+
         <div class="settings-two-col">
           <section class="card settings-card">
             <div class="sc-head"><div><h2 class="sc-title">${t('data.csvTitle')}</h2><p class="sc-sub">${t('data.csvSub')}</p></div></div>
@@ -921,6 +931,10 @@ export function renderSettings(ctx) {
     }
     if (act === 'report') {
       ctx.navigate(`#/report/${todayStr().slice(0, 7)}`);
+      return;
+    }
+    if (act === 'import-table') {
+      openImportTableModal(ctx);
       return;
     }
     if (btn.dataset.csv) {
