@@ -138,7 +138,7 @@ export function renderDashboard(ctx) {
         <div class="kpi-tile">
           <div class="kpi-top"><span class="kpi-label">${t('dash.kpiCounted')}</span><span class="kpi-ic tone-green">${icon('clock', 17)}</span></div>
           <div class="kpi-value">${fmtDuration(summary.counted)}</div>
-          <div class="kpi-sub">${escapeHtml(t('dash.kpiCountedSub', { e: fmtDuration(summary.expected) }))}</div>
+          <div class="kpi-sub">${escapeHtml(t('dash.kpiCountedSubAvg', { e: fmtDuration(summary.expected), a: fmtDuration(summary.avgDaily) }))}</div>
         </div>
         <div class="kpi-tile">
           <div class="kpi-top"><span class="kpi-label">${t('dash.kpiBalance')}</span><span class="kpi-badge tone-${balanceTone === 'pos' ? 'green' : balanceTone === 'neg' ? 'red' : 'gray'}">${escapeHtml(balanceWord)}</span></div>
@@ -154,11 +154,6 @@ export function renderDashboard(ctx) {
           <div class="kpi-top"><span class="kpi-label">${t('dash.kpiOvertime')}</span><span class="kpi-ic tone-amber">${icon('bolt', 17)}</span></div>
           <div class="kpi-value">${fmtDuration(summary.overtime)}</div>
           <div class="kpi-sub">${escapeHtml(t('dash.kpiOvertimeSub', { n: summary.overtimeDays }))} · ${escapeHtml(t(settings.work.overtimeCountsInTotal ? 'dash.kpiOvertimeOn' : 'dash.kpiOvertimeOff'))}</div>
-        </div>
-        <div class="kpi-tile">
-          <div class="kpi-top"><span class="kpi-label">${t('dash.kpiAvgDaily')}</span><span class="kpi-ic tone-violet">${icon('chart', 17)}</span></div>
-          <div class="kpi-value">${fmtDuration(summary.avgDaily)}<span class="kpi-unit">${t('common.perDay')}</span></div>
-          <div class="kpi-sub">${escapeHtml(t('dash.kpiAvgDailySub', { n: summary.attendanceDays }))}</div>
         </div>
       </div>
       <div class="overview-foot">

@@ -194,9 +194,18 @@ async def run(url, args, data_dir=None):
         c.eq(await page.locator('#sidebar-links .sidebar-link-item').count(), 4, '侧栏快捷入口渲染默认 4 项')
         c.ok('企业微信' in await page.inner_text('#sidebar-links'), '侧栏快捷入口显示中文名称')
         c.eq(await page.locator('.links-card').count(), 0, '工作台已移除快捷入口卡片')
-        # 本月概览展示平均工时（共 5 张 KPI，含「平均工时」）
-        c.eq(await page.locator('.overview-card .kpi-tile').count(), 5, '本月概览共 5 张 KPI 卡片')
-        c.ok('平均工时' in await page.inner_text('.overview-card'), '本月概览展示平均工时')
+        # 本月概览只保留 4 张核心 KPI，日均工时放在副标题
+        c.eq(await page.locator('.overview-card .kpi-tile').count(), 4, '本月概览仅保留 4 张核心指标卡片')
+        c.ok('日均' in await page.inner_text('.overview-card'), '本月概览以副标题展示日均工时')
+        kpi_fit = await page.evaluate("""() => {
+          const tiles = [...document.querySelectorAll('.overview-card .kpi-tile')];
+          return tiles.every((t) => {
+            const r = t.getBoundingClientRect();
+            const v = t.querySelector('.kpi-value');
+            return r.height > 60 && v.scrollWidth <= v.clientWidth + 1 && v.scrollHeight <= v.clientHeight + 1 && t.scrollHeight <= t.clientHeight + 1;
+          });
+        }""")
+        c.ok(kpi_fit, '本月概览卡片数值完整显示不截断')
         # 侧栏快捷入口在常规与矮视口下均可见
         links_box = await page.evaluate("""() => {
           const el = document.querySelector('#sidebar-links');
@@ -232,15 +241,10 @@ async def run(url, args, data_dir=None):
         c.eq(await page.locator('.record-editor-modal').count(), 0, '未来日期不会打开记录编辑弹窗')
         await page.click('[data-cal-today]')
         await page.wait_for_timeout(300)
-        # 左下角「计算口径」与「关于」分离
-        c.eq(await page.locator('#sidebar-rules').count(), 1, '左下角提供独立「计算口径」入口')
-        c.eq(await page.locator('#sidebar-about').count(), 1, '左下角提供独立「关于」入口')
-        c.ok('计算口径' in await page.inner_text('#sidebar-rules') and '关于' in await page.inner_text('#sidebar-about') and '计算口径' not in await page.inner_text('#sidebar-about'), '计算口径与关于入口文案分离')
-        await page.click('#sidebar-rules')
-        await page.wait_for_selector('.modal')
-        c.eq(await page.locator('.calc-sheet-item').count(), 8, '计算口径入口打开 8 条口径说明')
-        await page.click('.modal [data-modal-close]')
-        await wait_until(lambda: Then(lambda: page.locator('.modal').count(), lambda n: n == 0), desc='rules modal closed')
+        # 左下角只保留「关于」，计算口径入口收进关于弹窗
+        c.eq(await page.locator('#sidebar-rules').count(), 0, '左下角已移除独立「计算口径」入口')
+        c.eq(await page.locator('#sidebar-about').count(), 1, '左下角保留独立「关于」入口')
+        c.ok('关于' in await page.inner_text('#sidebar-about') and '计算口径' not in await page.inner_text('#sidebar-about'), '左下角入口仅显示关于')
         await page.click('#sidebar-about')
         await page.wait_for_selector('.about-modal')
         about_txt = await page.inner_text('.about-modal')
@@ -248,7 +252,7 @@ async def run(url, args, data_dir=None):
         c.ok('关于考勤统计助手' in about_txt and f'版本 {app_ver}' in about_txt and 'MIT-NC' in about_txt and 'GitHub' in about_txt, '关于弹窗展示版本、协议与仓库入口', about_txt[:80].replace('\n', ' '))
         await page.click('.about-modal [data-about-rules]')
         await page.wait_for_selector('.calc-sheet-item')
-        c.eq(await page.locator('.calc-sheet-item').count(), 8, '关于弹窗可跳转到计算口径')
+        c.eq(await page.locator('.calc-sheet-item').count(), 8, '关于弹窗内可打开 8 条计算口径')
         await page.click('.modal [data-modal-close]')
         await wait_until(lambda: Then(lambda: page.locator('.modal').count(), lambda n: n == 0), desc='about modal closed')
         bad_units = await page.evaluate(r"""() => (document.body.innerText.match(/\d+(?:\.\d+)?\s*[hm]\b/g) || []).slice(0, 5)""")
@@ -281,6 +285,14 @@ async def run(url, args, data_dir=None):
         c.ok('8 小时 20 分钟' in calc_text, '实际工时 = 下班 − 上班 − 休息（8 小时 20 分钟）', calc_text[:120].replace('\n', ' '))
         c.eq((await page.inner_text('.calc-rec-time')).strip(), '18:20', '推荐下班 = 上班 + 标准工时 + 休息（09:20 → 18:20）')
         c.ok('阈值' in calc_text, '未达加班阈值时给出说明')
+        await page.click('.record-editor-modal details.disclosure summary')
+        await page.wait_for_timeout(250)
+        ed_break = await page.evaluate("""() => ({
+          groups: [...document.querySelectorAll('.record-editor-modal .break-group .field-label:first-child')].map((e) => e.textContent.trim()),
+          b2: document.querySelectorAll('.record-editor-modal [data-f="break2Start"], .record-editor-modal [data-f="break2End"]').length,
+          b1: document.querySelectorAll('.record-editor-modal [data-f="breakStart"], .record-editor-modal [data-f="breakEnd"]').length,
+        })""")
+        c.ok(ed_break['b1'] == 2 and ed_break['b2'] == 2 and any('休息时段 2' in g for g in ed_break['groups']), '添加工时弹窗展示休息时段 1 与休息时段 2', ed_break)
         await shot(page, '04-record-editor.png')
         await page.click('.record-editor-modal [data-act="save"]')
         await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='editor closed')
@@ -733,6 +745,26 @@ async def run(url, args, data_dir=None):
         await page.click('[data-toggle="break2ot"]')
         await page.wait_for_timeout(350)
         c.eq(await page.evaluate('window.__attendance.settings.work.break2AfterOvertime'), False, '关闭第二休息后算加班开关')
+
+        # 时间输入框：点击任意位置即可唤起时间选择器（原生仅右侧图标可唤起）
+        await page.evaluate("""() => {
+          window.__pickerCalls = 0;
+          const orig = HTMLInputElement.prototype.showPicker;
+          HTMLInputElement.prototype.showPicker = function (...args) {
+            window.__pickerCalls += 1;
+            try { return orig.apply(this, args); } catch { return undefined; }
+          };
+        }""")
+        start_box = await page.locator('[data-rule-field="start"]').bounding_box()
+        await page.mouse.click(start_box['x'] + 10, start_box['y'] + start_box['height'] / 2)
+        await page.wait_for_timeout(250)
+        c.eq(await page.evaluate('window.__pickerCalls'), 1, '点击时间输入框左侧文字区域即可唤起时间选择器')
+        await page.keyboard.press('Escape')
+        await page.locator('[data-rule-field="end"]').focus()
+        await page.keyboard.press('ArrowDown')
+        await page.wait_for_timeout(200)
+        c.eq(await page.evaluate('window.__pickerCalls'), 2, '方向键同样可以唤起时间选择器')
+        await page.keyboard.press('Escape')
 
         await page.click('.settings-tab[data-tab="appearance"]')
         await page.wait_for_selector('[data-theme-choice="light"]')

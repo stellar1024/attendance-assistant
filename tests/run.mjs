@@ -260,6 +260,16 @@ test('第二休息时段：扣除两个休息时段，且可关闭「休息时�
   const sat = calc(e2, '2026-12-26', { clockIn: '09:00', clockOut: '20:00' });
   eq(sat.overtime, 570);
   eq(sat.status, 'overtime');
+
+  // 单条记录可覆盖第二休息时段：全局关闭时，记录自身仍按 17:00–17:30 扣除并跳过
+  const { engine: e3 } = makeEngine({ work: { break2Enabled: false } });
+  const r3 = calc(e3, '2026-12-24', { clockIn: '09:00', clockOut: '20:00', break2Start: '17:00', break2End: '17:30' });
+  eq(r3.worked, 570);
+  eq(r3.breakMinutes, 90);
+  const r3rec = calc(e3, '2026-12-24', { clockIn: '09:00', clockOut: '18:30', break2Start: '17:00', break2End: '17:30' });
+  eq(r3rec.worked, 480);
+  eq(r3rec.breakMinutes, 90);
+  eq(e3.recommendedEnd({ date: '2026-12-24', clockIn: '09:00', break2Start: '17:00', break2End: '17:30' }), 1080);
 });
 
 test('请假：全天病假不记缺勤，应出勤为 0', () => {
@@ -716,7 +726,7 @@ section('设置归一化 / 备份校验');
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.0.5');
+  eq(APP_VERSION, '1.0.6');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '09:00', end: '18:00', flexEnd: '09:30', breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',

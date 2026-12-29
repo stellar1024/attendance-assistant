@@ -164,8 +164,7 @@ export function renderTools(ctx) {
             </div>
             <div data-reminder-area>${reminderListHtml()}</div>
             <div class="browser-row">
-              ${icon('monitor', 15)}
-              <span class="browser-row-label">${t('tools.browserNotify')}</span>
+              <div class="browser-row-head">${icon('monitor', 15)}<span class="browser-row-label">${t('tools.browserNotify')}</span></div>
               <div class="browser-row-main" data-browser-main data-perm="${perm}">${browserRowMainHtml(perm)}</div>
             </div>
           </section>`;
@@ -190,21 +189,23 @@ export function renderTools(ctx) {
                 ${[5, 10, 15, 30].map((m) => `<button type="button" class="preset-chip ${cdCanEdit && cdMin === m && cdSec === 0 ? 'active' : ''}" data-cd-preset="${m}" ${cdCanEdit ? '' : 'disabled'}>${m} ${t('tools.minutes')}</button>`).join('')}
               </div>
             </div>
-            <div class="cd-inputs">
-              <label class="field cd-num">
-                <span class="field-label">${t('tools.minutes')}</span>
-                <input type="number" class="input" data-cd-min min="0" max="1440" step="1" value="${cdMin}" ${cdCanEdit ? '' : 'disabled'}>
-              </label>
-              <span class="cd-colon">:</span>
-              <label class="field cd-num">
-                <span class="field-label">${t('tools.seconds')}</span>
-                <input type="number" class="input" data-cd-sec min="0" max="59" step="1" value="${String(cdSec).padStart(2, '0')}" ${cdCanEdit ? '' : 'disabled'}>
+            <div class="cd-config">
+              <div class="cd-inputs">
+                <label class="field cd-num">
+                  <span class="field-label">${t('tools.minutes')}</span>
+                  <input type="number" class="input" data-cd-min min="0" max="1440" step="1" value="${cdMin}" ${cdCanEdit ? '' : 'disabled'}>
+                </label>
+                <span class="cd-colon">:</span>
+                <label class="field cd-num">
+                  <span class="field-label">${t('tools.seconds')}</span>
+                  <input type="number" class="input" data-cd-sec min="0" max="59" step="1" value="${String(cdSec).padStart(2, '0')}" ${cdCanEdit ? '' : 'disabled'}>
+                </label>
+              </div>
+              <label class="field cd-label-field">
+                <span class="field-label">${t('tools.countdownLabel')}</span>
+                <input type="text" class="input" data-cd-label maxlength="40" placeholder="${escapeHtml(t('tools.countdownLabelPh'))}" value="${escapeHtml(c.label || '')}" ${c.status === 'running' ? 'disabled' : ''}>
               </label>
             </div>
-            <label class="field">
-              <span class="field-label">${t('tools.countdownLabel')}</span>
-              <input type="text" class="input" data-cd-label maxlength="40" placeholder="${escapeHtml(t('tools.countdownLabelPh'))}" value="${escapeHtml(c.label || '')}" ${c.status === 'running' ? 'disabled' : ''}>
-            </label>
             <div class="timer-buttons cd-buttons">
               <button type="button" class="btn btn-primary btn-lg" data-cd-toggle>${icon(cdToggleIcon, 18)} <span>${escapeHtml(cdToggleLabel)}</span></button>
               <button type="button" class="btn btn-ghost btn-lg" data-cd-reset>${icon('rotate', 17)} ${t('tools.reset')}</button>

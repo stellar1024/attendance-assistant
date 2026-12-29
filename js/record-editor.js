@@ -18,6 +18,8 @@ function blankRecord(date) {
     clockOut: '',
     breakStart: '',
     breakEnd: '',
+    break2Start: '',
+    break2End: '',
     leaveType: 'personal',
     leaveMode: 'full',
     leaveSegments: [],
@@ -43,9 +45,13 @@ export function openRecordEditor(ctx, opts = {}) {
   let selectedType = original.type || 'auto';
   let selectedLeaveMode = original.leaveMode || 'full';
   let segments = (original.leaveSegments || []).map((s) => ({ ...s }));
-  const hasCustomBreak = Boolean(original.breakStart && original.breakEnd);
+  const hasCustomBreak = Boolean((original.breakStart && original.breakEnd) || (original.break2Start && original.break2End));
   const settings = ctx.settings;
   const w = settings.work;
+  const breakNotes = [];
+  if (w.breakEnabled) breakNotes.push(t('editor.breakDefault', { start: w.breakStart, end: w.breakEnd }));
+  if (w.break2Enabled) breakNotes.push(t('editor.break2Default', { start: w.break2Start, end: w.break2End }));
+  const breakSummaryNote = breakNotes.length ? breakNotes.join(' · ') : t('editor.breakDisabled');
   const todayNow = ctx.now();
   const isToday = original.date === today && !existing;
 
@@ -83,18 +89,34 @@ export function openRecordEditor(ctx, opts = {}) {
         <details class="disclosure" ${hasCustomBreak ? 'open' : ''}>
           <summary>
             <span>${icon('coffee', 16)} ${t('editor.break')}</span>
-            <span class="disclosure-note">${w.breakEnabled ? escapeHtml(t('editor.breakDefault', { start: w.breakStart, end: w.breakEnd })) : escapeHtml(t('editor.breakDisabled'))}</span>
+            <span class="disclosure-note">${escapeHtml(breakSummaryNote)}</span>
           </summary>
           <div class="disclosure-body">
-            <div class="form-grid two">
-              <label class="field">
-                <span class="field-label">${t('rules.breakStart')}</span>
-                <input type="time" class="input" data-f="breakStart" value="${escapeHtml(original.breakStart || '')}">
-              </label>
-              <label class="field">
-                <span class="field-label">${t('rules.breakEnd')}</span>
-                <input type="time" class="input" data-f="breakEnd" value="${escapeHtml(original.breakEnd || '')}">
-              </label>
+            <div class="break-group">
+              <span class="field-label">${t('editor.breakPeriod1')}</span>
+              <div class="form-grid two">
+                <label class="field">
+                  <span class="field-label">${t('rules.breakStart')}</span>
+                  <input type="time" class="input" data-f="breakStart" value="${escapeHtml(original.breakStart || '')}" placeholder="${escapeHtml(w.breakEnabled ? w.breakStart : '')}">
+                </label>
+                <label class="field">
+                  <span class="field-label">${t('rules.breakEnd')}</span>
+                  <input type="time" class="input" data-f="breakEnd" value="${escapeHtml(original.breakEnd || '')}" placeholder="${escapeHtml(w.breakEnabled ? w.breakEnd : '')}">
+                </label>
+              </div>
+            </div>
+            <div class="break-group">
+              <span class="field-label">${t('editor.breakPeriod2')}${w.break2Enabled ? '' : ` <span class="muted">(${t('editor.break2Disabled')})</span>`}</span>
+              <div class="form-grid two">
+                <label class="field">
+                  <span class="field-label">${t('rules.break2Start')}</span>
+                  <input type="time" class="input" data-f="break2Start" value="${escapeHtml(original.break2Start || '')}" placeholder="${escapeHtml(w.break2Enabled ? w.break2Start : '')}">
+                </label>
+                <label class="field">
+                  <span class="field-label">${t('rules.break2End')}</span>
+                  <input type="time" class="input" data-f="break2End" value="${escapeHtml(original.break2End || '')}" placeholder="${escapeHtml(w.break2Enabled ? w.break2End : '')}">
+                </label>
+              </div>
             </div>
             <p class="field-hint">${t('editor.breakOverrideHint')}</p>
           </div>
@@ -169,6 +191,8 @@ export function openRecordEditor(ctx, opts = {}) {
       clockOut: val('clockOut'),
       breakStart: val('breakStart'),
       breakEnd: val('breakEnd'),
+      break2Start: val('break2Start'),
+      break2End: val('break2End'),
       leaveType: val('leaveType') || 'personal',
       leaveMode: selectedLeaveMode,
       leaveSegments: segments.map((s) => ({ start: s.start, end: s.end })),
@@ -372,6 +396,9 @@ export function openRecordEditor(ctx, opts = {}) {
     const bs = timeToMinutes(cand.breakStart);
     const be = timeToMinutes(cand.breakEnd);
     if ((cand.breakStart || cand.breakEnd) && (bs === null || be === null || be <= bs)) return t('editor.invalidTime');
+    const bs2 = timeToMinutes(cand.break2Start);
+    const be2 = timeToMinutes(cand.break2End);
+    if ((cand.break2Start || cand.break2End) && (bs2 === null || be2 === null || be2 <= bs2)) return t('editor.invalidTime');
     if (cand.type === 'leave' && cand.leaveMode === 'custom') {
       if (!cand.leaveSegments.length) return t('editor.invalidLeave');
       for (const s of cand.leaveSegments) {
@@ -395,6 +422,8 @@ export function openRecordEditor(ctx, opts = {}) {
       clockOut: cand.clockOut || '',
       breakStart: cand.type === 'leave' || true ? (cand.breakStart || '') : '',
       breakEnd: cand.breakEnd || '',
+      break2Start: cand.break2Start || '',
+      break2End: cand.break2End || '',
       leaveType: cand.leaveType || 'personal',
       leaveMode: cand.leaveMode || 'full',
       leaveSegments: cand.leaveMode === 'custom' ? cand.leaveSegments.map((s) => ({ start: s.start, end: s.end })) : (cand.type === 'leave' ? cand.leaveSegments.map((s) => ({ start: s.start, end: s.end })) : []),

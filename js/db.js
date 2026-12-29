@@ -115,7 +115,7 @@ export function buildBackupPayload(settings, records) {
   return {
     app: 'attendance-assistant',
     schema: 1,
-    appVersion: '1.0.5',
+    appVersion: '1.0.6',
     exportedAt: new Date().toISOString(),
     settings,
     records,
@@ -141,6 +141,8 @@ export function validateBackup(raw) {
       clockOut: typeof r.clockOut === 'string' ? r.clockOut : '',
       breakStart: typeof r.breakStart === 'string' ? r.breakStart : '',
       breakEnd: typeof r.breakEnd === 'string' ? r.breakEnd : '',
+      break2Start: typeof r.break2Start === 'string' ? r.break2Start : '',
+      break2End: typeof r.break2End === 'string' ? r.break2End : '',
       leaveType: r.leaveType || 'personal',
       leaveMode: ['full', 'am', 'pm', 'custom'].includes(r.leaveMode) ? r.leaveMode : 'full',
       leaveSegments: Array.isArray(r.leaveSegments)

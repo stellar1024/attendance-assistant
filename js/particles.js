@@ -1,7 +1,7 @@
 /**
  * 全局粒子动效背景
  * - 固定铺满视口的轻量 canvas，位于所有界面内容之下
- * - 粒子缓慢漂浮、邻近连线，随鼠标靠近产生柔和排斥并连向指针
+ * - 粒子大小不一、持续缓慢漂浮并沿曲线漂移，邻近连线；随鼠标靠近产生排斥并连向指针
  * - 跟随主题色；尊重 prefers-reduced-motion；页面隐藏时暂停
  */
 
@@ -12,9 +12,9 @@ export function initParticles() {
   if (!ctx) return null;
 
   const reduceQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  const LINK_DIST = 130;
-  const MOUSE_RADIUS = 170;
-  const MOUSE_FORCE = 0.26;
+  const LINK_DIST = 150;
+  const MOUSE_RADIUS = 180;
+  const MOUSE_FORCE = 1.7;
 
   let width = 0;
   let height = 0;
@@ -35,23 +35,31 @@ export function initParticles() {
 
   function particleCount() {
     const area = width * height;
-    if (area < 420000) return 26;
-    if (area < 900000) return 38;
-    if (area < 1500000) return 52;
-    return 64;
+    return Math.max(76, Math.min(200, Math.round(area / 8500)));
   }
 
   function seed() {
     const count = particleCount();
-    particles = Array.from({ length: count }, () => ({
-      x: Math.random() * width,
-      y: Math.random() * height,
-      vx: (Math.random() - 0.5) * 0.26,
-      vy: (Math.random() - 0.5) * 0.26,
-      r: 1.4 + Math.random() * 2.4,
-      phase: Math.random() * Math.PI * 2,
-      tone: Math.random() < 0.72 ? 0 : 1,
-    }));
+    particles = Array.from({ length: count }, () => {
+      /* 幂分布：多数是小粒子，少数明显偏大，形成层次感 */
+      const r = 0.8 + Math.pow(Math.random(), 2) * 5;
+      /* 小粒子漂得快一点，大粒子更沉稳 */
+      const baseSpeed = (1.0 - Math.min(0.5, r * 0.075)) * (0.75 + Math.random() * 0.65);
+      const angle = Math.random() * Math.PI * 2;
+      return {
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r,
+        bvx: Math.cos(angle) * baseSpeed,
+        bvy: Math.sin(angle) * baseSpeed,
+        vx: 0,
+        vy: 0,
+        turn: (Math.random() - 0.5) * 0.009,
+        phase: Math.random() * Math.PI * 2,
+        pulseSpeed: 0.008 + Math.random() * 0.014,
+        tone: Math.random() < 0.68 ? 0 : 1,
+      };
+    });
   }
 
   function resize() {
@@ -68,13 +76,17 @@ export function initParticles() {
     if (reduceQuery?.matches) drawStatic();
   }
 
+  function alphaFor(p, pulse) {
+    return (0.26 + Math.min(0.24, p.r * 0.055)) * pulse;
+  }
+
   function drawStatic() {
     ctx.clearRect(0, 0, width, height);
     for (const p of particles) {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fillStyle = p.tone === 0 ? accent : ink;
-      ctx.globalAlpha = 0.34;
+      ctx.globalAlpha = alphaFor(p, 1);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -103,21 +115,28 @@ export function initParticles() {
     }
 
     for (const p of particles) {
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      /* 阻尼让粒子回到缓慢漂浮的基线，避免被鼠标推飞 */
-      p.vx *= 0.988;
-      p.vy *= 0.988;
-      const base = 0.22;
-      if (Math.abs(p.vx) < 0.02) p.vx += (Math.random() - 0.5) * 0.01;
-      if (Math.abs(p.vy) < 0.02) p.vy += (Math.random() - 0.5) * 0.01;
-      p.vx = Math.max(-base * 3, Math.min(base * 3, p.vx));
-      p.vy = Math.max(-base * 3, Math.min(base * 3, p.vy));
-      if (p.x < -12) p.x = width + 12;
-      else if (p.x > width + 12) p.x = -12;
-      if (p.y < -12) p.y = height + 12;
-      else if (p.y > height + 12) p.y = -12;
-      p.phase += 0.012 * dt;
+      /* 沿基础方向缓慢转弯，形成自然的曲线漂移 */
+      const cos = Math.cos(p.turn * dt);
+      const sin = Math.sin(p.turn * dt);
+      const nvx = p.bvx * cos - p.bvy * sin;
+      const nvy = p.bvx * sin + p.bvy * cos;
+      p.bvx = nvx;
+      p.bvy = nvy;
+
+      p.x += (p.bvx + p.vx) * dt;
+      p.y += (p.bvy + p.vy) * dt;
+      /* 鼠标推力带来的附加速度逐渐衰减，基础漂移保持不变 */
+      p.vx -= p.vx * 0.045 * dt;
+      p.vy -= p.vy * 0.045 * dt;
+      p.vx = Math.max(-3, Math.min(3, p.vx));
+      p.vy = Math.max(-3, Math.min(3, p.vy));
+
+      const margin = 20;
+      if (p.x < -margin) p.x = width + margin;
+      else if (p.x > width + margin) p.x = -margin;
+      if (p.y < -margin) p.y = height + margin;
+      else if (p.y > height + margin) p.y = -margin;
+      p.phase += p.pulseSpeed * dt;
     }
 
     /* 粒子之间的连线 */
@@ -131,7 +150,7 @@ export function initParticles() {
         const dist = Math.hypot(dx, dy);
         if (dist < LINK_DIST) {
           ctx.strokeStyle = accent;
-          ctx.globalAlpha = (1 - dist / LINK_DIST) * 0.22;
+          ctx.globalAlpha = (1 - dist / LINK_DIST) * 0.26;
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(b.x, b.y);
@@ -145,7 +164,7 @@ export function initParticles() {
         const dist = Math.hypot(dx, dy);
         if (dist < MOUSE_RADIUS) {
           ctx.strokeStyle = accent;
-          ctx.globalAlpha = (1 - dist / MOUSE_RADIUS) * 0.34;
+          ctx.globalAlpha = (1 - dist / MOUSE_RADIUS) * 0.42;
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(pointer.x, pointer.y);
@@ -154,13 +173,13 @@ export function initParticles() {
       }
     }
 
-    /* 粒子本体 */
+    /* 粒子本体：呼吸缩放 + 大小对应不同透明度 */
     for (const p of particles) {
-      const pulse = 0.85 + Math.sin(p.phase) * 0.15;
+      const pulse = 0.78 + Math.sin(p.phase) * 0.22;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r * pulse, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, Math.max(0.4, p.r * pulse), 0, Math.PI * 2);
       ctx.fillStyle = p.tone === 0 ? accent : ink;
-      ctx.globalAlpha = (p.tone === 0 ? 0.42 : 0.28) * pulse;
+      ctx.globalAlpha = alphaFor(p, pulse);
       ctx.fill();
     }
     ctx.globalAlpha = 1;

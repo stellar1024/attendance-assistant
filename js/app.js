@@ -529,7 +529,6 @@ function bindShell() {
   });
   els.sidebarLinksManage?.addEventListener('click', () => { closeSidebar(); ctx.navigate('#/settings/links'); });
   els.sidebarLinks?.addEventListener('click', (e) => { if (e.target.closest('a')) closeSidebar(); });
-  els.sidebarRules?.addEventListener('click', () => { closeSidebar(); openCalcSheet(); });
   els.sidebarAbout?.addEventListener('click', () => { closeSidebar(); openAboutSheet(); });
 
   els.svcChip.addEventListener('click', () => ctx.navigate('#/settings/notify'));
@@ -579,6 +578,27 @@ function bindWindow() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && els.sidebar.classList.contains('open')) closeSidebar();
+  });
+
+  /* 时间输入框：原生只在点击右侧图标时弹出选择器，这里让点击输入框任意位置都能唤起 */
+  const openTimePicker = (input) => {
+    if (!input || input.disabled || input.readOnly) return false;
+    if (typeof input.showPicker !== 'function') return false;
+    try {
+      input.showPicker();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  document.addEventListener('click', (e) => {
+    const input = e.target?.closest?.('input[type="time"]');
+    if (input) openTimePicker(input);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'ArrowDown') return;
+    const input = e.target?.closest?.('input[type="time"]');
+    if (input && openTimePicker(input)) e.preventDefault();
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -1019,7 +1039,6 @@ function cacheEls() {
   els.quickAdd = document.getElementById('quick-add');
   els.sidebarLinks = document.getElementById('sidebar-links');
   els.sidebarLinksManage = document.getElementById('sidebar-links-manage');
-  els.sidebarRules = document.getElementById('sidebar-rules');
   els.sidebarAbout = document.getElementById('sidebar-about');
   els.pageTitle = document.getElementById('page-title');
   els.topbar = document.getElementById('topbar');

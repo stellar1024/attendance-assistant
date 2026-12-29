@@ -284,12 +284,23 @@ export function createEngine(settings) {
     return defaultBreak;
   }
 
-  /** 全部休息时段（记录覆盖的午休 + 全局休息时段2），用于扣除与推荐下班跳过 */
+  /** 第二个休息时段：记录可单独覆盖，否则跟随全局设置 */
+  function getBreak2Interval(record) {
+    if (record) {
+      const rs = timeToMinutes(record.break2Start);
+      const re = timeToMinutes(record.break2End);
+      if (rs !== null && re !== null && re > rs) return [rs, re];
+    }
+    return defaultBreak2;
+  }
+
+  /** 全部休息时段（午休 + 第二休息时段），用于扣除与推荐下班跳过 */
   function getBreakIntervals(record) {
     const list = [];
     const b1 = getBreakInterval(record);
     if (b1) list.push(b1);
-    if (defaultBreak2) list.push(defaultBreak2);
+    const b2 = getBreak2Interval(record);
+    if (b2) list.push(b2);
     return list;
   }
 
@@ -435,8 +446,9 @@ export function createEngine(settings) {
       if (scheduled) {
         // 休息时段2之后上班是否算加班：开关关闭时，加班基数只统计到休息时段2开始之前
         let otWorked = worked;
-        if (!break2AfterOvertime && defaultBreak2) {
-          const capEnd = defaultBreak2[0];
+        const b2Cap = getBreak2Interval(record);
+        if (!break2AfterOvertime && b2Cap) {
+          const capEnd = b2Cap[0];
           const presenceCap = Math.max(0, Math.min(outMin, capEnd) - inMin);
           const deductionCap = overlapUnion(deductionIntervals, inMin, Math.min(outMin, capEnd));
           otWorked = Math.max(0, presenceCap - deductionCap);
@@ -559,6 +571,8 @@ export function createEngine(settings) {
       clockOut: record?.clockOut || '',
       breakStart: record?.breakStart || (breakEnabled ? w.breakStart : ''),
       breakEnd: record?.breakEnd || (breakEnabled ? w.breakEnd : ''),
+      break2Start: record?.break2Start || (break2Enabled ? w.break2Start : ''),
+      break2End: record?.break2End || (break2Enabled ? w.break2End : ''),
       source: record?.source || null,
       note: record?.note || '',
       leaveSegments: isLeave ? cloneLeaveSegments(record) : [],

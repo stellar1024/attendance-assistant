@@ -513,6 +513,8 @@ html[data-theme="dark"] .text-btn { color: var(--accent-2); }
 .input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus); }
 .input:disabled { opacity: 0.55; background: var(--card-2); cursor: not-allowed; }
 .input-time { font-variant-numeric: tabular-nums; }
+input[type="time"] { cursor: pointer; }
+input[type="time"]::-webkit-calendar-picker-indicator { cursor: pointer; }
 .textarea { height: auto; min-height: 66px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
 .select {
   appearance: none; -webkit-appearance: none; padding-right: 34px; cursor: pointer;
