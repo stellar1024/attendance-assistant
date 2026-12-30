@@ -664,6 +664,55 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
 .w60 { width: 60%; }
 .w80 { width: 80%; }
 .theme-name { display: flex; align-items: center; gap: 6px; padding: 0 2px 2px; font-size: 12.5px; font-weight: 650; color: var(--ink); }
+.theme-desc { padding: 0 2px 2px; font-size: 11px; color: var(--ink-3); line-height: 1.45; }
+
+/* 主体色选择器 */
+.accent-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.accent-option {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 7px;
+  padding: 13px 14px; text-align: left;
+  border-radius: 15px; border: 1.5px solid var(--line); background: var(--card);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+.accent-option:hover { border-color: var(--line-2); transform: translateY(-1px); }
+.accent-option.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.accent-dot {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 50%; color: #fff;
+}
+.accent-dot svg { width: 14px; height: 14px; }
+.ad-jade { background: #176b57; }
+.ad-blue { background: #2563c9; }
+.ad-violet { background: #6d55c9; }
+.ad-amber { background: #c2791b; }
+.ad-rose { background: #c2415c; }
+.ad-slate { background: #4a5568; }
+.accent-option-name { font-size: 12.5px; font-weight: 650; color: var(--ink); }
+.accent-option-desc { font-size: 11px; color: var(--ink-3); line-height: 1.45; }
+
+/* 侧栏风格预览 */
+.sidebar-preview { display: flex; height: 86px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--card-2); }
+.sp-side {
+  display: flex; flex-direction: column; gap: 6px; padding: 9px 7px; background: var(--sidebar);
+  border-right: 1px solid var(--line);
+}
+.sp-logo { display: block; width: 16px; height: 16px; border-radius: 5px; background: var(--accent); flex: none; margin-bottom: 3px; }
+.sp-side .sp-line { height: 7px; }
+.sp-main { flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 10px 8px; }
+.sp-side .sp-line, .sp-main .sp-line { display: block; border-radius: 3px; background: var(--line-2); }
+.sp-main .sp-block { display: block; height: 24px; border-radius: 6px; background: var(--accent-soft-2); }
+.w45 { width: 45%; }
+.w55 { width: 55%; }
+.w70 { width: 70%; }
+/* 紧凑：侧栏更窄、行更矮 */
+.sp-compact .sp-side { width: 30%; padding: 7px 5px; gap: 3px; }
+.sp-compact .sp-side .sp-line { height: 5px; }
+.sp-compact .sp-logo { width: 12px; height: 12px; border-radius: 4px; margin-bottom: 2px; }
+/* 卡片：导航项变胶囊卡片，激活态主色浅底 */
+.sp-card .sp-side { width: 38%; gap: 5px; }
+.sp-card .sp-side .sp-line { height: 9px; border-radius: 5px; background: var(--accent-soft-2); }
+.sp-card .sp-side .sp-line.w70 { background: var(--accent); opacity: 0.55; }
+
 .lang-seg { width: 220px; max-width: 100%; flex: none; }
 .lang-seg .seg-btn { width: 100%; }
 
@@ -759,6 +808,15 @@ html[data-theme="dark"] .logo-option-tag { color: var(--accent-2); }
   padding: 2px 0 8px; font-size: 12px; color: var(--ink-3); text-align: center;
 }
 .about-line a { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+
+/* 关于页（独立路由视图） */
+.view-about { display: flex; flex-direction: column; gap: 18px; max-width: 720px; }
+.about-card { padding: 22px; }
+.about-card .sc-title { margin-bottom: 4px; }
+.about-card .sc-sub { margin-bottom: 14px; }
+.about-mark-lg { display: inline-flex; }
+.about-name-lg { font-size: 20px; }
+.about-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 
 /* 通知服务 */
 .how-list { display: flex; flex-direction: column; gap: 12px; }

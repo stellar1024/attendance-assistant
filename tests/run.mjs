@@ -31,6 +31,7 @@ import {
   quickLinkDisplayName, quickLinkColor,
   SCENE_TEMPLATES, SCENE_TEMPLATE_IDS, getSceneTemplate, applySceneTemplate,
   SNAPSHOT_MAX_COUNT, SNAPSHOT_MAX_BYTES,
+  ACCENT_IDS, SIDEBAR_STYLE_IDS,
 } from '../js/defaults.js';
 import {
   LOGO_PRESETS, LOGO_PRESET_IDS, getLogoPreset, brandMark, brandFavicon, logoPresetDataUrl, BRAND_FAVICON,
@@ -935,7 +936,7 @@ test('表格导入映射字段集合固定', () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.2.0');
+  eq(APP_VERSION, '1.3.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -952,8 +953,21 @@ test('默认设置包含完整规则与内置节假日', () => {
   eq(s.localServiceUrl, 'http://127.0.0.1:47821');
   eq(s.sceneTemplate, null);
   eq(s.snapshotAuto, true);
+  eq(s.accentScheme, 'jade');
+  eq(s.sidebarStyle, 'classic');
   ok(validTime('09:00') && validTime('23:59'));
   ok(!validTime('24:00') && !validTime('9:00') && !validTime('') && !validTime(null));
+});
+
+test('主体色与侧栏风格：归一化只接受预置项', () => {
+  eq(ACCENT_IDS, ['jade', 'blue', 'violet', 'amber', 'rose', 'slate']);
+  eq(SIDEBAR_STYLE_IDS, ['classic', 'compact', 'card']);
+  const s1 = normalizeSettings({ accentScheme: 'rose', sidebarStyle: 'compact' });
+  eq(s1.accentScheme, 'rose');
+  eq(s1.sidebarStyle, 'compact');
+  const s2 = normalizeSettings({ accentScheme: 'neon', sidebarStyle: 'fancy' });
+  eq(s2.accentScheme, 'jade');
+  eq(s2.sidebarStyle, 'classic');
 });
 
 test('场景模板：4 套定义完整，套用后只改 work 规则', () => {

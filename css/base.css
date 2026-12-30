@@ -139,6 +139,121 @@ html[data-theme="dark"] {
   color-scheme: dark;
 }
 
+/* --------------------------- 主体色（预置配色组） ---------------------------
+   选择后在 <html data-accent="…"> 上生效；jade 与 :root 默认一致，无需覆盖。
+   每组同时定义浅色与深色（html[data-theme="dark"][data-accent="…"]）。 */
+html[data-accent="blue"] {
+  --brand: #16305c; --brand-2: #1c3f75;
+  --accent: #2563c9; --accent-2: #1d4fa8; --on-accent: #ffffff;
+  --accent-soft: rgba(37, 99, 201, 0.1); --accent-soft-2: rgba(37, 99, 201, 0.16);
+  --focus: 0 0 0 3px rgba(37, 99, 201, 0.26);
+  --ring-track: rgba(22, 48, 92, 0.1);
+  --hero-bg: linear-gradient(140deg, #12294e 0%, #173561 48%, #1d4276 100%);
+  --page-bg-glow: radial-gradient(1100px 520px at 88% -10%, rgba(37, 99, 201, 0.07), transparent 62%);
+}
+html[data-theme="dark"][data-accent="blue"] {
+  --brand: #12294e; --brand-2: #173561;
+  --accent: #6ea8f2; --accent-2: #88b6f5; --on-accent: #071827;
+  --accent-soft: rgba(110, 168, 242, 0.14); --accent-soft-2: rgba(110, 168, 242, 0.22);
+  --focus: 0 0 0 3px rgba(110, 168, 242, 0.32);
+  --hero-bg: linear-gradient(140deg, #0e213f 0%, #12294e 50%, #173361 100%);
+  --page-bg-glow: radial-gradient(1100px 520px at 88% -10%, rgba(110, 168, 242, 0.08), transparent 62%);
+}
+html[data-accent="violet"] {
+  --brand: #2e2352; --brand-2: #3a2d66;
+  --accent: #6d55c9; --accent-2: #5b44b2; --on-accent: #ffffff;
+  --accent-soft: rgba(109, 85, 201, 0.1); --accent-soft-2: rgba(109, 85, 201, 0.16);
+  --focus: 0 0 0 3px rgba(109, 85, 201, 0.26);
+  --ring-track: rgba(46, 35, 82, 0.1);
+  --hero-bg: linear-gradient(140deg, #251c44 0%, #2d2352 48%, #372b63 100%);
+  --page-bg-glow: radial-gradient(1100px 520px at 88% -10%, rgba(109, 85, 201, 0.08), transparent 62%);
+}
+html[data-theme="dark"][data-accent="violet"] {
+  --brand: #221a3e; --brand-2: #2d2352;
+  --accent: #a78bfa; --accent-2: #b7a4fb; --on-accent: #14092e;
+  --accent-soft: rgba(167, 139, 250, 0.15); --accent-soft-2: rgba(167, 139, 250, 0.23);
+  --focus: 0 0 0 3px rgba(167, 139, 250, 0.32);
+  --hero-bg: linear-gradient(140deg, #1b1432 0%, #221a3e 50%, #2a2150 100%);
+  --page-bg-glow: radial-gradient(1100px 520px at 88% -10%, rgba(167, 139, 250, 0.08), transparent 62%);
+}
+html[data-accent="amber"] {
+  --brand: #4a3212; --brand-2: #5c3f17;
+  --accent: #c2791b; --accent-2: #a86512; --on-accent: #ffffff;
+  --accent-soft: rgba(194, 121, 27, 0.1); --accent-soft-2: rgba(194, 121, 27, 0.16);
+  --focus: 0 0 0 3px rgba(194, 121, 27, 0.26);
+  --ring-track: rgba(74, 50, 18, 0.1);
+  --hero-bg: linear-gradient(140deg, #3d290f 0%, #4a3212 48%, #5a3d17 100%);
+  --page-bg-glow: radial-gradient(1100px 520px at 88% -10%, rgba(194, 121, 27, 0.08), transparent 62%);
+}
+html[data-theme="dark"][data-accent="amber"] {
+  --brand: #3a2810; --brand-2: #4a3212;
+  --accent: #eda94f; --accent-2: #f2bc72; --on-accent: #261703;
+  --accent-soft: rgba(237, 169, 79, 0.15); --accent-soft-2: rgba(237, 169, 79, 0.23);
+  --focus: 0 0 0 3px rgba(237, 169, 79, 0.32);
+  --hero-bg: linear-gradient(140deg, #2d1f0c 0%, #3a2810 50%, #473115 100%);
+  --page-bg-glow: radial-gradient(1100px 520px at 88% -10%, rgba(237, 169, 79, 0.08), transparent 62%);
+}
+html[data-accent="rose"] {
+  --brand: #4a1b28; --brand-2: #5c2231;
+  --accent: #c2415c; --accent-2: #a8334c; --on-accent: #ffffff;
+  --accent-soft: rgba(194, 65, 92, 0.1); --accent-soft-2: rgba(194, 65, 92, 0.16);
+  --focus: 0 0 0 3px rgba(194, 65, 92, 0.26);
+  --ring-track: rgba(74, 27, 40, 0.1);
+  --hero-bg: linear-gradient(140deg, #3d1521 0%, #4a1b28 48%, #5a2231 100%);
+  --page-bg-glow: radial-gradient(1100px 520px at 88% -10%, rgba(194, 65, 92, 0.07), transparent 62%);
+}
+html[data-theme="dark"][data-accent="rose"] {
+  --brand: #3a1622; --brand-2: #4a1b28;
+  --accent: #ee7d94; --accent-2: #f294a6; --on-accent: #2a0713;
+  --accent-soft: rgba(238, 125, 148, 0.15); --accent-soft-2: rgba(238, 125, 148, 0.23);
+  --focus: 0 0 0 3px rgba(238, 125, 148, 0.32);
+  --hero-bg: linear-gradient(140deg, #2d111a 0%, #3a1622 50%, #471b2b 100%);
+  --page-bg-glow: radial-gradient(1100px 520px at 88% -10%, rgba(238, 125, 148, 0.08), transparent 62%);
+}
+html[data-accent="slate"] {
+  --brand: #2a3140; --brand-2: #343c4d;
+  --accent: #4a5568; --accent-2: #3a4353; --on-accent: #ffffff;
+  --accent-soft: rgba(74, 85, 104, 0.1); --accent-soft-2: rgba(74, 85, 104, 0.16);
+  --focus: 0 0 0 3px rgba(74, 85, 104, 0.26);
+  --ring-track: rgba(42, 49, 64, 0.1);
+  --hero-bg: linear-gradient(140deg, #232936 0%, #2a3140 48%, #333b4b 100%);
+  --page-bg-glow: radial-gradient(1100px 520px at 88% -10%, rgba(74, 85, 104, 0.07), transparent 62%);
+}
+html[data-theme="dark"][data-accent="slate"] {
+  --brand: #242b38; --brand-2: #2e3644;
+  --accent: #96a0b0; --accent-2: #a8b1c0; --on-accent: #12161e;
+  --accent-soft: rgba(150, 160, 176, 0.15); --accent-soft-2: rgba(150, 160, 176, 0.23);
+  --focus: 0 0 0 3px rgba(150, 160, 176, 0.32);
+  --hero-bg: linear-gradient(140deg, #1c222c 0%, #242b38 50%, #2c3442 100%);
+  --page-bg-glow: radial-gradient(1100px 520px at 88% -10%, rgba(150, 160, 176, 0.08), transparent 62%);
+}
+
+/* ------------------------------ 侧栏风格 ------------------------------
+   用一组变量驱动导航项外观；具体风格写在 html[data-sidebar-style="…"]。 */
+:root {
+  --nav-item-h: 40px;
+  --nav-gap: 2px;
+  --nav-radius: 11px;
+  --nav-pad-x: 11px;
+  --nav-font: 14px;
+}
+html[data-sidebar-style="compact"] {
+  --sidebar-w: 232px;
+  --nav-item-h: 32px;
+  --nav-gap: 1px;
+  --nav-radius: 9px;
+  --nav-pad-x: 9px;
+  --nav-font: 13px;
+}
+html[data-sidebar-style="card"] {
+  --sidebar-w: 284px;
+  --nav-item-h: 44px;
+  --nav-gap: 6px;
+  --nav-radius: 14px;
+  --nav-pad-x: 13px;
+  --nav-font: 14px;
+}
+
 /* ------------------------------- Reset ------------------------------- */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; }
@@ -253,11 +368,11 @@ html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="
 .brand-tag { font-size: 10.5px; letter-spacing: -0.005em; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sidebar .sidebar-close { display: none; }
 
-.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav { display: flex; flex-direction: column; gap: var(--nav-gap); }
 .nav-item {
   position: relative; display: flex; align-items: center; gap: 11px;
-  height: 40px; padding: 0 11px; border-radius: 11px;
-  color: var(--ink-2); font-size: 14px; font-weight: 550; letter-spacing: 0.005em;
+  height: var(--nav-item-h); padding: 0 var(--nav-pad-x); border-radius: var(--nav-radius);
+  color: var(--ink-2); font-size: var(--nav-font); font-weight: 550; letter-spacing: 0.005em;
   transition: background 0.15s ease, color 0.15s ease;
 }
 .nav-item:hover { background: var(--card-3); color: var(--ink); text-decoration: none; }
@@ -266,6 +381,24 @@ html[data-theme="dark"] .nav-item.active { background: var(--card-2); box-shadow
 .nav-item.active::before {
   content: ""; position: absolute; left: -14px; top: 11px; bottom: 11px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent);
 }
+/* 侧栏风格：紧凑 —— 更窄更矮，隐藏副标题，信息密度高 */
+html[data-sidebar-style="compact"] .sidebar { padding: 14px 10px 12px; }
+html[data-sidebar-style="compact"] .sidebar-head { padding-bottom: 12px; }
+html[data-sidebar-style="compact"] .brand-tag { display: none; }
+html[data-sidebar-style="compact"] .quick-btn { height: 30px; gap: 9px; font-size: 12.5px; border-radius: 8px; }
+html[data-sidebar-style="compact"] .nav-group-label { margin: 14px 9px 5px; }
+html[data-sidebar-style="compact"] .privacy-card { padding: 9px 10px; border-radius: 11px; }
+html[data-sidebar-style="compact"] .sidebar-foot { padding: 8px 6px 0; }
+/* 侧栏风格：卡片 —— 导航项更饱满，激活态用主色浅底卡片 */
+html[data-sidebar-style="card"] .nav-item.active { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+html[data-sidebar-style="card"] .nav-item.active .nav-ic { color: var(--accent); }
+html[data-sidebar-style="card"] .nav-item.active::before { display: none; }
+html[data-theme="dark"][data-sidebar-style="card"] .nav-item.active { background: var(--accent-soft-2); box-shadow: none; }
+html[data-sidebar-style="card"] .quick-btn { height: 40px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-sm); }
+html[data-sidebar-style="card"] .quick-btn:hover { background: var(--card-2); }
+html[data-sidebar-style="card"] .sidebar-links { gap: 4px; }
+html[data-sidebar-style="card"] .sidebar-link-item { border-radius: 12px; min-height: 36px; }
+html[data-sidebar-style="card"] .sidebar-link-empty { border-radius: 12px; }
 .nav-ic { display: inline-flex; color: var(--ink-3); transition: color 0.15s ease; }
 .nav-item:hover .nav-ic, .nav-item.active .nav-ic { color: var(--accent); }
 
@@ -805,10 +938,10 @@ html[data-theme="dark"] .toast-error { background: #a53a2c; }
   .sidebar { padding-top: 12px; padding-bottom: 10px; }
   .sidebar-head { padding-bottom: 10px; }
   .brand-tag { display: none; }
-  .nav-item { height: 36px; }
-  .nav-group-label { margin: 12px 11px 5px; }
-  .quick-btn { height: 32px; }
-  .sidebar-link-item { min-height: 30px; }
+  .nav-item { height: 32px; }
+  .nav-group-label { margin: 10px 11px 5px; }
+  .quick-btn { height: 30px; }
+  .sidebar-link-item { min-height: 28px; }
   .sidebar-spacer { min-height: 8px; }
   .privacy-card { display: none; }
   .sidebar-foot { padding-top: 8px; }

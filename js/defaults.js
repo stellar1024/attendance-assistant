@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -104,6 +104,36 @@ export function applySceneTemplate(settings, templateId) {
 }
 
 export const LINK_COLORS = ['#2F6BE0', '#1E9E83', '#D9772B', '#7C5CE0', '#C24D7A', '#0E8FA8'];
+
+/**
+ * 主体色（预置配色组）—— 覆盖 --accent / --brand / 焦点环 / Hero 渐变等一组变量。
+ * 具体色值在 css/base.css 的 html[data-accent="…"] 中定义；这里只存 id 与默认项。
+ * i18n 键：accent.<id>.name / accent.<id>.desc
+ */
+export const ACCENT_SCHEMES = [
+  { id: 'jade', name: '青竹绿' },
+  { id: 'blue', name: '深海蓝' },
+  { id: 'violet', name: '暮山紫' },
+  { id: 'amber', name: '琥珀橙' },
+  { id: 'rose', name: '胭脂红' },
+  { id: 'slate', name: '石墨灰' },
+];
+export const ACCENT_IDS = ACCENT_SCHEMES.map((x) => x.id);
+export const DEFAULT_ACCENT = 'jade';
+
+/**
+ * 侧栏风格 —— 经典（默认）/ 紧凑 / 卡片。
+ * 具体样式在 css/base.css 的 html[data-sidebar-style="…"] 中定义。
+ * i18n 键：sidebarStyle.<id>.name / sidebarStyle.<id>.desc
+ */
+export const SIDEBAR_STYLES = [
+  { id: 'classic', name: '经典' },
+  { id: 'compact', name: '紧凑' },
+  { id: 'card', name: '卡片' },
+];
+export const SIDEBAR_STYLE_IDS = SIDEBAR_STYLES.map((x) => x.id);
+export const DEFAULT_SIDEBAR_STYLE = 'classic';
+
 export const RECORD_PAGE_SIZES = [5, 10, 20, 50];
 /* 默认按「锁屏 + 提醒」「番茄钟 + 倒计时」成对排列，两列逐行等高 */
 export const TOOL_IDS = ['lock', 'reminders', 'pomodoro', 'countdown'];
@@ -182,6 +212,8 @@ export function createDefaultSettings() {
     profile: { name: '' },
     locale: 'zh',
     theme: 'system',
+    accentScheme: DEFAULT_ACCENT,
+    sidebarStyle: DEFAULT_SIDEBAR_STYLE,
     logo: null,
     logoPreset: 'classic',
     recordsPageSize: 10,
@@ -254,6 +286,8 @@ export function normalizeSettings(input = {}) {
   if (!['previous', 'none'].includes(merged.payday.adjust)) merged.payday.adjust = 'previous';
   if (!['zh', 'en'].includes(merged.locale)) merged.locale = 'zh';
   if (!['light', 'dark', 'system'].includes(merged.theme)) merged.theme = 'system';
+  if (!ACCENT_IDS.includes(merged.accentScheme)) merged.accentScheme = DEFAULT_ACCENT;
+  if (!SIDEBAR_STYLE_IDS.includes(merged.sidebarStyle)) merged.sidebarStyle = DEFAULT_SIDEBAR_STYLE;
   if (typeof merged.logo !== 'string' || !merged.logo.trim()) merged.logo = null;
   if (!LOGO_PRESET_IDS.includes(merged.logoPreset)) merged.logoPreset = 'classic';
   const pageSize = Number(merged.recordsPageSize);

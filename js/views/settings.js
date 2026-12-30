@@ -12,7 +12,7 @@ import {
 } from '../ui.js';
 import {
   clone, quickLinkDisplayName, quickLinkColor,
-  SCENE_TEMPLATES, applySceneTemplate,
+  SCENE_TEMPLATES, applySceneTemplate, ACCENT_SCHEMES, SIDEBAR_STYLES,
 } from '../defaults.js';
 import { BUILTIN_HOLIDAYS, HOLIDAY_SOURCES } from '../holidays-data.js';
 import {
@@ -575,6 +575,47 @@ export function renderSettings(ctx) {
         </section>
 
         <section class="card settings-card">
+          <div class="sc-head"><div><h2 class="sc-title">${t('appearance.accent')}</h2><p class="sc-sub">${t('appearance.accentSub')}</p></div></div>
+          <div class="sc-body">
+            <div class="accent-grid" role="radiogroup" aria-label="${escapeHtml(t('appearance.accent'))}">
+              ${ACCENT_SCHEMES.map((a) => {
+                const active = (sc.accentScheme || 'jade') === a.id;
+                return `<button type="button" class="accent-option ${active ? 'active' : ''}" data-accent-choice="${a.id}" role="radio" aria-checked="${active ? 'true' : 'false'}">
+                  <span class="accent-dot ad-${a.id}">${active ? icon('check', 14) : ''}</span>
+                  <span class="accent-option-name">${escapeHtml(t(`accent.${a.id}.name`))}</span>
+                  <span class="accent-option-desc">${escapeHtml(t(`accent.${a.id}.desc`))}</span>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+        </section>
+
+        <section class="card settings-card">
+          <div class="sc-head"><div><h2 class="sc-title">${t('appearance.sidebarStyle')}</h2><p class="sc-sub">${t('appearance.sidebarStyleSub')}</p></div></div>
+          <div class="sc-body">
+            <div class="theme-cards" role="radiogroup" aria-label="${escapeHtml(t('appearance.sidebarStyle'))}">
+              ${SIDEBAR_STYLES.map((st) => {
+                const active = (sc.sidebarStyle || 'classic') === st.id;
+                return `<button type="button" class="theme-card ${active ? 'active' : ''}" data-sidebar-style-choice="${st.id}" role="radio" aria-checked="${active ? 'true' : 'false'}">
+                  <span class="sidebar-preview sp-${st.id}">
+                    <span class="sp-side">
+                      <i class="sp-logo"></i>
+                      <i class="sp-line w70"></i>
+                      <i class="sp-line w55"></i>
+                      <i class="sp-line w60"></i>
+                      <i class="sp-line w45"></i>
+                    </span>
+                    <span class="sp-main"><i class="sp-line w60"></i><i class="sp-block"></i><i class="sp-line w80"></i></span>
+                  </span>
+                  <span class="theme-name">${icon(active ? 'checkCircle' : 'list', 16)} ${escapeHtml(t(`sidebarStyle.${st.id}.name`))}</span>
+                  <span class="theme-desc">${escapeHtml(t(`sidebarStyle.${st.id}.desc`))}</span>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+        </section>
+
+        <section class="card settings-card">
           <div class="sc-head"><div><h2 class="sc-title">${t('appearance.logo')}</h2><p class="sc-sub">${t('appearance.logoSub')}</p></div></div>
           <div class="sc-body">
             <div class="brand-preview">
@@ -617,6 +658,22 @@ export function renderSettings(ctx) {
   }
 
   async function handleAppearanceClick(btn) {
+    if (btn.dataset.accentChoice) {
+      const next = clone(ctx.settings);
+      next.accentScheme = btn.dataset.accentChoice;
+      await ctx.saveSettings(next, { shell: true });
+      toast(t('appearance.accentUpdated'), 'success');
+      ctx.refresh({ keepScroll: true });
+      return;
+    }
+    if (btn.dataset.sidebarStyleChoice) {
+      const next = clone(ctx.settings);
+      next.sidebarStyle = btn.dataset.sidebarStyleChoice;
+      await ctx.saveSettings(next, { shell: true });
+      toast(t('appearance.sidebarUpdated'), 'success');
+      ctx.refresh({ keepScroll: true });
+      return;
+    }
     if (btn.dataset.logoPreset) {
       const next = clone(ctx.settings);
       next.logo = null;

@@ -35,10 +35,11 @@ import { renderRecords } from './views/records.js';
 import { renderAnalytics } from './views/analytics.js';
 import { renderTools } from './views/tools.js';
 import { renderSettings } from './views/settings.js';
+import { renderAbout } from './views/about.js';
 import { renderReport } from './report.js';
 import { initParticles } from './particles.js';
 
-const ROUTES = ['dashboard', 'records', 'analytics', 'tools', 'settings', 'report'];
+const ROUTES = ['dashboard', 'records', 'analytics', 'tools', 'settings', 'about', 'report'];
 const SETTINGS_TABS = ['rules', 'appearance', 'links', 'data', 'notify'];
 const DEFAULT_WORK = (() => {
   const d = createDefaultSettings();
@@ -94,6 +95,9 @@ function resolvedTheme() {
 function applyTheme() {
   const resolved = resolvedTheme();
   document.documentElement.dataset.theme = resolved;
+  /* 主体色 / 侧栏风格：由设置驱动的两组外观变量 */
+  document.documentElement.dataset.accent = state.settings?.accentScheme || 'jade';
+  document.documentElement.dataset.sidebarStyle = state.settings?.sidebarStyle || 'classic';
   const meta = document.getElementById('meta-theme-color');
   if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0d0e10' : '#f4f5f7');
   const ti = document.getElementById('theme-ic');
@@ -515,6 +519,7 @@ const VIEW_RENDERERS = {
   analytics: renderAnalytics,
   tools: renderTools,
   settings: renderSettings,
+  about: renderAbout,
   report: renderReport,
 };
 
@@ -588,7 +593,7 @@ function renderView({ keepScroll = false } = {}) {
     cleanup = VIEW_RENDERERS[route.name](ctx);
   } catch (err) {
     console.error('[attendance] view render failed', err);
-    main.innerHTML = `<div class="view"><div class="card"><div class="empty"><div class="empty-title">渲染出错</div><p class="empty-sub">${escapeHtml(String(err?.message || err))}</p></div></div></div>`;
+    main.innerHTML = `<div class="view"><div class="card"><div class="empty"><div class="empty-title">${escapeHtml(t('common.renderError'))}</div><p class="empty-sub">${escapeHtml(String(err?.message || err))}</p></div></div></div>`;
   }
   if (typeof cleanup === 'function') state.cleanup = cleanup;
   window.scrollTo(0, keepScroll ? scrollY : 0);
@@ -638,7 +643,6 @@ function bindShell() {
   });
   els.sidebarLinksManage?.addEventListener('click', () => { closeSidebar(); ctx.navigate('#/settings/links'); });
   els.sidebarLinks?.addEventListener('click', (e) => { if (e.target.closest('a')) closeSidebar(); });
-  els.sidebarAbout?.addEventListener('click', () => { closeSidebar(); openAboutSheet(); });
 
   els.svcChip.addEventListener('click', () => ctx.navigate('#/settings/notify'));
 
@@ -890,48 +894,6 @@ function openCalcSheet() {
       <div class="calc-sheet-list">${items}</div>
       <p class="calc-sheet-foot">${escapeHtml(t('calc.ruleFootnote'))}</p>`,
     footer: `<button type="button" class="btn btn-primary" data-modal-close>${escapeHtml(t('common.close'))}</button>`,
-  });
-}
-
-/* ========================================================================== */
-/*                                  关于弹窗                                   */
-/* ========================================================================== */
-
-function openAboutSheet() {
-  const logoHtml = brandMark(58, {
-    logo: state.settings?.logo,
-    logoPreset: state.settings?.logoPreset,
-    rounded: 16,
-  });
-  const ctrl = openModal({
-    title: t('about.title'),
-    icon: 'info',
-    size: 'md',
-    className: 'about-modal',
-    body: `
-      <div class="about-hero">
-        <span class="about-mark">${logoHtml}</span>
-        <div class="about-hero-text">
-          <div class="about-name">${escapeHtml(t('app.name'))}</div>
-          <div class="about-tag">${escapeHtml(t('about.lead'))}</div>
-          <div class="about-version">${escapeHtml(t('app.version', { v: APP_VERSION }))}</div>
-        </div>
-      </div>
-      <p class="about-desc">${escapeHtml(t('about.desc'))}</p>
-      <div class="about-note">${icon('shieldCheck', 16)}<span>${escapeHtml(t('about.privacy'))}</span></div>
-      <div class="about-meta">
-        <span class="about-chip">${escapeHtml(t('about.features'))}</span>
-        <span class="about-chip">${escapeHtml(t('about.license'))}</span>
-      </div>`,
-    footer: `
-      <button type="button" class="btn btn-ghost" data-about-rules>${icon('help', 15)} ${escapeHtml(t('about.rulesBtn'))}</button>
-      <span class="flex-spacer"></span>
-      <a class="btn btn-soft" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${icon('link', 15)} ${escapeHtml(t('about.repo'))}</a>
-      <button type="button" class="btn btn-primary" data-modal-close>${escapeHtml(t('common.close'))}</button>`,
-  });
-  ctrl.footer.querySelector('[data-about-rules]')?.addEventListener('click', () => {
-    ctrl.close();
-    openCalcSheet();
   });
 }
 
@@ -1194,7 +1156,6 @@ function cacheEls() {
   els.quickAdd = document.getElementById('quick-add');
   els.sidebarLinks = document.getElementById('sidebar-links');
   els.sidebarLinksManage = document.getElementById('sidebar-links-manage');
-  els.sidebarAbout = document.getElementById('sidebar-about');
   els.pageTitle = document.getElementById('page-title');
   els.topbar = document.getElementById('topbar');
   els.svcChip = document.getElementById('svc-chip');

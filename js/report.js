@@ -192,7 +192,7 @@ export function renderReport(ctx) {
 
         <footer class="report-foot">
           <p>${escapeHtml(t('report.footnote'))}</p>
-          <p class="report-foot-meta">考勤统计助手 · v${APP_VERSION} · ${escapeHtml(generatedAt)}</p>
+          <p class="report-foot-meta">${escapeHtml(t('app.name'))} · v${APP_VERSION} · ${escapeHtml(generatedAt)}</p>
         </footer>
       </article>
     </div>`;
