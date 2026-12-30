@@ -1,15 +1,16 @@
-/** 工作台：今日打卡、工时概览、本月日历、发薪倒计时与节假日 */
+/** 首页：今日打卡、工时概览、考勤记录明细、本月日历、发薪倒计时与节假日 */
 import { icon } from '../icons.js';
 import {
-  t, fmtDate, fmtDuration, fmtSigned, fmtMinutesToClock, statusLabel, leaveTypeLabel, leaveModeLabel,
+  t, fmtDate, fmtDuration, fmtSigned, fmtMinutesToClock, statusLabel, typeLabel, leaveTypeLabel, leaveModeLabel,
   holidayName, weekdayNarrow, weekdayShort, weekdayLong, greetingKey, fmtDateRangeShort,
 } from '../i18n.js';
 import {
-  todayStr, monthRange, addMonths, daysBetween, minutesToTime,
+  todayStr, monthRange, addMonths, daysBetween, minutesToTime, STATUS_META,
 } from '../calc.js';
-import { escapeHtml } from '../ui.js';
+import { escapeHtml, renderEmpty } from '../ui.js';
 import { openRecordEditor } from '../record-editor.js';
 import { openOcrModal } from '../ocr-modal.js';
+import { clone, RECORD_PAGE_SIZES } from '../defaults.js';
 
 
 function toneForBalance(balance) {
@@ -173,6 +174,149 @@ export function renderDashboard(ctx) {
         <span>${icon('info', 14)} ${escapeHtml(t('dash.settledNote', { n: summary.settledWorkdays }))}</span>
       </div>
     </div>`;
+
+  /* ---------------------------- 考勤记录明细 ---------------------------- */
+  if (!state.records) state.records = { filter: 'all', page: 1, pageSize: settings.recordsPageSize || 10 };
+  const rs = state.records;
+  if (!['all', 'abnormal', 'overtime', 'leave'].includes(rs.filter)) rs.filter = 'all';
+  if (!Number.isInteger(rs.page) || rs.page < 1) rs.page = 1;
+  if (!RECORD_PAGE_SIZES.includes(Number(rs.pageSize))) rs.pageSize = settings.recordsPageSize || 10;
+  rs.pageSize = Number(rs.pageSize);
+
+  const recRange = monthRange(calYear, calMonthIndex);
+  const recEndDay = Number(recRange.end.slice(8, 10));
+  const recAllRows = [];
+  for (let d = 1; d <= recEndDay; d += 1) {
+    const dateStr = `${state.dashMonth}-${String(d).padStart(2, '0')}`;
+    const rec = ctx.recordsByDate.get(dateStr) || null;
+    const c = engine.calcRecord(rec || { date: dateStr, type: 'auto' }, today, nowMin);
+    const isRelevant = Boolean(rec) || (c.tracked && dateStr <= today && c.meta.scheduled) || c.flags.abnormal;
+    if (isRelevant) recAllRows.push({ dateStr, rec, c });
+  }
+  const recCounts = {
+    all: recAllRows.length,
+    abnormal: recAllRows.filter((r) => r.c.flags.abnormal).length,
+    overtime: recAllRows.filter((r) => r.c.overtime > 0).length,
+    leave: recAllRows.filter((r) => r.c.type === 'leave').length,
+  };
+  const recRendered = recAllRows.filter(({ c }) => {
+    if (rs.filter === 'abnormal') return c.flags.abnormal;
+    if (rs.filter === 'overtime') return c.overtime > 0;
+    if (rs.filter === 'leave') return c.type === 'leave';
+    return true;
+  });
+  const recTotalRows = recRendered.length;
+  const recTotalPages = Math.max(1, Math.ceil(recTotalRows / rs.pageSize));
+  if (rs.page > recTotalPages) rs.page = recTotalPages;
+  const recPage = Math.min(Math.max(1, rs.page), recTotalPages);
+  rs.page = recPage;
+  const recPageRows = recRendered.slice((recPage - 1) * rs.pageSize, recPage * rs.pageSize);
+
+  function recPageNumbers(current, total) {
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const set = new Set([1, total, current - 1, current, current + 1]);
+    if (current <= 4) { [2, 3, 4, 5].forEach((n) => set.add(n)); }
+    if (current >= total - 3) { [total - 1, total - 2, total - 3, total - 4].forEach((n) => set.add(n)); }
+    const sorted = [...set].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+    const out = [];
+    for (const n of sorted) {
+      if (out.length && n - out[out.length - 1] > 1) out.push('…');
+      out.push(n);
+    }
+    return out;
+  }
+
+  const recFilterDefs = [
+    ['all', 'records.filterAll', recCounts.all],
+    ['abnormal', 'records.filterAbnormal', recCounts.abnormal],
+    ['overtime', 'records.filterOvertime', recCounts.overtime],
+    ['leave', 'records.filterLeave', recCounts.leave],
+  ];
+  const recFiltersHtml = recFilterDefs.map(([key, label, n]) => `<button type="button" class="filter-chip ${rs.filter === key ? 'active' : ''}" data-filter="${key}">${escapeHtml(t(label))}<span class="filter-count">${n}</span></button>`).join('');
+
+  function recTableRow({ dateStr, rec, c }) {
+    const tone = STATUS_META[c.status]?.tone || 'gray';
+    const typeText = rec ? (c.type === 'leave' ? `${leaveTypeLabel(rec.leaveType)} · ${leaveModeLabel(rec.leaveMode || 'full')}` : typeLabel(rec.type)) : (c.meta.scheduled ? t('status.pending') : '—');
+    const workedCell = c.worked > 0 ? fmtDuration(c.worked) : (c.inProgress ? `<span class="muted">${t('status.working')}</span>` : '—');
+    const inOut = c.clockIn || c.clockOut ? `<span class="mono">${escapeHtml(c.clockIn || '--:--')}</span><span class="arrow">→</span><span class="mono">${escapeHtml(c.clockOut || '--:--')}</span>` : '<span class="muted">—</span>';
+    const expectedCell = c.tracked ? fmtDuration(c.expected) : '—';
+    const balCell = c.clockIn && c.clockOut && c.settled
+      ? `<span class="${c.balance > 0 ? 'pos' : c.balance < 0 ? 'neg' : ''}">${fmtSigned(c.balance)}</span>`
+      : '<span class="muted">—</span>';
+    const note = rec?.note ? `<span class="row-note" title="${escapeHtml(rec.note)}">${escapeHtml(rec.note)}</span>` : '<span class="muted">—</span>';
+    const extraFlag = c.overtime > 0 ? `<span class="row-ot">+${fmtDuration(c.overtime)}</span>` : '';
+    return `<tr data-row-date="${dateStr}">
+      <td>
+        <button type="button" class="row-date-btn" data-edit="${dateStr}">
+          <span class="row-date-main">${escapeHtml(fmtDate(dateStr, 'monthDay'))}</span>
+          <span class="row-date-sub">${escapeHtml(weekdayShort(dateStr))}${c.meta.holidayName ? ` · ${escapeHtml(holidayName(c.meta.holidayName))}` : c.meta.kind === 'makeup' ? ` · ${t('dayKind.makeup')}` : ''}</span>
+        </button>
+      </td>
+      <td><span class="row-type">${escapeHtml(typeText)}</span></td>
+      <td><span class="inout">${inOut}</span></td>
+      <td><span class="mono">${workedCell}</span>${extraFlag}</td>
+      <td><span class="mono">${expectedCell}</span></td>
+      <td>${balCell}</td>
+      <td><span class="status-badge st-${tone}"><i></i>${escapeHtml(statusLabel(c.status))}</span></td>
+      <td>${note}</td>
+      <td><button type="button" class="icon-btn icon-btn-sm" data-edit="${dateStr}" title="${t('common.edit')}" aria-label="${t('common.edit')}">${icon('edit', 15)}</button></td>
+    </tr>`;
+  }
+
+  const recPageSizeOptions = RECORD_PAGE_SIZES.map((n) => `<option value="${n}" ${n === rs.pageSize ? 'selected' : ''}>${n}</option>`).join('');
+  const recPagerNumbers = recPageNumbers(recPage, recTotalPages);
+  const recordsSectionHtml = `
+    <section class="card records-card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">${t('nav.records')}</h2>
+          <p class="card-sub">${t('records.subtitle')}</p>
+        </div>
+        <div class="records-actions">
+          <button type="button" class="btn btn-ghost" data-act="add">${icon('plus', 16)} ${t('records.add')}</button>
+          <button type="button" class="btn btn-primary" data-act="ocr">${icon('scan', 16)} ${t('records.ocr')}</button>
+        </div>
+      </div>
+      <div class="table-tools"><div class="filter-chips">${recFiltersHtml}</div></div>
+      ${recTotalRows ? `
+        <div class="table-scroll">
+          <table class="records-table">
+            <thead><tr>
+              <th>${t('records.tableDate')}</th>
+              <th>${t('records.tableType')}</th>
+              <th>${t('records.tableIn')} / ${t('records.tableOut')}</th>
+              <th>${t('records.tableWorked')}</th>
+              <th>${t('records.tableExpected')}</th>
+              <th>${t('records.tableBalance')}</th>
+              <th>${t('records.tableStatus')}</th>
+              <th>${t('records.tableNote')}</th>
+              <th aria-label="${t('records.tableActions')}"></th>
+            </tr></thead>
+            <tbody>${recPageRows.map(recTableRow).join('')}</tbody>
+          </table>
+        </div>
+        <div class="table-foot">
+          <span class="table-count">${escapeHtml(t('records.count', { n: recTotalRows }))}</span>
+          <div class="table-pager">
+            <label class="page-size">
+              <span>${t('records.pageSize')}</span>
+              <select class="input select select-sm" data-page-size aria-label="${escapeHtml(t('records.pageSize'))}">${recPageSizeOptions}</select>
+              <span>${t('records.pageUnit')}</span>
+            </label>
+            <div class="pager" role="navigation" aria-label="${escapeHtml(t('records.pageInfo', { page: recPage, pages: recTotalPages }))}">
+              <button type="button" class="icon-btn icon-btn-sm" data-page="prev" ${recPage <= 1 ? 'disabled' : ''} aria-label="${escapeHtml(t('records.pagePrev'))}">${icon('chevronLeft', 16)}</button>
+              <div class="pager-pages">
+                ${recPagerNumbers.map((n) => n === '…'
+                  ? '<span class="pager-ellipsis">…</span>'
+                  : `<button type="button" class="pager-btn ${n === recPage ? 'active' : ''}" data-page="${n}" ${n === recPage ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
+              </div>
+              <button type="button" class="icon-btn icon-btn-sm" data-page="next" ${recPage >= recTotalPages ? 'disabled' : ''} aria-label="${escapeHtml(t('records.pageNext'))}">${icon('chevronRight', 16)}</button>
+            </div>
+            <span class="pager-info">${escapeHtml(t('records.pageInfo', { page: recPage, pages: recTotalPages }))}</span>
+          </div>
+        </div>`
+        : renderEmpty(rs.filter === 'all' ? 'calendar' : 'search', t(rs.filter === 'all' ? 'records.empty' : 'records.emptyFiltered'), t(rs.filter === 'all' ? 'records.emptySub' : 'records.emptyFilteredSub'))}
+    </section>`;
 
   /* ---------------------------- 本月日历 ---------------------------- */
   const gridDates = engine.monthGridDates(calYear, calMonthIndex);
@@ -365,6 +509,8 @@ export function renderDashboard(ctx) {
           ${holidaysHtml}
         </div>
       </div>
+
+      ${recordsSectionHtml}
     </div>`;
 
   /* ---------------------------- 交互 ---------------------------- */
@@ -398,6 +544,7 @@ export function renderDashboard(ctx) {
     if (target.hasAttribute('data-edit-today')) { openToday(); return; }
     if (target.dataset.act === 'ocr') { openOcrModal(ctx); return; }
     if (target.dataset.act === 'add-any') { openRecordEditor(ctx, { date: today, isNew: true }); return; }
+    if (target.dataset.act === 'add') { openRecordEditor(ctx, { date: isCurrentCalMonth ? today : `${state.dashMonth}-01`, isNew: true }); return; }
     if (target.dataset.act === 'backup-now') { ctx.exportBackup(); ctx.ui.backupDismissed = true; ctx.refresh({ keepScroll: true }); return; }
     if (target.dataset.act === 'backup-later') { state.backupDismissed = true; target.closest('.backup-banner')?.remove(); return; }
     if (target.dataset.calPrev !== undefined) {
@@ -420,11 +567,43 @@ export function renderDashboard(ctx) {
     const go = target.dataset.go;
     if (go === 'analytics') { ctx.navigate('#/analytics'); return; }
     if (go === 'report') { ctx.navigate(`#/report/${monthLabelNow}`); return; }
+    const f = target.dataset.filter;
+    if (f) { rs.filter = f; rs.page = 1; ctx.refresh({ keepScroll: true }); return; }
+    const pageAct = target.dataset.page;
+    if (pageAct) {
+      if (pageAct === 'prev') rs.page = Math.max(1, recPage - 1);
+      else if (pageAct === 'next') rs.page = Math.min(recTotalPages, recPage + 1);
+      else {
+        const n = Number(pageAct);
+        if (Number.isInteger(n)) rs.page = Math.min(recTotalPages, Math.max(1, n));
+      }
+      ctx.refresh({ keepScroll: true });
+      return;
+    }
+    const editDate = target.dataset.edit;
+    if (editDate) {
+      const rec = ctx.recordsByDate.get(editDate) || null;
+      openRecordEditor(ctx, { date: editDate, record: rec, isNew: !rec });
+      return;
+    }
     const day = target.dataset.calDate;
     if (day) {
       const rec = ctx.recordsByDate.get(day) || null;
       openRecordEditor(ctx, { date: day, record: rec, isNew: !rec });
     }
+  };
+
+  ctx.container.onchange = async (e) => {
+    const el = e.target;
+    if (!el.matches('[data-page-size]')) return;
+    const size = Number(el.value);
+    if (!RECORD_PAGE_SIZES.includes(size)) return;
+    rs.pageSize = size;
+    rs.page = 1;
+    const next = clone(ctx.settings);
+    next.recordsPageSize = size;
+    await ctx.saveSettings(next, { shell: false });
+    ctx.refresh({ keepScroll: true });
   };
 
   /* ---------------------------- 实时更新（仅更新 Hero 局部） ---------------------------- */
@@ -461,6 +640,7 @@ export function renderDashboard(ctx) {
   return () => {
     clearInterval(timer);
     ctx.container.onclick = null;
+    ctx.container.onchange = null;
   };
 }
 

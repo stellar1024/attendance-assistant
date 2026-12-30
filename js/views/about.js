@@ -1,5 +1,5 @@
 /**
- * 关于页 —— 品牌、版本、隐私说明、计算口径入口与开源仓库。
+ * 关于页 —— 品牌、特性、版本升级记录、意见反馈、计算口径入口与开源仓库。
  * 原左下角「关于」弹窗抽取为独立路由页面（#/about），入口位于侧栏「设置」下方。
  */
 import { icon, brandMark } from '../icons.js';
@@ -7,14 +7,71 @@ import { t } from '../i18n.js';
 import { escapeHtml } from '../ui.js';
 import { APP_VERSION, REPO_URL } from '../defaults.js';
 
+const FEATURES = {
+  zh: [
+    { icon: 'scan', title: '截图识别', desc: '浏览器本地 OCR，打卡截图一键转记录' },
+    { icon: 'shieldCheck', title: '规则化考勤', desc: '迟到、早退、加班、请假自动判定，口径透明可查' },
+    { icon: 'chart', title: '多维统计', desc: '工时、趋势、请假、异常一目了然' },
+    { icon: 'timer', title: '效率工具', desc: '番茄钟、倒计时、打卡提醒' },
+    { icon: 'database', title: '数据安全', desc: '本地存储、JSON 备份、自动快照' },
+    { icon: 'cloudOff', title: '离线可用', desc: 'PWA 离线可用，无账号、无上传' },
+  ],
+  en: [
+    { icon: 'scan', title: 'Screenshot OCR', desc: 'On-device OCR turns punch screenshots into records' },
+    { icon: 'shieldCheck', title: 'Rule-based attendance', desc: 'Late, early, overtime & leave detected automatically' },
+    { icon: 'chart', title: 'Multi-view analytics', desc: 'Hours, trends, leave & anomalies at a glance' },
+    { icon: 'timer', title: 'Focus tools', desc: 'Pomodoro, countdown & punch reminders' },
+    { icon: 'database', title: 'Data safety', desc: 'Local storage, JSON backup & automatic snapshots' },
+    { icon: 'cloudOff', title: 'Works offline', desc: 'PWA offline, no account, no upload' },
+  ],
+};
+
+const CHANGELOG = {
+  zh: [
+    { v: '1.4.0', date: '2026-12', items: ['考勤记录并入首页，侧栏精简为 5 个页签', '关于页新增特性、版本记录与意见反馈', '主体色跨页面联动完善'] },
+    { v: '1.3.0', date: '2026-12', items: ['关于页迁入侧栏', '主体色 6 组预置配色、侧栏 3 种风格', '粒子连线降密度'] },
+    { v: '1.2.0', date: '2026-12', items: ['新手场景模板（标准 / 弹性 / 轮班 / 小时工）', '本地自动快照与备份中心'] },
+    { v: '1.1.0', date: '2026-12', items: ['月度工时单报表（打印 / 存 PDF）', 'Excel / CSV 考勤表导入'] },
+    { v: '1.0.0', date: '2026-11', items: ['首个版本：打卡、OCR 识别、规则化考勤、统计与效率工具'] },
+  ],
+  en: [
+    { v: '1.4.0', date: 'Dec 2026', items: ['Records merged into Home; 5-tab sidebar', 'About page: features, changelog & feedback', 'Accent color applied across pages'] },
+    { v: '1.3.0', date: 'Dec 2026', items: ['About page moved into the sidebar', '6 accent presets & 3 sidebar styles', 'Sparser particle links'] },
+    { v: '1.2.0', date: 'Dec 2026', items: ['Onboarding scene templates (4)', 'Local snapshots & backup center'] },
+    { v: '1.1.0', date: 'Dec 2026', items: ['Monthly timesheet report (print / PDF)', 'Excel / CSV attendance import'] },
+    { v: '1.0.0', date: 'Nov 2026', items: ['First release: punch clock, OCR, rule-based attendance, analytics & focus tools'] },
+  ],
+};
+
 export function renderAbout(ctx) {
   const view = ctx.container;
   const s = ctx.settings;
+  const locale = ctx.locale === 'en' ? 'en' : 'zh';
   const logoHtml = brandMark(88, {
     logo: s.logo,
     logoPreset: s.logoPreset,
     rounded: 24,
   });
+
+  const featuresHtml = FEATURES[locale].map((f) => `
+    <div class="feature-card">
+      <span class="feature-ic">${icon(f.icon, 18)}</span>
+      <div class="feature-text">
+        <div class="feature-title">${escapeHtml(f.title)}</div>
+        <div class="feature-desc">${escapeHtml(f.desc)}</div>
+      </div>
+    </div>`).join('');
+
+  const changelogHtml = CHANGELOG[locale].map((c) => `
+    <div class="changelog-item">
+      <div class="changelog-head">
+        <span class="changelog-version">v${escapeHtml(c.v)}</span>
+        <span class="changelog-date">${escapeHtml(c.date)}</span>
+      </div>
+      <ul class="changelog-list">${c.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul>
+    </div>`).join('');
+
+  const issuesUrl = `${REPO_URL}/issues`;
 
   view.innerHTML = `
     <div class="view view-about">
@@ -30,14 +87,42 @@ export function renderAbout(ctx) {
         <p class="about-desc">${escapeHtml(t('about.desc'))}</p>
         <div class="about-note">${icon('shieldCheck', 16)}<span>${escapeHtml(t('about.privacy'))}</span></div>
         <div class="about-meta">
-          <span class="about-chip">${escapeHtml(t('about.features'))}</span>
           <span class="about-chip">${escapeHtml(t('about.license'))}</span>
         </div>
       </section>
 
       <section class="card about-card">
-        <h2 class="sc-title">${escapeHtml(t('about.moreTitle'))}</h2>
-        <p class="sc-sub">${escapeHtml(t('about.moreSub'))}</p>
+        <div class="about-sec-head">
+          <h2 class="sc-title">${escapeHtml(t('about.featuresTitle'))}</h2>
+          <p class="sc-sub">${escapeHtml(t('about.featuresSub'))}</p>
+        </div>
+        <div class="feature-grid">${featuresHtml}</div>
+      </section>
+
+      <section class="card about-card">
+        <div class="about-sec-head">
+          <h2 class="sc-title">${escapeHtml(t('about.changelogTitle'))}</h2>
+          <p class="sc-sub">${escapeHtml(t('about.changelogSub'))}</p>
+        </div>
+        <div class="changelog">${changelogHtml}</div>
+      </section>
+
+      <section class="card about-card">
+        <div class="about-sec-head">
+          <h2 class="sc-title">${escapeHtml(t('about.feedbackTitle'))}</h2>
+          <p class="sc-sub">${escapeHtml(t('about.feedbackSub'))}</p>
+        </div>
+        <div class="about-feedback">
+          <div class="about-feedback-text">${escapeHtml(t('about.feedbackDesc'))}</div>
+          <a class="btn btn-primary" href="${issuesUrl}" target="_blank" rel="noopener noreferrer">${icon('send', 15)} ${escapeHtml(t('about.feedbackBtn'))}</a>
+        </div>
+      </section>
+
+      <section class="card about-card">
+        <div class="about-sec-head">
+          <h2 class="sc-title">${escapeHtml(t('about.moreTitle'))}</h2>
+          <p class="sc-sub">${escapeHtml(t('about.moreSub'))}</p>
+        </div>
         <div class="about-actions">
           <button type="button" class="btn btn-soft" data-about-rules>${icon('help', 15)} ${escapeHtml(t('about.rulesBtn'))}</button>
           <a class="btn btn-soft" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${icon('link', 15)} ${escapeHtml(t('about.repo'))}</a>

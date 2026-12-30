@@ -31,7 +31,6 @@ import {
 import { openRecordEditor } from './record-editor.js';
 import { openOcrModal } from './ocr-modal.js';
 import { renderDashboard } from './views/dashboard.js';
-import { renderRecords } from './views/records.js';
 import { renderAnalytics } from './views/analytics.js';
 import { renderTools } from './views/tools.js';
 import { renderSettings } from './views/settings.js';
@@ -39,7 +38,7 @@ import { renderAbout } from './views/about.js';
 import { renderReport } from './report.js';
 import { initParticles } from './particles.js';
 
-const ROUTES = ['dashboard', 'records', 'analytics', 'tools', 'settings', 'about', 'report'];
+const ROUTES = ['dashboard', 'analytics', 'tools', 'settings', 'about', 'report'];
 const SETTINGS_TABS = ['rules', 'appearance', 'links', 'data', 'notify'];
 const DEFAULT_WORK = (() => {
   const d = createDefaultSettings();
@@ -69,7 +68,7 @@ function parseHash() {
   const raw = (location.hash || '#/dashboard').replace(/^#\/?/, '');
   const [nameRaw, subRaw] = raw.split('/');
   let name = nameRaw || 'dashboard';
-  if (name === 'calendar') name = 'records';
+  if (name === 'calendar') name = 'dashboard';
   if (!ROUTES.includes(name)) name = 'dashboard';
   return { name, sub: subRaw || '' };
 }
@@ -164,7 +163,6 @@ function applyShell() {
     rounded: 12,
   });
   if (els.brandLogo) els.brandLogo.innerHTML = logoHtml;
-  if (els.sidebarVersion) els.sidebarVersion.textContent = `v${APP_VERSION}`;
   renderSidebarLinks();
   applyFavicon();
 
@@ -279,18 +277,13 @@ const ctx = {
 
   openRecordsForDate(date) {
     const month = String(date || todayStr()).slice(0, 7);
-    if (!state.ui.records) state.ui.records = { view: 'table', month, filter: 'all', page: 1, pageSize: state.settings.recordsPageSize || 10 };
-    state.ui.records.month = month;
-    state.ui.records.view = 'table';
+    state.ui.dashMonth = month;
+    if (!state.ui.records) state.ui.records = { filter: 'all', page: 1, pageSize: state.settings.recordsPageSize || 10 };
     state.ui.records.filter = 'all';
     state.ui.records.page = 1;
-    const target = '#/records/table';
-    if (parseHash().name === 'records') {
-      if (location.hash !== target) {
-        try { history.replaceState(null, '', target); } catch { /* ignore */ }
-      }
+    if (parseHash().name === 'dashboard') {
       renderView();
-    } else setHash(target);
+    } else setHash('dashboard');
   },
 
   async exportBackup() {
@@ -515,7 +508,6 @@ function resetUiForData() {
 
 const VIEW_RENDERERS = {
   dashboard: renderDashboard,
-  records: renderRecords,
   analytics: renderAnalytics,
   tools: renderTools,
   settings: renderSettings,
@@ -547,21 +539,6 @@ function renderView({ keepScroll = false } = {}) {
     state.ui.settings.tab = tab;
     route.sub = tab;
     const canonical = `#/settings/${tab}`;
-    if (location.hash !== canonical) {
-      try { history.replaceState(null, '', canonical); } catch { /* ignore */ }
-    }
-  } else if (route.name === 'records') {
-    /* 日历 / 表格子视图同样走子路由，刷新与深链接保持一致 */
-    if (!state.ui.records) {
-      const month = todayStr().slice(0, 7);
-      state.ui.records = { view: 'calendar', month, filter: 'all', page: 1, pageSize: state.settings.recordsPageSize || 10 };
-    }
-    const requested = route.sub.split('?')[0];
-    let view = ['calendar', 'table'].includes(requested) ? requested : state.ui.records.view;
-    if (!['calendar', 'table'].includes(view)) view = 'calendar';
-    state.ui.records.view = view;
-    route.sub = view;
-    const canonical = `#/records/${view}`;
     if (location.hash !== canonical) {
       try { history.replaceState(null, '', canonical); } catch { /* ignore */ }
     }
@@ -1151,7 +1128,6 @@ function cacheEls() {
   els.nav = document.getElementById('nav');
   els.menuBtn = document.getElementById('menu-btn');
   els.brandLogo = document.getElementById('brand-logo');
-  els.sidebarVersion = document.getElementById('sidebar-version');
   els.quickOcr = document.getElementById('quick-ocr');
   els.quickAdd = document.getElementById('quick-add');
   els.sidebarLinks = document.getElementById('sidebar-links');
