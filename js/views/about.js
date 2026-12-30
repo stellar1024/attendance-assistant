@@ -28,6 +28,7 @@ const FEATURES = {
 
 const CHANGELOG = {
   zh: [
+    { v: '1.5.0', date: '2026-12', items: ['考勤记录还原为独立页签（日历 / 表格双视图）', '表格导入独立为单独入口，不再混入截图识别', '界面语言独立成卡片，关于页与首页布局更紧凑'] },
     { v: '1.4.0', date: '2026-12', items: ['考勤记录并入首页，侧栏精简为 5 个页签', '关于页新增特性、版本记录与意见反馈', '主体色跨页面联动完善'] },
     { v: '1.3.0', date: '2026-12', items: ['关于页迁入侧栏', '主体色 6 组预置配色、侧栏 3 种风格', '粒子连线降密度'] },
     { v: '1.2.0', date: '2026-12', items: ['新手场景模板（标准 / 弹性 / 轮班 / 小时工）', '本地自动快照与备份中心'] },
@@ -35,6 +36,7 @@ const CHANGELOG = {
     { v: '1.0.0', date: '2026-11', items: ['首个版本：打卡、OCR 识别、规则化考勤、统计与效率工具'] },
   ],
   en: [
+    { v: '1.5.0', date: 'Dec 2026', items: ['Records restored as its own tab (calendar / table views)', 'Table import as a standalone entry, separate from OCR', 'Language card standalone; tighter About & Home layouts'] },
     { v: '1.4.0', date: 'Dec 2026', items: ['Records merged into Home; 5-tab sidebar', 'About page: features, changelog & feedback', 'Accent color applied across pages'] },
     { v: '1.3.0', date: 'Dec 2026', items: ['About page moved into the sidebar', '6 accent presets & 3 sidebar styles', 'Sparser particle links'] },
     { v: '1.2.0', date: 'Dec 2026', items: ['Onboarding scene templates (4)', 'Local snapshots & backup center'] },
@@ -115,13 +117,6 @@ export function renderAbout(ctx) {
         <div class="about-feedback">
           <div class="about-feedback-text">${escapeHtml(t('about.feedbackDesc'))}</div>
           <a class="btn btn-primary" href="${issuesUrl}" target="_blank" rel="noopener noreferrer">${icon('send', 15)} ${escapeHtml(t('about.feedbackBtn'))}</a>
-        </div>
-      </section>
-
-      <section class="card about-card">
-        <div class="about-sec-head">
-          <h2 class="sc-title">${escapeHtml(t('about.moreTitle'))}</h2>
-          <p class="sc-sub">${escapeHtml(t('about.moreSub'))}</p>
         </div>
         <div class="about-actions">
           <button type="button" class="btn btn-soft" data-about-rules>${icon('help', 15)} ${escapeHtml(t('about.rulesBtn'))}</button>

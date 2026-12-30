@@ -268,8 +268,8 @@ async def run(url, args, data_dir=None):
         # 「关于」抽取为侧栏导航入口（设置下方），左下角不再保留弹窗入口
         c.eq(await page.locator('#sidebar-about').count(), 0, '左下角已移除旧「关于」弹窗入口')
         nav_hrefs = await page.evaluate("[...document.querySelectorAll('.nav-item')].map(a => a.getAttribute('href'))")
-        c.eq(len(nav_hrefs), 5, '侧栏精简为 5 个页签（首页/统计/工具/设置/关于）')
-        c.ok(nav_hrefs == ['#/dashboard', '#/analytics', '#/tools', '#/settings', '#/about'], '侧栏页签顺序正确', nav_hrefs)
+        c.eq(len(nav_hrefs), 6, '侧栏共 6 个页签（首页/考勤记录/统计/工具/设置/关于）')
+        c.ok(nav_hrefs == ['#/dashboard', '#/records', '#/analytics', '#/tools', '#/settings', '#/about'], '侧栏页签顺序正确', nav_hrefs)
         await page.click('.nav-item[href="#/about"]')
         await page.wait_for_selector('.view-about')
         c.ok(await page.evaluate("location.hash") == '#/about', '关于页路由 #/about')
@@ -331,8 +331,8 @@ async def run(url, args, data_dir=None):
         c.ok('19:40' in await page.inner_text('[data-today-status]'), '保存后工作台状态同步更新')
 
         print('\n[3] 补录迟到、全天病假与半天事假')
-        await page.goto(f'{url}#/dashboard')
-        await page.wait_for_selector('.view-dashboard')
+        await page.goto(f'{url}#/records')
+        await page.wait_for_selector('.view-records')
         await page.wait_for_timeout(300)
         await shot(page, '06-records.png')
 
@@ -363,8 +363,8 @@ async def run(url, args, data_dir=None):
         await add_record(d_am, leave='personal', mode='am')
         c.eq(await page.evaluate('window.__attendance.records'), 4, '补录 3 条后共 4 条记录')
 
-        # 打开半天请假记录查看计算明细（首页日历点击该日）
-        await page.click(f'[data-cal-date="{d_am}"]')
+        # 打开半天请假记录查看计算明细（考勤记录日历点击该日）
+        await page.click(f'[data-date="{d_am}"]')
         await page.wait_for_selector('.record-editor-modal')
         panel = await page.inner_text('.calc-panel')
         panel_norm = ' '.join(panel.split())
@@ -372,10 +372,11 @@ async def run(url, args, data_dir=None):
         await page.click('.record-editor-modal [data-modal-close]')
         await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='editor closed')
 
-        # 记录明细表格与筛选（已并入首页）
+        # 记录明细表格与筛选（考勤记录页表格视图）
+        await page.click('.view-seg [data-view="table"]')
         await page.wait_for_selector('.records-table')
         rows_all = await page.locator('.records-table tbody tr').count()
-        c.ok(rows_all >= 4, f'首页记录明细列出本月记录（{rows_all} 行）')
+        c.ok(rows_all >= 4, f'考勤记录明细列出本月记录（{rows_all} 行）')
         c.eq(await page.locator('.table-pager [data-page-size]').count(), 1, '记录明细提供每页条数选择')
         c.ok('共' in await page.inner_text('.table-count'), '表格底部显示记录总数')
         inline = await page.evaluate("""() => {
@@ -403,7 +404,7 @@ async def run(url, args, data_dir=None):
 
         # ------------------------------------------------------------------
         print('\n[4] 截图识别（本地 Tesseract OCR）')
-        await page.click('.records-card [data-act="ocr"]')
+        await page.click('.page-actions [data-act="ocr"]')
         await page.wait_for_selector('.ocr-drop')
         c.eq(await page.locator('[data-ocr-clipboard]').count(), 1, '截图识别弹窗提供「从剪贴板识别」按钮')
         c.ok('Ctrl' in await page.inner_text('.ocr-paste') or '⌘' in await page.inner_text('.ocr-paste'), '剪贴板粘贴快捷键提示可见')
@@ -444,10 +445,10 @@ async def run(url, args, data_dir=None):
         await wait_until(lambda: Then(lambda: page.locator('.ocr-modal').count(), lambda n: n == 0), desc='ocr committed')
         await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 6), desc='records 6')
         c.eq(await page.evaluate('window.__attendance.records'), 6, '提交 OCR 后新增 2 条记录')
-        c.eq(await page.locator('.records-table').count(), 1, '提交后首页记录明细可见便于核对')
+        c.eq(await page.locator('.records-table').count(), 1, '提交后跳转考勤记录表格便于核对')
 
         # 覆盖策略
-        await page.click('.records-card [data-act="ocr"]')
+        await page.click('.page-actions [data-act="ocr"]')
         await page.wait_for_selector('.ocr-drop')
         await upload_and_wait([os.path.join(FIX, 'clock-blur.png')], 1)
         c.ok(await page.locator('[data-act="commit"]').is_disabled(), '仅冲突记录时跳过策略不可提交')
@@ -461,7 +462,7 @@ async def run(url, args, data_dir=None):
         c.ok(rec_22 is not None and rec_22['source'] == 'ocr' and rec_22['clockIn'] == '09:03', '覆盖策略用 OCR 结果替换原记录')
 
         # 低置信度必须人工核对
-        await page.click('.records-card [data-act="ocr"]')
+        await page.click('.page-actions [data-act="ocr"]')
         await page.wait_for_selector('.ocr-drop')
         await upload_and_wait([os.path.join(FIX, 'clock-nodate.png')], 1)
         c.eq(await page.locator('.ocr-card.unreviewed').count(), 1, '缺少日期的识别结果标记为待核对')
@@ -478,7 +479,7 @@ async def run(url, args, data_dir=None):
         c.eq(await page.evaluate('window.__attendance.records'), 7, '人工核对后的记录成功写入')
 
         # 剪贴板粘贴截图：模拟 Ctrl+V 粘贴图片事件加入识别队列
-        await page.click('.records-card [data-act="ocr"]')
+        await page.click('.page-actions [data-act="ocr"]')
         await page.wait_for_selector('.ocr-drop')
         pasted = await page.evaluate("""() => {
           const b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -1235,17 +1236,21 @@ async def run(url, args, data_dir=None):
         x3 = by_date.get(fdate(32, 0))
         c.eq(x3['type'], 'leave', 'XLSX 请假列生成请假记录')
 
-        # 截图识别弹窗提供「改用表格导入」入口（首页记录明细）
-        await page.click('a[data-nav-link="dashboard"]')
-        await page.wait_for_selector('.records-card [data-act="ocr"]')
-        await page.click('.records-card [data-act="ocr"]')
-        await page.wait_for_selector('.ocr-drop')
-        c.eq(await page.locator('[data-ocr-table]').count(), 1, '截图识别弹窗提供「改用表格导入」入口')
-        await page.click('.ocr-drop [data-ocr-table]')
+        # 考勤记录页提供独立的「表格导入」入口（与截图识别并列，互不混入）
+        await page.click('a[data-nav-link="records"]')
+        await page.wait_for_selector('.view-records')
+        c.eq(await page.locator('.page-actions [data-act="import-table"]').count(), 1, '考勤记录页提供独立「表格导入」按钮')
+        await page.click('.page-actions [data-act="import-table"]')
         await page.wait_for_selector('.import-modal')
-        c.ok(await page.locator('[data-imp-drop]').count() == 1, '可从截图识别切换到表格导入')
+        c.ok(await page.locator('[data-imp-drop]').count() == 1, '可独立打开表格导入弹窗')
         await page.click('.import-modal [data-modal-close]')
         await wait_until(lambda: Then(lambda: page.locator('.import-modal').count(), lambda n: n == 0), desc='import modal closed')
+        # 截图识别弹窗不再包含表格导入入口
+        await page.click('.page-actions [data-act="ocr"]')
+        await page.wait_for_selector('.ocr-drop')
+        c.eq(await page.locator('[data-ocr-table]').count(), 0, '截图识别弹窗不再混入表格导入入口')
+        await page.click('.ocr-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.ocr-modal').count(), lambda n: n == 0), desc='ocr modal closed')
         # 回到设置页，交棒给下一段
         await page.click('a[data-nav-link="settings"]')
         await page.wait_for_selector('.settings-tab')
@@ -1271,9 +1276,9 @@ async def run(url, args, data_dir=None):
           const cal = document.querySelector('.calendar-card').getBoundingClientRect();
           const hol = document.querySelector('.holidays-card').getBoundingClientRect();
           const pay = document.querySelector('.payday-card').getBoundingClientRect();
-          return { calBottom: Math.round(cal.bottom), holBottom: Math.round(hol.bottom), payBottom: Math.round(pay.bottom), diff: Math.round(Math.abs(cal.bottom - hol.bottom)), gap: Math.round(hol.top - pay.bottom) };
+          return { calBottom: Math.round(cal.bottom), holBottom: Math.round(hol.bottom), payBottom: Math.round(pay.bottom), gap: Math.round(hol.top - pay.bottom) };
         }""")
-        c.ok(align['diff'] <= 1 and align['holBottom'] > align['payBottom'] and align['gap'] >= 10, '「即将放假」卡片底部与「本月日历」卡片底部对齐', align)
+        c.ok(align['holBottom'] < align['calBottom'] and align['gap'] >= 10, '「即将放假」卡片保持自然高度，不强制与「本月日历」卡片等高', align)
         await page.click('#theme-btn')
         await wait_until(lambda: Then(lambda: page.evaluate("document.documentElement.dataset.theme"), lambda v: v == 'dark'), desc='dark')
         await page.wait_for_timeout(900)
@@ -1314,15 +1319,15 @@ async def run(url, args, data_dir=None):
         await page.wait_for_selector('.view-dashboard')
         c.ok(True, '工时单返回工作台正常')
 
-        await page.goto(f'{url}#/dashboard')
-        await page.wait_for_selector('.view-dashboard')
+        await page.goto(f'{url}#/records/table')
+        await page.wait_for_selector('.view-records')
         await page.wait_for_selector('.records-table')
         await page.wait_for_timeout(700)
         await shot(page, '07b-records-table-demo-dark.png')
 
         # 表格分页：默认每页 10 条，可切换每页数量并翻页
         if await page.locator('.pager-btn').count() < 2:
-            await page.click('[data-cal-prev]')
+            await page.click('[data-act="prev"]')
             await wait_until(lambda: Then(lambda: page.locator('.pager-btn').count(), lambda n: n >= 2), desc='previous month pages')
         c.eq(await page.locator('.records-table tbody tr').count(), 10, '演示数据下表格默认每页显示 10 条')
         c.ok(await page.locator('.pager-btn').count() >= 2, '多页时显示页码按钮')
@@ -1417,12 +1422,13 @@ async def run(url, args, data_dir=None):
         await mpage.wait_for_timeout(400)
         c.ok(not await mpage.evaluate("document.querySelector('#sidebar').classList.contains('open')"), '点击遮罩关闭抽屉导航')
 
-        await mpage.goto(f'{url}#/dashboard')
-        await mpage.wait_for_selector('.view-dashboard')
+        await mpage.goto(f'{url}#/records')
+        await mpage.wait_for_selector('.view-records')
         await mpage.wait_for_timeout(800)
         overflow = await mpage.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
         c.ok(overflow <= 1, '移动端考勤记录无横向溢出', f'overflow={overflow}')
         await shot(mpage, '21-mobile-records.png', full_page=True)
+        await mpage.click('.view-seg [data-view="table"]')
         await mpage.wait_for_selector('.records-table')
         await mpage.wait_for_timeout(500)
         overflow = await mpage.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')

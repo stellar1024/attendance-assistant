@@ -31,6 +31,7 @@ import {
 import { openRecordEditor } from './record-editor.js';
 import { openOcrModal } from './ocr-modal.js';
 import { renderDashboard } from './views/dashboard.js';
+import { renderRecords } from './views/records.js';
 import { renderAnalytics } from './views/analytics.js';
 import { renderTools } from './views/tools.js';
 import { renderSettings } from './views/settings.js';
@@ -38,7 +39,7 @@ import { renderAbout } from './views/about.js';
 import { renderReport } from './report.js';
 import { initParticles } from './particles.js';
 
-const ROUTES = ['dashboard', 'analytics', 'tools', 'settings', 'about', 'report'];
+const ROUTES = ['dashboard', 'records', 'analytics', 'tools', 'settings', 'about', 'report'];
 const SETTINGS_TABS = ['rules', 'appearance', 'links', 'data', 'notify'];
 const DEFAULT_WORK = (() => {
   const d = createDefaultSettings();
@@ -68,7 +69,7 @@ function parseHash() {
   const raw = (location.hash || '#/dashboard').replace(/^#\/?/, '');
   const [nameRaw, subRaw] = raw.split('/');
   let name = nameRaw || 'dashboard';
-  if (name === 'calendar') name = 'dashboard';
+  if (name === 'calendar') name = 'records';
   if (!ROUTES.includes(name)) name = 'dashboard';
   return { name, sub: subRaw || '' };
 }
@@ -277,13 +278,18 @@ const ctx = {
 
   openRecordsForDate(date) {
     const month = String(date || todayStr()).slice(0, 7);
-    state.ui.dashMonth = month;
-    if (!state.ui.records) state.ui.records = { filter: 'all', page: 1, pageSize: state.settings.recordsPageSize || 10 };
+    if (!state.ui.records) state.ui.records = { view: 'table', month, filter: 'all', page: 1, pageSize: state.settings.recordsPageSize || 10 };
+    state.ui.records.month = month;
+    state.ui.records.view = 'table';
     state.ui.records.filter = 'all';
     state.ui.records.page = 1;
-    if (parseHash().name === 'dashboard') {
+    const target = '#/records/table';
+    if (parseHash().name === 'records') {
+      if (location.hash !== target) {
+        try { history.replaceState(null, '', target); } catch { /* ignore */ }
+      }
       renderView();
-    } else setHash('dashboard');
+    } else setHash(target);
   },
 
   async exportBackup() {
@@ -508,6 +514,7 @@ function resetUiForData() {
 
 const VIEW_RENDERERS = {
   dashboard: renderDashboard,
+  records: renderRecords,
   analytics: renderAnalytics,
   tools: renderTools,
   settings: renderSettings,
@@ -539,6 +546,22 @@ function renderView({ keepScroll = false } = {}) {
     state.ui.settings.tab = tab;
     route.sub = tab;
     const canonical = `#/settings/${tab}`;
+    if (location.hash !== canonical) {
+      try { history.replaceState(null, '', canonical); } catch { /* ignore */ }
+    }
+  } else if (route.name === 'records') {
+    /* 日历 / 表格双视图走子路由，深链接 / 刷新保持当前视图 */
+    if (!state.ui.records) {
+      const now = new Date();
+      const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      state.ui.records = { view: 'calendar', month, filter: 'all', page: 1, pageSize: state.settings.recordsPageSize || 10 };
+    }
+    const requested = route.sub.split('?')[0];
+    let view = ['calendar', 'table'].includes(requested) ? requested : state.ui.records.view;
+    if (!['calendar', 'table'].includes(view)) view = 'calendar';
+    state.ui.records.view = view;
+    route.sub = view;
+    const canonical = `#/records/${view}`;
     if (location.hash !== canonical) {
       try { history.replaceState(null, '', canonical); } catch { /* ignore */ }
     }

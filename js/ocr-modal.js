@@ -5,7 +5,6 @@ import { t, fmtDate } from './i18n.js';
 import { isValidDateStr, timeToMinutes, todayStr } from './calc.js';
 import { parseOcrText, parseOcrRecords, assessOcrResult } from './ocr-parser.js';
 import { recognizeImage } from './ocr.js';
-import { openImportTableModal } from './import-table.js';
 
 const MAX_SIZE = 12 * 1024 * 1024;
 
@@ -162,7 +161,6 @@ export function openOcrModal(ctx) {
       <div class="ocr-drop-actions">
         <button type="button" class="btn btn-primary" data-ocr-pick>${icon('image', 16)} ${t('ocr.choose')}</button>
         <button type="button" class="btn btn-soft" data-ocr-clipboard>${icon('copy', 16)} ${t('ocr.clipboard')}</button>
-        <button type="button" class="btn btn-soft" data-ocr-table>${icon('file', 16)} ${t('imp.switchFromOcr')}</button>
       </div>
       <p class="ocr-paste">${icon('copy', 13)} ${t('ocr.pasteHint')}</p>
       <span class="privacy-chip">${icon('shieldCheck', 14)} ${t('ocr.privacy')}</span>
@@ -192,7 +190,6 @@ export function openOcrModal(ctx) {
                 <button type="button" class="seg-btn ${policy === 'overwrite' ? 'active' : ''}" data-policy="overwrite" ${running ? 'disabled' : ''}>${t('ocr.policyOverwrite')}</button>
               </div>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-ocr-table>${icon('file', 15)} ${t('imp.switchFromOcr')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-ocr-clipboard ${running ? 'disabled' : ''}>${icon('copy', 15)} ${t('ocr.clipboard')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-ocr-add ${running ? 'disabled' : ''}>${icon('plus', 15)} ${t('ocr.addMore')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-ocr-clear ${running ? 'disabled' : ''}>${t('ocr.clear')}</button>
@@ -399,11 +396,6 @@ export function openOcrModal(ctx) {
   }
 
   wrap.addEventListener('click', (e) => {
-    if (e.target.closest('[data-ocr-table]')) {
-      ctrl.close();
-      openImportTableModal(ctx);
-      return;
-    }
     if (e.target.closest('[data-ocr-clipboard]')) {
       pasteFromClipboard();
       return;

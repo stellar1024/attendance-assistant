@@ -563,9 +563,13 @@ export function renderSettings(ctx) {
                 <span class="theme-name">${icon(sc.theme === th.key ? 'checkCircle' : th.key === 'dark' ? 'moon' : th.key === 'light' ? 'sun' : 'monitor', 16)} ${t(th.label)}</span>
               </button>`).join('')}
             </div>
+          </div>
+        </section>
 
-            <div class="setting-row column">
-              <div class="setting-row-text"><div class="setting-label">${t('appearance.language')}</div><div class="setting-desc">${t('appearance.languageSub')}</div></div>
+        <section class="card settings-card">
+          <div class="sc-head"><div><h2 class="sc-title">${t('appearance.language')}</h2><p class="sc-sub">${t('appearance.languageSub')}</p></div></div>
+          <div class="sc-body">
+            <div class="lang-row">
               <div class="seg seg-2 lang-seg">
                 <button type="button" class="seg-btn ${sc.locale === 'zh' ? 'active' : ''}" data-lang-choice="zh">${t('lang.zh')}</button>
                 <button type="button" class="seg-btn ${sc.locale !== 'zh' ? 'active' : ''}" data-lang-choice="en">${t('lang.en')}</button>

@@ -30,15 +30,14 @@ html.no-view-anim .view { animation: none; }
 .backup-banner-text { font-weight: 550; color: var(--ink); }
 
 .dash-top {
-  display: grid; grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr); gap: 18px; align-items: stretch;
+  display: grid; grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr); gap: 18px; align-items: start;
 }
 .dash-bottom {
-  display: grid; grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr); gap: 18px; align-items: stretch;
+  display: grid; grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr); gap: 18px; align-items: start;
 }
-.dash-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; height: 100%; }
-/* 让「即将放假」卡片底部与左侧「本月日历」卡片底部对齐 */
-.holidays-card { flex: 1 1 auto; display: flex; flex-direction: column; }
-.holidays-card .makeup-row { margin-top: auto; }
+.dash-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+/* 「即将放假」卡片保持内容自然高度，不与左侧「本月日历」卡片强制等高，整体更紧凑 */
+.holidays-card { display: flex; flex-direction: column; }
 
 /* Hero */
 .hero-card {
@@ -713,6 +712,7 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
 .sp-card .sp-side .sp-line { height: 9px; border-radius: 5px; background: var(--accent-soft-2); }
 .sp-card .sp-side .sp-line.w70 { background: var(--accent); opacity: 0.55; }
 
+.lang-row { display: flex; align-items: center; gap: 12px; }
 .lang-seg { width: 220px; max-width: 100%; flex: none; }
 .lang-seg .seg-btn { width: 100%; }
 
@@ -731,8 +731,8 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
 .swatch-bg { background: var(--bg); }
 .swatch-card { background: var(--card); }
 .swatch-accent { background: var(--accent); }
-.swatch-amber { background: #dcefa4; }
-.swatch-blue { background: #3b72e8; }
+.swatch-amber { background: var(--amber); }
+.swatch-blue { background: var(--blue); }
 .swatch-label { margin-left: 4px; font-size: 11.5px; color: var(--ink-3); }
 .logo-picker { display: flex; flex-direction: column; gap: 10px; }
 .logo-picker-head { display: flex; flex-direction: column; gap: 2px; }
@@ -810,21 +810,24 @@ html[data-theme="dark"] .logo-option-tag { color: var(--accent-2); }
 .about-line a { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
 
 /* 关于页（独立路由视图） */
-.view-about { display: flex; flex-direction: column; gap: 18px; max-width: 720px; }
-.about-card { padding: 22px; }
+.view-about { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+.about-card { padding: 18px 20px; }
 .about-card .sc-title { margin-bottom: 4px; }
-.about-card .sc-sub { margin-bottom: 14px; }
+.about-card .sc-sub { margin-bottom: 10px; }
 .about-mark-lg { display: inline-flex; }
 .about-name-lg { font-size: 20px; }
-.about-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.about-actions {
+  display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
 .about-sec-head { margin-bottom: 2px; }
-.feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .feature-card {
-  display: flex; align-items: flex-start; gap: 12px; padding: 14px 15px;
+  display: flex; align-items: flex-start; gap: 11px; padding: 12px 14px;
   border-radius: 14px; background: var(--card-2); border: 1px solid var(--line);
 }
 .feature-ic {
-  display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px;
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 10px;
   background: var(--accent-soft); color: var(--accent);
 }
 .feature-text { min-width: 0; }
@@ -832,7 +835,7 @@ html[data-theme="dark"] .logo-option-tag { color: var(--accent-2); }
 .feature-desc { margin-top: 3px; font-size: 12px; color: var(--ink-3); line-height: 1.5; }
 .changelog { display: flex; flex-direction: column; }
 .changelog-item {
-  display: flex; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line);
+  display: flex; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line);
 }
 .changelog-item:first-child { border-top: 0; padding-top: 2px; }
 .changelog-head { display: flex; flex-direction: column; gap: 3px; width: 92px; flex: none; }
