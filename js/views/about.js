@@ -28,6 +28,7 @@ const FEATURES = {
 
 const CHANGELOG = {
   zh: [
+    { v: '1.7.1', date: '2026-12', items: ['首页改为左右两列独立流，hero 保持紧凑自然高度', '本月日历上提紧贴 hero（12px 间距），整体布局上移', '即将放假卡片压缩紧凑，两列底部齐平'] },
     { v: '1.7.0', date: '2026-12', items: ['首页布局重构：hero 与本月概览等高、顶部底部对齐', 'hero 与本月日历间距收紧，消除中间空洞', '右下卡组与本月日历底部齐平，无突出卡片'] },
     { v: '1.6.0', date: '2026-12', items: ['页签改名「考勤」，首页快捷入口新增表格导入', '关于页双栏布局消除右侧空白', '首页本月日历上移，与顶部卡片更紧凑'] },
     { v: '1.5.0', date: '2026-12', items: ['考勤记录还原为独立页签（日历 / 表格双视图）', '表格导入独立为单独入口，不再混入截图识别', '界面语言独立成卡片，关于页与首页布局更紧凑'] },
@@ -38,6 +39,7 @@ const CHANGELOG = {
     { v: '1.0.0', date: '2026-11', items: ['首个版本：打卡、OCR 识别、规则化考勤、统计与效率工具'] },
   ],
   en: [
+    { v: '1.7.1', date: 'Dec 2026', items: ['Home switched to two independent columns; hero keeps its compact natural height', 'Calendar pulled up flush under the hero (12px gap); layout shifted upward', 'Holiday card compacted; both columns flush at the bottom'] },
     { v: '1.7.0', date: 'Dec 2026', items: ['Home layout rebuilt: hero and monthly overview equal-height, aligned top & bottom', 'Hero-to-calendar gap tightened, mid-page void removed', 'Bottom-right cards flush with the calendar bottom; no protruding cards'] },
     { v: '1.6.0', date: 'Dec 2026', items: ['Tab renamed to "Attendance"; table import added to Home quick actions', 'About page two-column layout fills the width', 'Home calendar moved up for a tighter layout'] },
     { v: '1.5.0', date: 'Dec 2026', items: ['Records restored as its own tab (calendar / table views)', 'Table import as a standalone entry, separate from OCR', 'Language card standalone; tighter About & Home layouts'] },

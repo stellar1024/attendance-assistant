@@ -29,21 +29,20 @@ html.no-view-anim .view { animation: none; }
 .backup-banner-ic { display: inline-flex; flex: none; }
 .backup-banner-text { font-weight: 550; color: var(--ink); }
 
-/* 布局基准：上下两行均 stretch，顶部行 hero 与概览等高、底部行日历与右侧卡组等高（顶/底对齐，无突出卡片） */
-.dash-top {
+/* 布局基准：左右两列独立流。左列 hero（自然紧凑高度）+ 本月日历紧随其后；右列概览+发薪+放假自然紧凑排布，两列顶部对齐、底部由末卡弹性齐平 */
+.dash-cols {
   display: grid; grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr); gap: 18px; align-items: stretch;
 }
-.dash-bottom {
-  display: grid; grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr); gap: 18px; align-items: stretch;
-}
-/* 本月日历上移，与顶部 hero / 概览卡片更紧凑 */
+.dash-col-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* 本月日历紧贴 hero（12px），整体上移不留空洞 */
 .view-dashboard { gap: 12px; }
-.dash-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; height: 100%; }
-/* 底部行右列：发薪卡与放假卡按比例分摊高度，齐平于左侧日历卡底部 */
-.holidays-card { display: flex; flex-direction: column; flex: 233 1 0; }
-.payday-card { flex: 200 1 0; display: flex; flex-direction: column; }
+.dash-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* 右列卡片统一紧凑内边距，配合两列底部齐平 */
+.dash-side .card { padding: 16px 20px; }
+/* 两列底部齐平：差值由各列末卡弹性吸收（幅度小，保持紧凑） */
+.calendar-card { flex: 1 1 auto; }
+.holidays-card { display: flex; flex-direction: column; flex: 1 1 auto; }
 .holidays-card .makeup-row { margin-top: auto; }
-.payday-card .slim-progress { margin-top: auto; }
 
 /* Hero */
 .hero-card {
@@ -63,7 +62,7 @@ html.no-view-anim .view { animation: none; }
   border: 1px solid rgba(244, 240, 228, 0.1); box-shadow: 0 0 0 44px rgba(244, 240, 228, 0.03), 0 0 0 96px rgba(244, 240, 228, 0.02);
   pointer-events: none;
 }
-.hero-copy { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: 12px; flex: 1; min-width: 0; }
+.hero-copy { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
 .hero-head { display: flex; flex-direction: column; gap: 8px; }
 .hero-eyebrow {
   display: inline-flex; align-items: center; gap: 7px; align-self: flex-start;
@@ -101,10 +100,10 @@ html.no-view-anim .view { animation: none; }
 .hero-sep { width: 1px; height: 12px; background: var(--hero-line); }
 
 .hero-side {
-  position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly;
-  gap: 10px; width: 184px; flex: none;
+  position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 9px; width: 178px; flex: none;
 }
-.hero-ring-wrap { position: relative; width: 144px; height: 144px; flex: none; }
+.hero-ring-wrap { position: relative; width: 126px; height: 126px; flex: none; }
 .ring { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .ring-bg { fill: none; stroke: var(--ring-track); stroke-width: 10; }
 .ring-fg {
@@ -134,12 +133,12 @@ html.no-view-anim .view { animation: none; }
 
 /* 概览 KPI */
 .overview-card { display: flex; flex-direction: column; }
-.kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 12px; flex: 1; align-content: stretch; }
+.kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; flex: 1; align-content: stretch; }
 .kpi-tile {
-  display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0;
-  padding: 13px 14px 12px; border-radius: 15px; background: var(--card-2); border: 1px solid var(--line);
+  display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0;
+  padding: 9px 12px 8px; border-radius: 13px; background: var(--card-2); border: 1px solid var(--line);
 }
-.kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
 .kpi-label { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .kpi-ic { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 9px; flex: none; }
 .kpi-badge {
@@ -147,13 +146,13 @@ html.no-view-anim .view { animation: none; }
   font-size: 11px; font-weight: 650; white-space: nowrap;
 }
 .kpi-value {
-  font-size: clamp(18px, 1.4vw, 20px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.3;
+  font-size: clamp(17px, 1.3vw, 19px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.3;
   color: var(--ink); white-space: normal; word-break: keep-all; overflow-wrap: normal; font-variant-numeric: tabular-nums;
 }
 .kpi-unit { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-left: 3px; letter-spacing: 0; }
-.kpi-sub { font-size: 11.5px; color: var(--ink-3); line-height: 1.45; }
+.kpi-sub { font-size: 11.5px; color: var(--ink-3); line-height: 1.35; }
 .overview-foot {
-  display: flex; align-items: center; gap: 5px; margin-top: 12px; padding-top: 11px;
+  display: flex; align-items: center; gap: 5px; margin-top: 10px; padding-top: 9px;
   border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3);
 }
 .overview-foot > span { display: inline-flex; align-items: center; gap: 5px; }
@@ -223,20 +222,20 @@ html.no-view-anim .view { animation: none; }
 .payday-card { position: relative; overflow: hidden; }
 .payday-today { display: flex; align-items: center; gap: 8px; font-size: 23px; font-weight: 700; letter-spacing: -0.02em; color: var(--orange-ink); }
 .payday-days { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; font-size: 14px; font-weight: 600; color: var(--ink-2); line-height: 1.3; }
-.payday-num { font-size: 46px; font-weight: 700; letter-spacing: -0.045em; color: var(--ink); line-height: 1; font-variant-numeric: tabular-nums; }
-.payday-date { margin-top: 7px; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
-.payday-note { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 11.5px; color: var(--orange-ink); line-height: 1.45; }
+.payday-num { font-size: 40px; font-weight: 700; letter-spacing: -0.045em; color: var(--ink); line-height: 1; font-variant-numeric: tabular-nums; }
+.payday-date { margin-top: 4px; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
+.payday-note { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 11.5px; color: var(--orange-ink); line-height: 1.45; }
 .payday-note svg { flex: none; }
-.slim-progress { height: 6px; border-radius: 999px; background: var(--card-3); overflow: hidden; margin-top: 14px; }
+.slim-progress { height: 6px; border-radius: 999px; background: var(--card-3); overflow: hidden; margin-top: 9px; }
 .slim-progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width 0.5s ease; }
-.payday-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 7px; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.payday-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* 节假日 */
-.holiday-list { display: flex; flex-direction: column; gap: 14px; }
+.holiday-list { display: flex; flex-direction: column; gap: 8px; }
 .holiday-item { display: flex; align-items: center; gap: 12px; }
 .holiday-date {
   display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none;
-  width: 44px; height: 48px; border-radius: 13px; background: var(--green-soft); color: var(--green-ink); line-height: 1.1;
+  width: 44px; height: 42px; border-radius: 13px; background: var(--green-soft); color: var(--green-ink); line-height: 1.1;
 }
 .holiday-date .hm { font-size: 10px; font-weight: 650; letter-spacing: 0.03em; text-transform: uppercase; }
 .holiday-date .hd { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
@@ -245,7 +244,7 @@ html.no-view-anim .view { animation: none; }
 .holiday-range { font-size: 11.5px; color: var(--ink-3); margin-top: 1px; line-height: 1.45; }
 .holiday-empty { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 12.5px; color: var(--ink-3); }
 .makeup-row {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px;
   border-top: 1px dashed var(--line); font-size: 12px; color: var(--ink-2);
 }
 .makeup-name { flex: 1; min-width: 0; }
@@ -1086,10 +1085,14 @@ html[data-theme="dark"] .calc-rec-time { color: var(--accent-2); }
 }
 
 @media (max-width: 1080px) {
-  .dash-top { grid-template-columns: minmax(0, 1fr); }
-  .dash-bottom { grid-template-columns: minmax(0, 1fr); }
-  .dash-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: stretch; height: auto; }
-  .dash-side > .card { height: 100%; }
+  /* 单列重排：保持 hero → 概览 → 日历 → 发薪 → 放假 的阅读顺序 */
+  .dash-cols { grid-template-columns: minmax(0, 1fr); }
+  .dash-col-main, .dash-side { display: contents; }
+  .hero-card { order: 1; }
+  .overview-card { order: 2; }
+  .calendar-card { order: 3; }
+  .payday-card { order: 4; }
+  .holidays-card { order: 5; }
   .ana-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ana-row-1, .ana-row-2 { grid-template-columns: minmax(0, 1fr); }
   .insights-card .insights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -302,7 +302,8 @@ export function renderDashboard(ctx) {
   ctx.container.innerHTML = `
     <div class="view view-dashboard">
       ${bannerHtml}
-      <div class="dash-top">
+      <div class="dash-cols">
+        <div class="dash-col-main">
         <section class="hero-card">
           <div class="hero-copy">
             <div class="hero-head">
@@ -345,10 +346,7 @@ export function renderDashboard(ctx) {
             <div class="hero-rec" data-rec-box>${recBoxHtml}</div>
           </div>
         </section>
-        ${kpiHtml}
-      </div>
 
-      <div class="dash-bottom">
         <section class="card calendar-card">
           <div class="card-head">
             <div>
@@ -366,8 +364,10 @@ export function renderDashboard(ctx) {
           <div class="cal-grid">${cellsHtml}</div>
           <div class="cal-legend">${legendHtml}</div>
         </section>
+        </div>
 
         <div class="dash-side">
+          ${kpiHtml}
           ${paydayHtml}
           ${holidaysHtml}
         </div>

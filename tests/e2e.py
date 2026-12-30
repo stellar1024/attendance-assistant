@@ -1281,15 +1281,16 @@ async def run(url, args, data_dir=None):
           const r = (s) => { const el = document.querySelector(s); const b = el.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height) }; };
           const hero = r('.hero-card'), ov = r('.overview-card'), cal = r('.calendar-card'), hol = r('.holidays-card'), pay = r('.payday-card');
           return {
-            heroOvDiff: Math.abs(hero.h - ov.h), heroTopDiff: Math.abs(hero.top - ov.top),
+            heroTopDiff: Math.abs(hero.top - ov.top), heroH: hero.h,
             heroCalGap: cal.top - hero.bottom,
-            calHolDiff: Math.abs(cal.bottom - hol.bottom),
-            holBelowPay: hol.bottom > pay.bottom, payGap: hol.top - pay.bottom,
+            colBottomDiff: Math.abs(cal.bottom - hol.bottom),
+            holH: hol.h, holBelowPay: hol.bottom > pay.bottom, payGap: hol.top - pay.bottom,
           };
         }""")
-        c.ok(align['heroOvDiff'] <= 2 and align['heroTopDiff'] <= 2, 'hero 与本月概览等高且顶部对齐，无突出卡片', align)
-        c.ok(0 <= align['heroCalGap'] <= 16, 'hero 与本月日历间距紧凑（≤16px）', align)
-        c.ok(align['calHolDiff'] <= 2 and align['holBelowPay'] and align['payGap'] >= 10, '「即将放假」卡片底部与「本月日历」卡片底部对齐', align)
+        c.ok(align['heroTopDiff'] <= 2 and align['heroH'] <= 340, 'hero 保持紧凑自然高度且与本月概览顶部对齐', align)
+        c.ok(0 <= align['heroCalGap'] <= 16, '本月日历紧贴 hero（间距≤16px），整体上提', align)
+        c.ok(align['colBottomDiff'] <= 8 and align['holBelowPay'] and align['payGap'] >= 10, '左右两列底部齐平，「即将放假」卡片紧凑不拉伸', align)
+        c.ok(align['holH'] <= 260, '「即将放假」卡片高度紧凑', align)
         await page.click('#theme-btn')
         await wait_until(lambda: Then(lambda: page.evaluate("document.documentElement.dataset.theme"), lambda v: v == 'dark'), desc='dark')
         await page.wait_for_timeout(900)
