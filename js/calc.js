@@ -625,11 +625,7 @@ export function createEngine(settings) {
     let overtimeDays = 0;
     let leaveDays = 0;
     let leaveRecords = 0;
-    let compLeaveMinutes = 0;
-    let sickLeaveMinutes = 0;
-    let annualLeaveMinutes = 0;
-    let personalLeaveMinutes = 0;
-    let otherLeaveMinutes = 0;
+    const leaveByType = Object.fromEntries(LEAVE_TYPES.map((k) => [k, 0]));
     let leaveMinutesTotal = 0;
     let inSum = 0;
     let inCount = 0;
@@ -688,11 +684,8 @@ export function createEngine(settings) {
         leaveMinutesTotal += d.leaveMinutes;
         leaveDays += d.leaveMinutes / standardDefault;
         leaveRecords += 1;
-        if (d.leaveType === 'comp') compLeaveMinutes += d.leaveMinutes;
-        else if (d.leaveType === 'sick') sickLeaveMinutes += d.leaveMinutes;
-        else if (d.leaveType === 'annual') annualLeaveMinutes += d.leaveMinutes;
-        else if (d.leaveType === 'personal') personalLeaveMinutes += d.leaveMinutes;
-        else otherLeaveMinutes += d.leaveMinutes;
+        const lk = Object.hasOwn(leaveByType, d.leaveType) ? d.leaveType : 'other';
+        leaveByType[lk] += d.leaveMinutes;
       }
     }
 
@@ -729,13 +722,7 @@ export function createEngine(settings) {
       leaveDays,
       leaveRecords,
       leaveMinutes: leaveMinutesTotal,
-      leaveByType: {
-        annual: annualLeaveMinutes,
-        personal: personalLeaveMinutes,
-        sick: sickLeaveMinutes,
-        comp: compLeaveMinutes,
-        other: otherLeaveMinutes,
-      },
+      leaveByType,
       statusCounts,
       workdayStatusBase,
       avgDaily: attendanceDays ? counted / attendanceDays : 0,
@@ -908,4 +895,4 @@ export const STATUS_GROUP_META = {
   pending: { key: 'group.pending', color: '#B7BCC2' },
 };
 
-export const LEAVE_TYPES = ['annual', 'comp', 'personal', 'sick', 'other'];
+export const LEAVE_TYPES = ['annual', 'comp', 'personal', 'sick', 'marriage', 'bereavement', 'prenatal', 'nursing', 'miscarriage', 'paternity', 'parental', 'other'];

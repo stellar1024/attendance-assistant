@@ -9,7 +9,7 @@ import {
   statusLabel, leaveTypeLabel, leaveModeLabel, holidayName,
 } from './i18n.js';
 import { monthRange, todayStr } from './calc.js';
-import { escapeHtml } from './ui.js';
+import { escapeHtml, toast } from './ui.js';
 import { APP_VERSION } from './defaults.js';
 
 function parseMonthParam(sub) {
@@ -19,6 +19,12 @@ function parseMonthParam(sub) {
   const monthIndex = Number(m[2]) - 1;
   if (monthIndex < 0 || monthIndex > 11) return null;
   return { year, monthIndex, label: `${m[1]}-${m[2]}` };
+}
+
+/** 来源标记：?from=settings → 返回设置（数据与备份），否则返回首页 */
+function parseFromParam(sub) {
+  const q = String(sub || '').split('?')[1] || '';
+  return /(?:^|&)from=settings(?:&|$)/.test(q) ? 'settings' : 'dashboard';
 }
 
 function shiftMonth({ year, monthIndex }, delta) {
@@ -45,9 +51,11 @@ export function renderReport(ctx) {
   const view = ctx.container;
   const now = ctx.now();
   const today = todayStr(now);
-  const month = parseMonthParam(location.hash.split('/')[2]) || {
+  const hashSub = location.hash.split('/')[2] || '';
+  const month = parseMonthParam(hashSub) || {
     year: now.getFullYear(), monthIndex: now.getMonth(), label: today.slice(0, 7),
   };
+  const from = parseFromParam(hashSub);
   const settings = ctx.settings;
   const engine = ctx.engine;
   const w = settings.work;
@@ -146,14 +154,15 @@ export function renderReport(ctx) {
   view.innerHTML = `
     <div class="view view-report">
       <div class="report-toolbar">
-        <button type="button" class="btn btn-ghost btn-sm" data-report-back>${icon('chevronLeft', 15)} ${t('report.back')}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-report-back>${icon('chevronLeft', 15)} ${from === 'settings' ? t('report.backSettings') : t('report.back')}</button>
         <div class="report-month-nav">
           <button type="button" class="icon-btn" data-report-month="${prev}" aria-label="${t('cal.prev')}">${icon('chevronLeft', 17)}</button>
           <span class="report-month-label">${escapeHtml(monthTitle)}</span>
           <button type="button" class="icon-btn" data-report-month="${next}" aria-label="${t('cal.next')}">${icon('chevronRight', 17)}</button>
         </div>
         <span class="flex-spacer"></span>
-        <button type="button" class="btn btn-primary btn-sm" data-report-print>${icon('file', 15)} ${t('report.print')}</button>
+        <button type="button" class="btn btn-soft btn-sm" data-report-print>${icon('printer', 15)} ${t('report.print')}</button>
+        <button type="button" class="btn btn-primary btn-sm" data-report-pdf>${icon('file', 15)} ${t('report.pdf')}</button>
       </div>
 
       <article class="report-page" data-report-page>
@@ -200,10 +209,19 @@ export function renderReport(ctx) {
   view.onclick = (e) => {
     const target = e.target.closest('button, [data-report-month]');
     if (!target) return;
-    if (target.hasAttribute('data-report-back')) { ctx.navigate('#/dashboard'); return; }
-    if (target.hasAttribute('data-report-print')) { window.print(); return; }
+    if (target.hasAttribute('data-report-back')) {
+      ctx.navigate(from === 'settings' ? '#/settings/data' : '#/dashboard');
+      return;
+    }
+    if (target.hasAttribute('data-report-print') || target.hasAttribute('data-report-pdf')) {
+      const pdf = target.hasAttribute('data-report-pdf');
+      if (pdf) toast(t('report.pdfHint'), 'info');
+      else toast(t('report.printHint'), 'info');
+      window.print();
+      return;
+    }
     const m = target.dataset.reportMonth;
-    if (m) ctx.navigate(`#/report/${m}`);
+    if (m) ctx.navigate(`#/report/${m}${from === 'settings' ? '?from=settings' : ''}`);
   };
 
   return () => { view.onclick = null; };

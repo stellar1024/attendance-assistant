@@ -45,6 +45,7 @@ const HELP = {
 
 const CHANGELOG = {
   zh: [
+    { v: '1.11.0', date: '2026-12', items: ['请假类型扩至 12 种：新增育儿假、婚假、丧事假、产检假、哺乳假、流产假、陪产假', '工时小数显示支持 1 / 2 / 3 位精度设置（默认 3 位，末尾 0 自动省略）', '工时单「打印」与「存为 PDF」拆分为两个独立按钮；返回按钮按来源显示「返回首页 / 返回设置」', '英文编辑弹窗日期类型不再溢出，弹窗宽度自适应完整显示', '应用 Logo 增至 9 款（沙漏）；品牌预览补充用途说明', '工具页卡片布局规整；月度工时单手机端汇总不再重叠；产品副标题更新为「从截图识别到月度工时单，一站式本地考勤」'] },
     { v: '1.10.0', date: '2026-12', items: ['侧栏快捷操作新增一键锁屏；计算口径入口移至「设置 → 考勤规则」顶部', '表格导入兼容「本月考勤」标题行与上下班同列（含括号注记）的表格，列映射自动识别', '工时显示新增小数小时开关（8.5 小时），对全部统计与明细生效', '应用 Logo 改为柔和低对比度配色；日期类型选择器固定单行，弹窗宽度自适应', '关于页产品特性说明扩写；补录记录等英文文案修正'] },
     { v: '1.9.0', date: '2026-12', items: ['日期类型分段控件中英文自适应换行，编辑弹窗标题带日期', '关于页新增「使用帮助」，意见反馈与 GitHub 仓库移入首卡', '桌面启动器改为自包含 zip 包，解压后直接运行；界面语言卡片移至外观首位', '表格导入支持单列上下班打卡时间（如 09:00-18:00）'] },
     { v: '1.8.0', date: '2026-12', items: ['首页快捷按钮移至 hero 卡片左下角，按钮化样式更清晰', '侧栏快捷操作样式优化并新增表格导入入口', '关于页两列等高底部齐平，版本记录双列排布', '版本号展示在左上角应用名称后'] },
@@ -59,6 +60,7 @@ const CHANGELOG = {
     { v: '1.0.0', date: '2026-11', items: ['首个版本：打卡、OCR 识别、规则化考勤、统计与效率工具'] },
   ],
   en: [
+    { v: '1.11.0', date: 'Dec 2026', items: ['12 leave types now supported: parental, marriage, bereavement, prenatal, nursing, miscarriage & paternity leave added', 'Decimal-hours display gains 1 / 2 / 3 digit precision (default 3, trailing zeros trimmed)', 'Timesheet "Print" and "Save as PDF" split into independent actions; back button reads "Back to home / Back to settings" by origin', 'English editor dialog day-type no longer overflows; dialog width adapts to fit all labels', 'App logo presets grown to 9 (hourglass); brand-preview block now explains its purpose', 'Tools page cards tidied; mobile timesheet sums no longer overlap; tagline updated to "From screenshots to monthly timesheets, local-first attendance"'] },
     { v: '1.10.0', date: 'Dec 2026', items: ['One-click lock added to sidebar quick actions; calculation-rules entry moved to the top of Settings → Work rules', 'Table import now handles title rows (e.g. "Monthly attendance") and single-column in/out punch times with annotations', 'New decimal-hours display toggle (8.5h) applied across all stats and breakdowns', 'App logo switched to a soft low-contrast palette; day-type control stays on one row with adaptive dialog width', 'Expanded About feature descriptions; fixed English copy for backfill and other labels'] },
     { v: '1.9.0', date: 'Dec 2026', items: ['Day-type segmented control adapts to both locales (short labels + wrapping); editor dialog title now shows the date', 'New Help & FAQ card on About; feedback & GitHub links moved into the hero card', 'Desktop launchers ship as self-contained zips — unzip and run; language card moved to the top of Appearance', 'Table import supports clock-in/out times in one column (e.g. 09:00-18:00)'] },
     { v: '1.8.0', date: 'Dec 2026', items: ['Home quick actions moved to the hero card bottom-left as button pills', 'Sidebar quick actions restyled with a new table-import entry', 'About page columns equal-height and bottom-flush; changelog in two columns', 'App version shown next to the name in the top-left brand'] },

@@ -239,7 +239,7 @@ const ctx = {
     const normalized = normalizeSettings(next);
     state.settings = normalized;
     state.engine = createEngine(normalized);
-    setDurationDecimal(normalized.decimalHours);
+    setDurationDecimal(normalized.decimalHours, normalized.decimalPrecision);
     await dbSaveSettings(normalized);
     if (opts.shell) {
       state.locale = normalized.locale;
@@ -332,7 +332,7 @@ const ctx = {
     rebuildDerived();
     state.locale = state.settings.locale;
     setLocale(state.locale);
-    setDurationDecimal(state.settings.decimalHours);
+    setDurationDecimal(state.settings.decimalHours, state.settings.decimalPrecision);
     resetUiForData();
     applyTheme();
     translateStatic();
@@ -362,7 +362,7 @@ const ctx = {
     state.ui = {};
     state.locale = fresh.locale;
     setLocale(state.locale);
-    setDurationDecimal(state.settings.decimalHours);
+    setDurationDecimal(state.settings.decimalHours, state.settings.decimalPrecision);
     applyTheme();
     translateStatic();
     syncJobsSoon(100);
@@ -382,7 +382,7 @@ const ctx = {
     resetUiForData();
     state.locale = next.locale;
     setLocale(state.locale);
-    setDurationDecimal(state.settings.decimalHours);
+    setDurationDecimal(state.settings.decimalHours, state.settings.decimalPrecision);
     applyTheme();
     translateStatic();
     syncJobsSoon();
@@ -1204,7 +1204,7 @@ async function boot() {
   state.records = sortRecords(data.records || []);
   state.locale = state.settings.locale;
   setLocale(state.locale);
-  setDurationDecimal(state.settings.decimalHours);
+  setDurationDecimal(state.settings.decimalHours, state.settings.decimalPrecision);
   rebuildDerived();
   resetUiForData();
 

@@ -50,8 +50,9 @@ class Checker:
             self.failed.append(f'{name} {detail}'.strip())
             print(f'  ✗ {name} {detail}'.strip())
 
-    def eq(self, actual, expected, name):
-        self.ok(actual == expected, name, f'(expected {expected!r}, got {actual!r})')
+    def eq(self, actual, expected, name, detail=''):
+        extra = f' {detail}' if detail else ''
+        self.ok(actual == expected, name, f'(expected {expected!r}, got {actual!r}){extra}')
 
 
 async def wait_until(fn, timeout=10.0, interval=0.12, desc='condition'):
@@ -344,9 +345,12 @@ async def run(url, args, data_dir=None):
           }
           const overflow = btns.filter((x) => x.scrollWidth > x.clientWidth + 3).length;
           const oneRow = btns.length > 0 && btns.every((x) => Math.abs(x.getBoundingClientRect().top - btns[0].getBoundingClientRect().top) < 2);
-          return { n: btns.length, overlap, overflow, oneRow };
+          const sr = seg.getBoundingClientRect();
+          const outOfSeg = btns.filter((x) => { const r = x.getBoundingClientRect(); return r.left < sr.left - 1 || r.right > sr.right + 1; }).length;
+          return { n: btns.length, overlap, overflow, oneRow, outOfSeg };
         }""")
         c.ok(seg_check['n'] == 4 and seg_check['overlap'] == 0 and seg_check['overflow'] == 0 and seg_check['oneRow'], '日期类型分段控件固定单行、无重叠、无溢出', seg_check)
+        c.eq(seg_check['outOfSeg'], 0, '日期类型各段均在分段控件范围内', seg_check)
         await page.fill('[data-f="clockIn"]', '09:20')
         await page.fill('[data-f="clockOut"]', '19:40')
         await page.wait_for_timeout(300)
@@ -372,6 +376,16 @@ async def run(url, args, data_dir=None):
         await page.wait_for_selector('.view-records')
         await page.wait_for_timeout(300)
         await shot(page, '06-records.png')
+
+        # 请假类型：7 种补充假别 + 原有 5 种共 12 种
+        await page.click('[data-act="add"]')
+        await page.wait_for_selector('.record-editor-modal')
+        leave_opts = await page.evaluate("[...document.querySelectorAll('.record-editor-modal [data-f=\"leaveType\"] option')].map(o => o.value)")
+        c.eq(len(leave_opts), 12, '请假类型共 12 种', leave_opts)
+        for lt in ('marriage', 'bereavement', 'prenatal', 'nursing', 'miscarriage', 'paternity', 'parental'):
+            c.ok(lt in leave_opts, f'请假类型包含 {lt}')
+        await page.click('.record-editor-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='leave type editor closed')
 
         async def add_record(date, cin=None, cout=None, leave=None, mode=None):
             await page.click('[data-act="add"]')
@@ -814,6 +828,21 @@ async def run(url, args, data_dir=None):
         c.eq(await page.evaluate('window.__attendance.fmtDuration(510)'), '8 小时 30 分钟', '开关关闭后恢复小时 / 分钟格式')
         await page.wait_for_timeout(700)  # 等待开关切换触发的重渲染完成，避免与后续表单操作竞态
 
+        # 小数小时精度：1 / 2 / 3 位可选，默认 3 位
+        await page.click('[data-toggle="decimalHours"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.decimalHours'), lambda v: v is True), desc='decimalHours on 2')
+        c.eq(await page.locator('[data-decimal-precision]').count(), 3, '工时显示提供 1 / 2 / 3 位小数精度选择')
+        c.eq(await page.evaluate('window.__attendance.settings.decimalPrecision'), 3, '小数精度默认 3 位')
+        c.eq(await page.evaluate('window.__attendance.fmtDuration(500)'), '8.333 小时', '默认 3 位精度显示 8.333 小时')
+        await page.click('[data-decimal-precision="1"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.decimalPrecision'), lambda v: v == 1), desc='precision 1')
+        c.eq(await page.evaluate('window.__attendance.fmtDuration(500)'), '8.3 小时', '1 位精度显示 8.3 小时')
+        await page.click('[data-decimal-precision="3"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.decimalPrecision'), lambda v: v == 3), desc='precision 3')
+        await page.click('[data-toggle="decimalHours"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.decimalHours'), lambda v: v is False), desc='decimalHours off 2')
+        await page.wait_for_timeout(700)
+
         # 修改规则：加班起算阈值 45 分钟
         await page.fill('[data-rule-field="overtimeThreshold"]', '45')
         await page.locator('[data-rule-field="overtimeThreshold"]').press('Tab')
@@ -939,7 +968,7 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(200)
 
         # Logo 标识组：默认经典款，可切换内置标识并恢复默认
-        c.eq(await page.locator('.logo-option').count(), 8, '外观设置提供 8 个内置 Logo 标识')
+        c.eq(await page.locator('.logo-option').count(), 9, '外观设置提供 9 个内置 Logo 标识')
         c.eq(await page.locator('.logo-option.active').get_attribute('data-logo-preset'), 'classic', '默认选中经典款 Logo')
         c.eq(await page.locator('.logo-option[data-logo-preset="classic"] .logo-option-tag').count(), 1, '经典款带默认标签')
         c.eq(await page.locator('[data-logo-reset]').count(), 0, '默认经典款下不显示恢复默认按钮')
@@ -962,6 +991,30 @@ async def run(url, args, data_dir=None):
         c.ok('Settings' in await page.inner_text('#page-title'), '顶栏切换英文后页面标题为英文')
         c.ok('Appearance' in await page.inner_text('.settings-tab-body') or 'Theme' in await page.inner_text('.settings-tab-body'), '设置页内容切换为英文')
         await shot(page, '24-english-settings.png')
+        # 英文下编辑弹窗：日期类型（Leave 等长标签）须完整显示在分段控件内
+        await page.goto(f'{url}#/records')
+        await page.wait_for_selector('.view-records')
+        await page.wait_for_timeout(300)
+        await page.click('[data-act="add"]')
+        await page.wait_for_selector('.record-editor-modal')
+        seg_en = await page.evaluate("""() => {
+          const seg = document.querySelector('.record-editor-modal [data-type-seg]');
+          const btns = [...seg.querySelectorAll('.seg-btn')];
+          const sr = seg.getBoundingClientRect();
+          return {
+            labels: btns.map((x) => x.textContent.trim()),
+            outOfSeg: btns.filter((x) => { const r = x.getBoundingClientRect(); return r.left < sr.left - 1 || r.right > sr.right + 1; }).length,
+            overflow: btns.filter((x) => x.scrollWidth > x.clientWidth + 3).length,
+            modalW: document.querySelector('.record-editor-modal').getBoundingClientRect().width,
+          };
+        }""")
+        c.ok('Leave' in seg_en['labels'], '英文日期类型含 Leave 段', seg_en['labels'])
+        c.eq(seg_en['outOfSeg'], 0, '英文下日期类型各段完整显示（不溢出分段控件）', seg_en)
+        c.eq(seg_en['overflow'], 0, '英文下日期类型文字无截断', seg_en)
+        await page.click('.record-editor-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='en editor closed')
+        await page.goto(f'{url}#/settings/appearance')
+        await page.wait_for_selector('.settings-tab[data-tab="appearance"].active')
         await page.click('#locale-btn')
         await wait_until(lambda: Then(lambda: page.evaluate('document.documentElement.lang'), lambda v: v == 'zh-CN'), desc='locale zh')
         c.ok('设置' in await page.inner_text('#page-title'), '切回中文')
@@ -1427,7 +1480,8 @@ async def run(url, args, data_dir=None):
         c.eq(rep['sums'][:2], ['总工时', '平均工时'], '工时单汇总以总工时、平均工时置前')
         c.ok(rep['rules'] >= 10, '工时单包含规则摘要', rep)
         c.ok(MONTH_STR in rep['month'] or MONTH_STR in rep['month'].replace('年', '-').replace('月', ''), '工时单默认展示当月', rep['month'])
-        c.eq(await page.locator('[data-report-print]').count(), 1, '工时单提供打印 / 存 PDF 按钮')
+        c.eq(await page.locator('[data-report-print]').count(), 1, '工时单提供独立的打印按钮')
+        c.eq(await page.locator('[data-report-pdf]').count(), 1, '工时单提供独立的存为 PDF 按钮')
         # 月份切换（下一个月 → 再回到当月）
         await page.locator('[data-report-month]').last.click()
         await page.wait_for_timeout(400)
@@ -1440,7 +1494,17 @@ async def run(url, args, data_dir=None):
         c.ok(print_css >= 1, '报表提供 @media print 样式', print_css)
         await page.click('[data-report-back]')
         await page.wait_for_selector('.view-dashboard')
-        c.ok(True, '工时单返回工作台正常')
+        c.ok(True, '工时单返回首页正常')
+        # 从设置 → 数据与备份进入工时单：返回按钮应指向设置而非首页
+        await page.goto(f'{url}#/settings/data')
+        await page.wait_for_selector('[data-data-act="report"]')
+        await page.click('[data-data-act="report"]')
+        await page.wait_for_selector('.report-page')
+        back_label = (await page.inner_text('[data-report-back]')).strip()
+        c.ok('设置' in back_label, '从设置进入工时单时返回按钮指向设置', back_label)
+        await page.click('[data-report-back]')
+        await page.wait_for_selector('.view-settings')
+        c.eq(await page.evaluate('location.hash'), '#/settings/data', '工时单返回设置页（数据与备份）')
         # 报表段在浅色下截图后切回深色：后续记录表格 / 统计截图沿用 -dark 命名，
         # 末尾再切回浅色（light again）供离线段使用
         await page.click('#theme-btn')

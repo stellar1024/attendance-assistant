@@ -6,7 +6,7 @@ import { strToDate, pad2 } from './calc.js';
 const dict = {
   zh: {
     'app.name': '考勤统计助手',
-    'app.tagline': '把打卡截图变成可信的工时数据',
+    'app.tagline': '从截图识别到月度工时单，一站式本地考勤',
     'app.version': '版本 {v}',
 
     'nav.dashboard': '首页',
@@ -101,6 +101,13 @@ const dict = {
     'leave.comp': '调休',
     'leave.personal': '事假',
     'leave.sick': '病假',
+    'leave.marriage': '婚假',
+    'leave.bereavement': '丧事假',
+    'leave.prenatal': '产检假',
+    'leave.nursing': '哺乳假',
+    'leave.miscarriage': '流产假',
+    'leave.paternity': '陪产假',
+    'leave.parental': '育儿假',
     'leave.other': '其他',
     'leaveMode.full': '全天',
     'leaveMode.am': '上午',
@@ -524,7 +531,7 @@ const dict = {
     'calc.ruleFootnote': '说明：上述口径为产品默认定义，你可以在「设置 → 考勤规则」里调整上下班、弹性截止、休息、标准工时、分时段标准以及加班是否计入总量。',
 
     'about.title': '关于考勤统计助手',
-    'about.lead': '把打卡截图变成可信的工时数据。',
+    'about.lead': '从截图识别到月度工时单，一站式本地考勤。',
     'about.desc': '本地优先的个人考勤工作台：截图识别在浏览器本机完成，打卡记录保存在设备上的 IndexedDB，无需账号、不上传数据，离线也可使用。',
     'about.privacy': '所有数据只保存在这台设备；本机提醒服务仅监听 127.0.0.1，不会外传任何信息。',
     'about.features': '截图识别 · 规则化考勤 · 多视图统计 · 效率工具 · 本地备份',
@@ -643,6 +650,9 @@ const dict = {
     'rules.displaySub': '控制所有统计与明细中时长的显示规格。',
     'rules.decimalHours': '以小数小时显示时长',
     'rules.decimalHoursHint': '开启后「8 小时 30 分钟」显示为「8.5 小时」，对全应用的考勤时长显示生效。',
+    'rules.decimalPrecision': '小数位数',
+    'rules.decimalPrecisionHint': '小数小时四舍五入保留的位数，末尾 0 自动省略（如 8.5 小时）。',
+    'rules.decimalPrecisionN': '{n} 位',
     'rules.workStart': '上班时间',
     'rules.workEnd': '下班时间',
     'rules.flexEnd': '弹性截止',
@@ -746,11 +756,14 @@ const dict = {
     'logo.leaf': '叶片',
     'logo.compass': '罗盘',
     'logo.stack': '层叠',
+    'logo.hourglass': '沙漏',
     'appearance.logoInvalid': '请选择图片文件（PNG、JPG、SVG 或 WebP）。',
     'appearance.logoUpdated': 'Logo 已更新',
     'appearance.logoResetDone': '已恢复默认 Logo',
     'appearance.preview': '品牌预览',
-    'appearance.previewText': '把打卡截图变成可信的工时数据，让每一分钟算得清、漏不掉。',
+    'appearance.previewHint': '这里实时展示 Logo 与主题色在应用中的效果，帮助你确认外观选择。',
+    'appearance.swatches': '主题色',
+    'appearance.previewText': '从截图识别到月度工时单，让每一分钟算得清、漏不掉。',
 
     'appearance.accent': '主体色',
     'appearance.accentSub': '按钮、链接、图表与高亮元素使用的主色，预置几组，即点即换。',
@@ -924,8 +937,12 @@ const dict = {
     'onboarding.title': '先花 30 秒，把规则调成你的',
     'report.title': '月度工时单',
     'report.sub': '逐日明细与汇总，可直接打印或存为 PDF。',
-    'report.print': '打印 / 存为 PDF',
-    'report.back': '返回工作台',
+    'report.print': '打印',
+    'report.pdf': '存为 PDF',
+    'report.printHint': '在打印对话框中选择打印机即可直接打印。',
+    'report.pdfHint': '在打印对话框中选择「另存为 PDF」作为目标即可保存。',
+    'report.back': '返回首页',
+    'report.backSettings': '返回设置',
     'report.profile': '姓名',
     'report.month': '所属月份',
     'report.generated': '生成时间',
@@ -1001,7 +1018,7 @@ const dict = {
 
   en: {
     'app.name': 'Attendance Assistant',
-    'app.tagline': 'Turn punch screenshots into trustworthy timesheets',
+    'app.tagline': 'From screenshots to monthly timesheets, local-first attendance',
     'app.version': 'Version {v}',
 
     'nav.dashboard': 'Home',
@@ -1096,6 +1113,13 @@ const dict = {
     'leave.comp': 'Time off in lieu',
     'leave.personal': 'Personal leave',
     'leave.sick': 'Sick leave',
+    'leave.marriage': 'Marriage leave',
+    'leave.bereavement': 'Bereavement leave',
+    'leave.prenatal': 'Prenatal check-up',
+    'leave.nursing': 'Nursing break',
+    'leave.miscarriage': 'Miscarriage leave',
+    'leave.paternity': 'Paternity leave',
+    'leave.parental': 'Parental leave',
     'leave.other': 'Other leave',
     'leaveMode.full': 'Full day',
     'leaveMode.am': 'Morning',
@@ -1519,7 +1543,7 @@ const dict = {
     'calc.ruleFootnote': 'These are the default definitions. Adjust start/end, flex deadline, break, standard hours, date-range standards, and overtime handling in Settings → Work rules.',
 
     'about.title': 'About Attendance Assistant',
-    'about.lead': 'Turn punch screenshots into trustworthy timesheet data.',
+    'about.lead': 'From screenshots to monthly timesheets — local-first attendance in one place.',
     'about.desc': 'A local-first personal attendance workspace: OCR runs entirely in your browser, records live in IndexedDB on this device, and there is no account, no upload, and no tracking. Works offline.',
     'about.privacy': 'All data stays on this device. The local reminder service only listens on 127.0.0.1 and never sends anything out.',
     'about.features': 'Screenshot OCR · Rule-based attendance · Multi-view analytics · Focus tools · Local backup',
@@ -1638,6 +1662,9 @@ const dict = {
     'rules.displaySub': 'Controls how durations appear across stats and breakdowns.',
     'rules.decimalHours': 'Show hours in decimal',
     'rules.decimalHoursHint': 'When on, 8h 30m is shown as 8.5h everywhere in the app.',
+    'rules.decimalPrecision': 'Decimal places',
+    'rules.decimalPrecisionHint': 'Decimal places to round to; trailing zeros are trimmed (e.g. 8.5h).',
+    'rules.decimalPrecisionN': '{n} dp',
     'rules.workStart': 'Work start',
     'rules.workEnd': 'Work end',
     'rules.flexEnd': 'Flex deadline',
@@ -1741,11 +1768,14 @@ const dict = {
     'logo.leaf': 'Leaf',
     'logo.compass': 'Compass',
     'logo.stack': 'Layers',
+    'logo.hourglass': 'Hourglass',
     'appearance.logoInvalid': 'Choose an image file (PNG, JPG, SVG, or WebP).',
     'appearance.logoUpdated': 'Logo updated',
     'appearance.logoResetDone': 'Default logo restored',
     'appearance.preview': 'Brand preview',
-    'appearance.previewText': 'Turn punch screenshots into trustworthy timesheets — every minute counted, nothing missed.',
+    'appearance.previewHint': 'A live look at how the logo and theme colors appear in the app.',
+    'appearance.swatches': 'Theme colors',
+    'appearance.previewText': 'From screenshots to monthly timesheets — every minute counted, nothing missed.',
 
     'appearance.accent': 'Accent color',
     'appearance.accentSub': 'The main color for buttons, links, charts and highlights. Pick a preset and it applies instantly.',
@@ -1919,8 +1949,12 @@ const dict = {
     'onboarding.title': 'Take 30 seconds to make it yours',
     'report.title': 'Monthly timesheet',
     'report.sub': 'Daily details and totals, ready to print or save as PDF.',
-    'report.print': 'Print / Save as PDF',
-    'report.back': 'Back to dashboard',
+    'report.print': 'Print',
+    'report.pdf': 'Save as PDF',
+    'report.printHint': 'Choose a printer in the print dialog to print directly.',
+    'report.pdfHint': 'Choose "Save as PDF" as the destination in the print dialog.',
+    'report.back': 'Back to home',
+    'report.backSettings': 'Back to settings',
     'report.profile': 'Name',
     'report.month': 'Month',
     'report.generated': 'Generated',
@@ -1998,9 +2032,21 @@ const dict = {
 let currentLocale = 'zh';
 /** 时长显示规格：true = 小数小时（8.5 小时），false = 小时分钟（8 小时 30 分钟） */
 let durationDecimal = false;
+/** 小数小时精度：保留小数位数 1–3，默认 3 位（末尾 0 自动省略） */
+let durationPrecision = 3;
 
-export function setDurationDecimal(on) {
+export function setDurationDecimal(on, precision) {
   durationDecimal = Boolean(on);
+  if (precision !== undefined) setDurationPrecision(precision);
+}
+
+export function setDurationPrecision(p) {
+  const n = Number(p);
+  durationPrecision = (n === 1 || n === 2 || n === 3) ? n : 3;
+}
+
+export function getDurationPrecision() {
+  return durationPrecision;
 }
 
 export function getLocale() {
@@ -2113,7 +2159,7 @@ export function fmtDuration(mins, opts = {}) {
   const suffix = opts.signed ? (n > 0 ? '+' : n < 0 ? '−' : '') : '';
   /* 小数小时显示规格（考勤规则开关，全局生效）：8 小时 30 分钟 → 8.5 小时 */
   if (durationDecimal) {
-    const val = Math.round((abs / 60) * 100) / 100;
+    const val = Math.round((abs / 60) * 10 ** durationPrecision) / 10 ** durationPrecision;
     const txt = String(val);
     if (currentLocale === 'zh') return `${suffix}${txt} 小时`;
     if (opts.long) return `${suffix}${txt} ${val === 1 ? 'hour' : 'hours'}`;

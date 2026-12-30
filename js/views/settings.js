@@ -163,6 +163,12 @@ export function renderSettings(ctx) {
               <div class="setting-row-text"><div class="setting-label">${t('rules.decimalHours')}</div><div class="setting-desc">${t('rules.decimalHoursHint')}</div></div>
               <button type="button" class="switch ${sc.decimalHours ? 'on' : ''}" role="switch" aria-checked="${Boolean(sc.decimalHours)}" data-toggle="decimalHours" aria-label="${t('rules.decimalHours')}"><i></i></button>
             </div>
+            <div class="setting-row ${sc.decimalHours ? '' : 'dimmed'}" data-precision-row>
+              <div class="setting-row-text"><div class="setting-label">${t('rules.decimalPrecision')}</div><div class="setting-desc">${t('rules.decimalPrecisionHint')}</div></div>
+              <div class="seg seg-sm" role="group" aria-label="${escapeHtml(t('rules.decimalPrecision'))}">
+                ${[1, 2, 3].map((p) => `<button type="button" class="seg-btn ${(sc.decimalPrecision ?? 3) === p ? 'active' : ''}" data-decimal-precision="${p}">${escapeHtml(t('rules.decimalPrecisionN', { n: p }))}</button>`).join('')}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -452,6 +458,16 @@ export function renderSettings(ctx) {
       await ctx.refresh({ keepScroll: true });
       return;
     }
+    if (btn.dataset.decimalPrecision) {
+      const p = Number(btn.dataset.decimalPrecision);
+      if (![1, 2, 3].includes(p)) return;
+      const next = clone(ctx.settings);
+      next.decimalPrecision = p;
+      await ctx.saveSettings(next, { shell: false });
+      toast(t('rules.saved'), 'success');
+      await ctx.refresh({ keepScroll: true });
+      return;
+    }
     if (btn.hasAttribute('data-scene-open')) { openSceneTemplatePicker(); return; }
     if (btn.dataset.workday) {
       const on = !btn.classList.contains('active');
@@ -653,6 +669,7 @@ export function renderSettings(ctx) {
         <section class="card settings-card">
           <div class="sc-head"><div><h2 class="sc-title">${t('appearance.logo')}</h2><p class="sc-sub">${t('appearance.logoSub')}</p></div></div>
           <div class="sc-body">
+            <p class="brand-preview-hint">${icon('info', 13)} ${escapeHtml(t('appearance.previewHint'))}</p>
             <div class="brand-preview">
               <div class="brand-preview-left">
                 ${brandMark(76, { logo: sc.logo, logoPreset: sc.logoPreset, rounded: 21 })}
@@ -685,7 +702,7 @@ export function renderSettings(ctx) {
             </div>
             <div class="brand-swatches">
               <span class="swatch swatch-brand"></span><span class="swatch swatch-bg"></span><span class="swatch swatch-card"></span><span class="swatch swatch-accent"></span><span class="swatch swatch-amber"></span><span class="swatch swatch-blue"></span>
-              <span class="swatch-label">${t('appearance.preview')}</span>
+              <span class="swatch-label">${t('appearance.swatches')}</span>
             </div>
           </div>
         </section>
@@ -1125,7 +1142,7 @@ export function renderSettings(ctx) {
       return;
     }
     if (act === 'report') {
-      ctx.navigate(`#/report/${todayStr().slice(0, 7)}`);
+      ctx.navigate(`#/report/${todayStr().slice(0, 7)}?from=settings`);
       return;
     }
     if (act === 'import-table') {

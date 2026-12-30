@@ -170,6 +170,13 @@ const LEAVE_TYPE_PATTERNS = [
   [/年假|annual/i, 'annual'],
   [/病假|病事|sick/i, 'sick'],
   [/调休|补休|comp/i, 'comp'],
+  [/婚假|marriage/i, 'marriage'],
+  [/丧(事)?假|丧|bereavement|funeral/i, 'bereavement'],
+  [/产检|产前检查|prenatal/i, 'prenatal'],
+  [/哺乳|nursing|breastfeed/i, 'nursing'],
+  [/流产|miscarriage/i, 'miscarriage'],
+  [/陪产|陪护|paternity/i, 'paternity'],
+  [/育儿|parental/i, 'parental'],
   [/事假|personal|请假|缺勤|absence/i, 'personal'],
 ];
 

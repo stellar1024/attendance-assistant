@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.10.0';
+export const APP_VERSION = '1.11.0';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -213,6 +213,7 @@ export function createDefaultSettings() {
     locale: 'zh',
     theme: 'system',
     decimalHours: false,
+    decimalPrecision: 3,
     accentScheme: DEFAULT_ACCENT,
     sidebarStyle: DEFAULT_SIDEBAR_STYLE,
     logo: null,
@@ -287,6 +288,8 @@ export function normalizeSettings(input = {}) {
   if (!['previous', 'none'].includes(merged.payday.adjust)) merged.payday.adjust = 'previous';
   if (!['zh', 'en'].includes(merged.locale)) merged.locale = 'zh';
   if (!['light', 'dark', 'system'].includes(merged.theme)) merged.theme = 'system';
+  merged.decimalHours = Boolean(merged.decimalHours);
+  merged.decimalPrecision = [1, 2, 3].includes(Number(merged.decimalPrecision)) ? Number(merged.decimalPrecision) : 3;
   if (!ACCENT_IDS.includes(merged.accentScheme)) merged.accentScheme = DEFAULT_ACCENT;
   if (!SIDEBAR_STYLE_IDS.includes(merged.sidebarStyle)) merged.sidebarStyle = DEFAULT_SIDEBAR_STYLE;
   if (typeof merged.logo !== 'string' || !merged.logo.trim()) merged.logo = null;

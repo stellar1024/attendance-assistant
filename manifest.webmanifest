@@ -1,7 +1,7 @@
 {
   "name": "考勤统计助手",
   "short_name": "考勤助手",
-  "description": "把打卡截图变成可信的工时数据。本地 OCR、规则化考勤、本地存储、离线可用。",
+  "description": "从截图识别到月度工时单，一站式本地考勤。截图识别、表格导入、规则化工时、月度工时单与统计，本地存储、离线可用。",
   "lang": "zh-CN",
   "dir": "ltr",
   "start_url": "./index.html#/dashboard",

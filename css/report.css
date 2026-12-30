@@ -73,6 +73,20 @@
   .report-meta { text-align: left; }
 }
 
+/* 手机端：汇总项两列排布，数值允许收缩换行，避免溢出重叠 */
+@media (max-width: 560px) {
+  .report-page { padding: 18px 14px 16px; }
+  .report-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .report-sums { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .report-sum { padding: 9px 10px; min-width: 0; }
+  .report-sum-k { font-size: 10.5px; }
+  .report-sum-v { font-size: 14px; white-space: normal; word-break: keep-all; }
+  .report-rule-k { font-size: 10px; }
+  .report-rule-v { font-size: 12px; white-space: normal; }
+  .report-toolbar { gap: 8px; }
+  .report-month-label { min-width: 88px; font-size: 14px; }
+}
+
 /* ------------------------------ 打印 / 存 PDF ------------------------------ */
 @media print {
   @page { size: A4 portrait; margin: 12mm 10mm; }

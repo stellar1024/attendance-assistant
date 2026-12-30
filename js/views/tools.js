@@ -190,17 +190,14 @@ export function renderTools(ctx) {
               </div>
             </div>
             <div class="cd-config">
-              <div class="cd-inputs">
-                <label class="field cd-num">
-                  <span class="field-label">${t('tools.minutes')}</span>
-                  <input type="number" class="input" data-cd-min min="0" max="1440" step="1" value="${cdMin}" ${cdCanEdit ? '' : 'disabled'}>
-                </label>
-                <span class="cd-colon">:</span>
-                <label class="field cd-num">
-                  <span class="field-label">${t('tools.seconds')}</span>
-                  <input type="number" class="input" data-cd-sec min="0" max="59" step="1" value="${String(cdSec).padStart(2, '0')}" ${cdCanEdit ? '' : 'disabled'}>
-                </label>
-              </div>
+              <label class="field cd-num">
+                <span class="field-label">${t('tools.minutes')}</span>
+                <input type="number" class="input" data-cd-min min="0" max="1440" step="1" value="${cdMin}" ${cdCanEdit ? '' : 'disabled'}>
+              </label>
+              <label class="field cd-num">
+                <span class="field-label">${t('tools.seconds')}</span>
+                <input type="number" class="input" data-cd-sec min="0" max="59" step="1" value="${String(cdSec).padStart(2, '0')}" ${cdCanEdit ? '' : 'disabled'}>
+              </label>
               <label class="field cd-label-field">
                 <span class="field-label">${t('tools.countdownLabel')}</span>
                 <input type="text" class="input" data-cd-label maxlength="40" placeholder="${escapeHtml(t('tools.countdownLabelPh'))}" value="${escapeHtml(c.label || '')}" ${c.status === 'running' ? 'disabled' : ''}>

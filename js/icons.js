@@ -38,6 +38,7 @@ const P = {
   wallet: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-10z"/><path d="M4 8h16M15.5 13.5h2.2"/>',
   flag: '<path d="M5 21V4M5 4.5c4.5-2.5 8.5 2.5 14 0v9c-5.5 2.5-9.5-2.5-14 0"/>',
   file: '<path d="M6 3.5h7.5L19 9v10a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1-1.5z"/><path d="M13.5 3.5V9H19M8.5 13h7M8.5 16.5h5"/>',
+  printer: '<path d="M7 8V4h10v4M7 17H5.5A1.5 1.5 0 0 1 4 15.5v-5A1.5 1.5 0 0 1 5.5 9h13a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H17"/><rect x="7" y="14" width="10" height="6.5" rx="1.2"/>',
   cloudOff: '<path d="M3 3l18 18M8.3 5.6A6 6 0 0 1 18 9.5a4.5 4.5 0 0 1 2.7 7.4M17.5 19H6.8A4.8 4.8 0 0 1 5.6 9.5"/>',
   monitor: '<rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/>',
   smartphone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
@@ -80,7 +81,7 @@ export function icon(name, size = 20, strokeWidth = 1.75, className = '') {
 
 /**
  * 内置 Logo 标识组：同一套深松石 / 奶油 / 琥珀配色，覆盖时钟、日历、进度、日出、
- * 公文包、叶片、罗盘与层叠八种语义。默认第一项「经典时钟」保持原有外观。
+ * 公文包、叶片、罗盘、层叠与沙漏九种语义。默认第一项「经典时钟」保持原有外观。
  */
 /* 低对比度柔和配色：浅色底 + 中间调描边，与各主题色不冲突 */
 export const LOGO_PRESETS = [
@@ -157,6 +158,15 @@ export const LOGO_PRESETS = [
       <rect x="15" y="13" width="34" height="12" rx="4" stroke="#8E82A0" stroke-width="4" opacity=".55"/>
       <rect x="15" y="26" width="34" height="12" rx="4" stroke="#8E82A0" stroke-width="4" opacity=".8"/>
       <rect x="15" y="39" width="34" height="12" rx="4" stroke="#C1B4D3" stroke-width="4"/>`,
+  },
+  {
+    id: 'hourglass',
+    nameKey: 'logo.hourglass',
+    bg: '#F1EEE4',
+    body: `
+      <path d="M20 13h24M20 51h24" stroke="#8E8770" stroke-width="4" stroke-linecap="round" opacity=".55"/>
+      <path d="M23 13c0 10 7 14 9 19-2 5-9 9-9 19M41 13c0 10-7 14-9 19 2 5 9 9 9 19" stroke="#8E8770" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M28.5 42h7" stroke="#CFC49A" stroke-width="4" stroke-linecap="round"/>`,
   },
 ];
 

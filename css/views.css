@@ -476,6 +476,9 @@ html[data-theme="dark"] .month-tag { color: var(--accent-2); }
 .tools-masonry .pomo-card .pomo-body { flex: 1; align-items: center; justify-content: center; gap: 22px; }
 .tools-masonry .countdown-card .cd-buttons { margin-top: auto; }
 .tools-masonry .reminders-card .browser-row { margin-top: auto; }
+/* 统一工具卡操作按钮高度 */
+.tool-card .timer-buttons .btn { min-height: 44px; }
+.tool-card .cd-presets .preset-chips { margin-top: 4px; }
 .tool-card.dragging { box-shadow: 0 26px 52px -18px rgba(0, 0, 0, 0.36); cursor: grabbing; position: relative; z-index: 8; }
 .tool-card.dragging * { cursor: grabbing; }
 .tool-card.drop-target { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -538,6 +541,7 @@ body.tool-dragging { user-select: none; -webkit-user-select: none; }
 .cd-bar { width: 100%; max-width: 320px; height: 6px; margin-top: 10px; border-radius: 999px; background: var(--card-3); overflow: hidden; }
 .cd-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--blue), var(--violet)); transition: width 0.5s linear; }
 .cd-presets { margin-bottom: 14px; }
+.cd-presets .field-label { font-size: 12px; }
 .preset-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .preset-chip {
   display: inline-flex; align-items: center; height: 31px; padding: 0 12px; border-radius: 999px;
@@ -548,18 +552,17 @@ body.tool-dragging { user-select: none; -webkit-user-select: none; }
 .preset-chip.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
 .preset-chip:disabled { opacity: 0.5; cursor: not-allowed; }
-.cd-config { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 16px; }
-.cd-inputs { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 0; }
-.cd-num { width: auto; flex: 1; min-width: 0; }
+/* 倒计时配置：分钟 / 秒 / 名称 三列等距，标签与输入基线对齐 */
+.cd-config { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.4fr); gap: 12px; align-items: end; margin-bottom: 16px; }
+.cd-num { width: auto; min-width: 0; }
 .cd-label-field { min-width: 0; }
-.cd-colon { padding-bottom: 8px; font-size: 20px; font-weight: 700; color: var(--ink-3); line-height: 1; }
 .cd-buttons { margin-top: 14px; }
 
 /* 锁屏卡片 */
 .lock-card {
   position: relative; overflow: hidden; isolation: isolate;
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-  padding: 26px 24px 24px; border: 0; color: var(--hero-ink);
+  padding: 22px 24px; border: 0; color: var(--hero-ink);
   background: var(--hero-bg);
   box-shadow: 0 22px 48px -20px rgba(14, 46, 38, 0.5);
 }
@@ -570,8 +573,9 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
   display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px;
   background: rgba(244, 240, 228, 0.1); color: var(--amber);
 }
-.lock-title { font-size: 18px; font-weight: 700; letter-spacing: -0.015em; color: var(--hero-ink); }
-.lock-sub { max-width: 440px; margin-bottom: 10px; font-size: 13px; color: var(--hero-ink-2); line-height: 1.65; }
+/* 标题与说明在卡片中部对齐，按钮固定底部，避免大片空白 */
+.lock-title { margin-top: auto; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; color: var(--hero-ink); }
+.lock-sub { max-width: 440px; margin: 2px 0 auto; font-size: 13px; color: var(--hero-ink-2); line-height: 1.65; }
 .lock-card .btn-lock, html[data-theme="dark"] .lock-card .btn-lock {
   margin-top: auto;
   background: var(--amber); color: #1f3312;
@@ -606,6 +610,8 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
 .settings-stack { display: flex; flex-direction: column; gap: 18px; }
 .settings-card { padding: 0; overflow: hidden; }
 .sc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; padding: 18px 22px 0; }
+/* 仅有标题行的卡片（如计算口径）：补足底部内边距，避免贴边不协调 */
+.settings-card > .sc-head:last-child { padding-bottom: 20px; }
 .sc-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .sc-title { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
 .sc-sub { max-width: 640px; margin-top: 3px; font-size: 12.5px; color: var(--ink-3); line-height: 1.55; }
@@ -733,6 +739,11 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
 .lang-seg { width: 220px; max-width: 100%; flex: none; }
 .lang-seg .seg-btn { width: 100%; }
 
+.brand-preview-hint {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--ink-3); line-height: 1.5; margin: -2px 0 2px;
+}
+.brand-preview-hint .ico { flex: none; opacity: .75; }
 .brand-preview {
   display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
   padding: 16px; border-radius: 16px; background: var(--card-2); border: 1px solid var(--line);
@@ -755,7 +766,7 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
 .logo-picker-head { display: flex; flex-direction: column; gap: 2px; }
 .logo-picker-title { font-size: 13px; font-weight: 650; color: var(--ink); }
 .logo-picker-sub { font-size: 12px; color: var(--ink-3); line-height: 1.5; }
-.logo-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 10px; }
+.logo-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px 14px; }
 .logo-option {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px;
   padding: 13px 6px 10px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card-2);
@@ -951,6 +962,9 @@ html[data-theme="dark"] .how-num { color: var(--accent-2); }
 }
 .record-editor { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.9fr); gap: 20px; align-items: start; padding-top: 4px; }
 .record-form { display: flex; flex-direction: column; gap: 13px; min-width: 0; }
+/* 日期类型行：seg 列按内容撑开（英文标签更长），弹窗宽度随之自适应，保证 4 段完整显示 */
+.form-grid.day-type-grid { grid-template-columns: minmax(0, 1fr) max-content; }
+.form-grid.day-type-grid .seg-4 { width: max-content; max-width: 100%; }
 .type-hint { margin-top: -5px; }
 .disclosure { border-radius: 13px; border: 1px solid var(--line); background: var(--card-2); overflow: hidden; }
 .disclosure summary {
@@ -1216,10 +1230,11 @@ html[data-theme="dark"] .calc-rec-time { color: var(--accent-2); }
   .reminder-row { gap: 8px; }
   .rem-time { min-width: 54px; font-size: 17px; }
   .browser-row-main { margin-left: 0; width: 100%; }
-  .cd-config { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .cd-inputs .cd-num { flex: 1; width: auto; }
+  .cd-config { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .cd-config .cd-label-field { grid-column: 1 / -1; }
 
   .sc-head { padding: 15px 16px 0; }
+  .settings-card > .sc-head:last-child { padding-bottom: 16px; }
   .sc-body { padding: 13px 16px 16px; gap: 12px; }
   .setting-row { padding: 11px 12px; gap: 12px; border-radius: 13px; }
   .setting-row.column { gap: 9px; }

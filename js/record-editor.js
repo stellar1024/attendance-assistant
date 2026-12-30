@@ -60,7 +60,7 @@ export function openRecordEditor(ctx, opts = {}) {
   const bodyHtml = `
     <div class="record-editor">
       <div class="record-form">
-        <div class="form-grid two">
+        <div class="form-grid two day-type-grid">
           <label class="field">
             <span class="field-label">${t('editor.date')}</span>
             <input type="date" class="input" data-f="date" value="${escapeHtml(original.date || dateBase)}" max="2099-12-31" required>

@@ -36,7 +36,7 @@ import {
 import {
   LOGO_PRESETS, LOGO_PRESET_IDS, getLogoPreset, brandMark, brandFavicon, logoPresetDataUrl, BRAND_FAVICON,
 } from '../js/icons.js';
-import { setLocale, getLocale, t, fmtDuration, fmtHourValue, setDurationDecimal } from '../js/i18n.js';
+import { setLocale, getLocale, t, fmtDuration, fmtHourValue, setDurationDecimal, setDurationPrecision, getDurationPrecision } from '../js/i18n.js';
 import { parseOcrText, parseOcrRecords, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
 import {
   parseDelimited, parseDateCell, parseTimeCell, parseLeaveCell, parseClockPair,
@@ -137,7 +137,7 @@ test('状态分组映射', () => {
   eq(statusGroupOf('upcoming'), 'upcoming');
   eq(statusGroupOf('pending'), 'pending');
   eq(statusGroupOf('unknown-status'), 'upcoming'); // 未识别状态按「未到日期」保守处理
-  eq(LEAVE_TYPES, ['annual', 'comp', 'personal', 'sick', 'other']);
+  eq(LEAVE_TYPES, ['annual', 'comp', 'personal', 'sick', 'marriage', 'bereavement', 'prenatal', 'nursing', 'miscarriage', 'paternity', 'parental', 'other']);
 });
 
 /* -------------------------------------------------------------------------- */
@@ -800,6 +800,13 @@ test('parseLeaveCell：假别与时段映射', () => {
   eq(parseLeaveCell('病假(上午)'), { leaveType: 'sick', leaveMode: 'am' });
   eq(parseLeaveCell('事假 下午'), { leaveType: 'personal', leaveMode: 'pm' });
   eq(parseLeaveCell('调休'), { leaveType: 'comp', leaveMode: 'full' });
+  eq(parseLeaveCell('婚假'), { leaveType: 'marriage', leaveMode: 'full' });
+  eq(parseLeaveCell('丧事假'), { leaveType: 'bereavement', leaveMode: 'full' });
+  eq(parseLeaveCell('产检假(上午)'), { leaveType: 'prenatal', leaveMode: 'am' });
+  eq(parseLeaveCell('哺乳假 下午'), { leaveType: 'nursing', leaveMode: 'pm' });
+  eq(parseLeaveCell('流产假'), { leaveType: 'miscarriage', leaveMode: 'full' });
+  eq(parseLeaveCell('陪产假'), { leaveType: 'paternity', leaveMode: 'full' });
+  eq(parseLeaveCell('育儿假'), { leaveType: 'parental', leaveMode: 'full' });
   eq(parseLeaveCell('全天'), { leaveType: 'personal', leaveMode: 'full' });
   eq(parseLeaveCell('AM'), { leaveType: 'personal', leaveMode: 'am' });
 });
@@ -1032,7 +1039,7 @@ test('表格导入映射字段集合固定', () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.10.0');
+  eq(APP_VERSION, '1.11.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -1328,9 +1335,9 @@ test('快捷入口显示名与配色按语言切换且稳定', () => {
 });
 
 test('内置 Logo 标识组完整且默认经典款', () => {
-  eq(LOGO_PRESETS.length, 8);
+  eq(LOGO_PRESETS.length, 9);
   eq(LOGO_PRESET_IDS[0], 'classic');
-  eq(new Set(LOGO_PRESET_IDS).size, 8);
+  eq(new Set(LOGO_PRESET_IDS).size, 9);
   for (const p of LOGO_PRESETS) {
     ok(typeof p.bg === 'string' && /^#[0-9A-F]{6}$/i.test(p.bg), `${p.id} bg`);
     ok(typeof p.body === 'string' && p.body.includes('<'), `${p.id} body`);
@@ -1403,7 +1410,7 @@ test('时长小数小时显示规格：开关全局生效', () => {
     eq(fmtDuration(45), '0.75 小时');
     eq(fmtDuration(0), '0 小时');
     eq(fmtDuration(-90, { signed: true }), '−1.5 小时');
-    eq(fmtDuration(500), '8.33 小时');
+    eq(fmtDuration(500), '8.333 小时'); /* 默认 3 位精度 */
     setLocale('en');
     eq(fmtDuration(510), '8.5h');
     eq(fmtDuration(510, { long: true }), '8.5 hours');
@@ -1415,6 +1422,33 @@ test('时长小数小时显示规格：开关全局生效', () => {
     eq(fmtDuration(510), '8 小时 30 分钟');
   } finally {
     setDurationDecimal(false);
+    setLocale(prev);
+  }
+});
+
+test('时长小数小时精度：1 / 2 / 3 位可选，末尾 0 省略', () => {
+  const prev = getLocale();
+  try {
+    setLocale('zh');
+    setDurationDecimal(true, 3);
+    eq(fmtDuration(500), '8.333 小时');
+    eq(fmtDuration(510), '8.5 小时'); /* 末尾 0 省略 */
+    setDurationDecimal(true, 2);
+    eq(fmtDuration(500), '8.33 小时');
+    eq(fmtDuration(510), '8.5 小时');
+    setDurationDecimal(true, 1);
+    eq(fmtDuration(500), '8.3 小时');
+    eq(fmtDuration(510), '8.5 小时');
+    /* 非法精度回退 3 位 */
+    setDurationPrecision(9);
+    eq(getDurationPrecision(), 3);
+    eq(fmtDuration(500), '8.333 小时');
+    /* 关闭开关后再开，精度保持 */
+    setDurationDecimal(false);
+    setDurationDecimal(true);
+    eq(getDurationPrecision(), 3);
+  } finally {
+    setDurationDecimal(false, 3);
     setLocale(prev);
   }
 });

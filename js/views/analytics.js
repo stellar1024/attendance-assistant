@@ -8,7 +8,11 @@ import {
 } from '../calc.js';
 import { escapeHtml, renderEmpty, debounce } from '../ui.js';
 
-const LEAVE_COLORS = { annual: '#2E9B76', comp: '#4B7FE8', personal: '#E59A2F', sick: '#D95A4E', other: '#8A7CE0' };
+const LEAVE_COLORS = {
+  annual: '#2E9B76', comp: '#4B7FE8', personal: '#E59A2F', sick: '#D95A4E',
+  marriage: '#C77BB8', bereavement: '#7A8496', prenatal: '#58A9C2', nursing: '#8EAE5B',
+  miscarriage: '#B083C9', paternity: '#4E9BB8', parental: '#D28744', other: '#8A7CE0',
+};
 
 function cssVar(name, fallback) {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
