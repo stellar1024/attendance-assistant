@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 用 Pake（Tauri）把应用打包为桌面安装包：macOS .dmg（universal）/ Windows .exe。
+# 用 Pake（Tauri）把应用打包为桌面安装包：macOS .dmg（universal）/ Windows .msi。
 # 用法：bash scripts/package-desktop.sh [输出目录]
 # 前置：Node.js 20+、Rust（rustup）；macOS universal 需先 rustup target add
 #       x86_64-apple-darwin aarch64-apple-darwin。pake-cli 未安装时自动 npm -g 安装。
@@ -18,6 +18,8 @@ if ! command -v pake >/dev/null 2>&1; then
 fi
 
 mkdir -p "$OUT"
+# 相对路径先解析为绝对路径，避免 cd 进 OUT 后再引用 "$OUT" 找不到目录（Windows runner 上曾因此失败）
+OUT="$(cd "$OUT" && pwd)"
 cd "$OUT"
 
 ARGS=( "$ROOT/dist-desktop"
