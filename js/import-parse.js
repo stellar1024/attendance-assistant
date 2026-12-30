@@ -199,6 +199,8 @@ export function parseClockPair(value) {
   if (value == null) return null;
   let s = String(value).trim();
   if (!s) return null;
+  /* 去掉括号注记（如「09:00-18:00（三）」）与星期标注（如「周三」） */
+  s = s.replace(/[（(][^）)]*[）)]/g, ' ').replace(/星期[一二三四五六日天]|周[一二三四五六日天]/g, ' ').trim();
   /* 剥离前导日期时间串中的日期部分 */
   const dtSplit = s.match(/^\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s+(.+)$/);
   if (dtSplit) s = dtSplit[1].trim();
@@ -219,22 +221,59 @@ export function parseClockPair(value) {
 
 /* ------------------------------ 列映射 ------------------------------ */
 
+/**
+ * 去掉表格顶部的标题行（如「本月考勤」整行合并单元格），
+ * 判定：当前行非空单元格少于下一行、且解析不出任何日期 / 时间 → 视为标题行。
+ * 返回剥掉标题后的网格（不修改原数组）。
+ */
+export function stripImportTitleRows(rows) {
+  let start = 0;
+  while (start < rows.length - 1) {
+    const cur = rows[start].filter((c) => String(c ?? '').trim() !== '');
+    const next = rows[start + 1].filter((c) => String(c ?? '').trim() !== '');
+    if (!cur.length || !next.length || cur.length >= next.length) break;
+    if (rows[start].some((c) => parseDateCell(c) || parseTimeCell(c))) break;
+    start += 1;
+  }
+  return start ? rows.slice(start) : rows;
+}
+
 export const IMP_FIELDS = ['date', 'clockIn', 'clockOut', 'clockInOut', 'leave', 'note'];
 
 const FIELD_PATTERNS = {
   date: [/日期|考勤日期|打卡日期|月份日期|date|day(?!.*out)/i],
-  clockIn: [/上班(?!.*假)|签到|到岗|进场|上班时间|上半[天班]|clock[\s_-]*in|check[\s_-]*in|^in$/i],
-  clockOut: [/下班(?!.*假)|签退|离岗|离场|下班时间|下半[天班]|clock[\s_-]*out|check[\s_-]*out|^out$/i],
-  clockInOut: [/打卡(?!.*假)|考勤时间|出勤时间|上下班|打卡记录|工时(?!单)|punch[\s_-]*time|attendance[\s_-]*time|^时间$|^time$/i],
   leave: [/请假|假别|假种|假勤|leave|absence/i],
   note: [/备注|说明|注释|remark|note|comment/i],
 };
+
+/* 时间类表头排他分类：单侧（上班/下班）与单列打卡（上下班 / 通用时间）互斥 */
+const RE_HALF_IN = /上班(?!.*假)|签到(?!签退)|到岗|进场|上班时间|上半[天班]|clock[\s_-]*in|check[\s_-]*in|^in$/i;
+const RE_HALF_OUT = /下班(?!.*假)(?!.*上班)|签退|离岗|离场|下班时间|下半[天班]|clock[\s_-]*out|check[\s_-]*out|^out$/i;
+const RE_PAIR = /上下班|上班.*下班|下班.*上班|签到签退|上[／/]下班|in[\s_/-]*out/i;
+const RE_TIME_ANY = /打卡(?!.*假)|考勤时间|出勤时间|打卡记录|工时(?!单)|punch[\s_-]*time|attendance[\s_-]*time|^时间$|^time$|考勤$|打卡$|出勤$/i;
+
+/** 表头 → 'clockIn' | 'clockOut' | 'clockInOut' | null（两侧齐全或通用时间列归单列打卡） */
+export function classifyTimeHeader(h) {
+  const s = String(h || '').trim();
+  if (!s) return null;
+  if (RE_PAIR.test(s)) return 'clockInOut';
+  const inHit = RE_HALF_IN.test(s);
+  const outHit = RE_HALF_OUT.test(s);
+  if (inHit && !outHit) return 'clockIn';
+  if (outHit && !inHit) return 'clockOut';
+  if (RE_TIME_ANY.test(s)) return 'clockInOut';
+  return null;
+}
+
+/** 表头匹配顺序：日期优先（避免「打卡日期」被时间规则抢走），其余排他分类 */
+const HEADER_MATCH_ORDER = ['date', 'clockIn', 'clockOut', 'clockInOut', 'leave', 'note'];
 
 /**
  * 自动猜测列映射。savedMap 为 { field: 表头文本 }，表头完全一致时优先复用。
  * 返回 { field: colIndex | null }
  */
 export function guessColumnMap(rows, savedMap = null, hasHeader = true) {
+  rows = stripImportTitleRows(rows);
   const header = hasHeader && rows.length ? rows[0].map((c) => String(c ?? '').trim()) : [];
   const map = { date: null, clockIn: null, clockOut: null, clockInOut: null, leave: null, note: null };
   const used = new Set();
@@ -249,13 +288,17 @@ export function guessColumnMap(rows, savedMap = null, hasHeader = true) {
     }
   }
 
-  /* 2) 表头关键词匹配 */
+  /* 2) 表头关键词匹配（时间列走排他分类，避免「上下班时间」被拆给上班列） */
   if (hasHeader) {
-    for (const field of IMP_FIELDS) {
+    for (const field of HEADER_MATCH_ORDER) {
       if (map[field] != null) continue;
       for (let i = 0; i < header.length; i += 1) {
         if (used.has(i) || !header[i]) continue;
-        if (FIELD_PATTERNS[field].some((re) => re.test(header[i]))) {
+        const isTimeField = field === 'clockIn' || field === 'clockOut' || field === 'clockInOut';
+        const hit = isTimeField
+          ? classifyTimeHeader(header[i]) === field
+          : FIELD_PATTERNS[field].some((re) => re.test(header[i]));
+        if (hit) {
           map[field] = i; used.add(i); break;
         }
       }
@@ -282,6 +325,16 @@ export function guessColumnMap(rows, savedMap = null, hasHeader = true) {
       if (sc > bestScore) { bestScore = sc; best = i; }
     }
     if (best != null && bestScore > 0) { map.date = best; used.add(best); }
+  }
+  /* 2b) 自愈：归到上班/下班的列若内容实为「单列上下班」（单个时间解析失败、能拆出一对），移给单列打卡 */
+  for (const f of ['clockIn', 'clockOut']) {
+    if (map[f] == null || map.clockInOut != null) continue;
+    const single = scoreCol(map[f], (v) => parseTimeCell(v));
+    const pair = scoreCol(map[f], (v) => {
+      const p = parseClockPair(v);
+      return p && p.clockIn && p.clockOut ? p : null;
+    });
+    if (pair > 0 && pair >= single) { map.clockInOut = map[f]; map[f] = null; }
   }
   if (map.clockInOut == null && map.clockIn == null && map.clockOut == null) {
     let best = null;
@@ -314,6 +367,7 @@ export function guessColumnMap(rows, savedMap = null, hasHeader = true) {
 
 /** 首行是否为表头：首行无法解析出日期、而后续行可以 */
 export function detectHeader(rows) {
+  rows = stripImportTitleRows(rows);
   if (!rows.length) return false;
   const body = rows.slice(1, 8);
   const rowHasDate = (r) => r.some((c) => parseDateCell(c));
@@ -333,6 +387,8 @@ export function detectHeader(rows) {
 export function buildImportRows(rows, mapping, opts = {}) {
   const today = opts.today || new Date().toISOString().slice(0, 10);
   const merge = ['combine', 'first', 'last'].includes(opts.merge) ? opts.merge : 'combine';
+  const lineOffset = rows.length - stripImportTitleRows(rows).length;
+  rows = stripImportTitleRows(rows);
   const hasHeader = opts.hasHeader !== false;
   const dataRows = hasHeader ? rows.slice(1) : rows;
   const refYear = Number(today.slice(0, 4)) || new Date().getFullYear();
@@ -341,7 +397,7 @@ export function buildImportRows(rows, mapping, opts = {}) {
   const rejected = [];
   let blank = 0;
   dataRows.forEach((row, i) => {
-    const line = i + (hasHeader ? 2 : 1);
+    const line = i + lineOffset + (hasHeader ? 2 : 1);
     const cellOf = (field) => (mapping[field] != null ? row[mapping[field]] : null);
     const rawAll = row.map((c) => String(c ?? '').trim()).join('');
     if (!rawAll) { blank += 1; return; }
@@ -357,6 +413,18 @@ export function buildImportRows(rows, mapping, opts = {}) {
     const rawPair = mapping.clockInOut != null ? cellOf('clockInOut') : null;
     let clockIn = parseTimeCell(rawIn);
     let clockOut = parseTimeCell(rawOut);
+    /* 单列兜底：独立列解析失败但整串能拆出「上班 + 下班」一对（列被误映射到上班/下班）时按单列打卡补全 */
+    if ((!clockIn || !clockOut) && (rawIn != null || rawOut != null)) {
+      for (const v of [rawIn, rawOut]) {
+        if (v == null || String(v).trim() === '') continue;
+        const p = parseClockPair(v);
+        if (p && p.clockIn && p.clockOut) {
+          if (!clockIn) clockIn = parseTimeCell(p.clockIn);
+          if (!clockOut) clockOut = parseTimeCell(p.clockOut);
+          break;
+        }
+      }
+    }
     if (rawIn != null && String(rawIn).trim() !== '' && !clockIn) reasons.push('badTime');
     if (rawOut != null && String(rawOut).trim() !== '' && !clockOut) reasons.push('badTime');
     /* 单列上下班打卡：独立列缺失的部分从该列拆分补全 */

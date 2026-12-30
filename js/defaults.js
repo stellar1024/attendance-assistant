@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.9.0';
+export const APP_VERSION = '1.10.0';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -212,6 +212,7 @@ export function createDefaultSettings() {
     profile: { name: '' },
     locale: 'zh',
     theme: 'system',
+    decimalHours: false,
     accentScheme: DEFAULT_ACCENT,
     sidebarStyle: DEFAULT_SIDEBAR_STYLE,
     logo: null,

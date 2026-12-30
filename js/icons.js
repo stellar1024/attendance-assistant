@@ -82,80 +82,81 @@ export function icon(name, size = 20, strokeWidth = 1.75, className = '') {
  * 内置 Logo 标识组：同一套深松石 / 奶油 / 琥珀配色，覆盖时钟、日历、进度、日出、
  * 公文包、叶片、罗盘与层叠八种语义。默认第一项「经典时钟」保持原有外观。
  */
+/* 低对比度柔和配色：浅色底 + 中间调描边，与各主题色不冲突 */
 export const LOGO_PRESETS = [
   {
     id: 'classic',
     nameKey: 'logo.classic',
-    bg: '#173F37',
+    bg: '#E9F0EB',
     body: `
-      <circle cx="32" cy="33" r="17.5" stroke="#F4F0E4" stroke-width="4"/>
-      <path d="M32 22.5V33l7.2 4.4" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="45.5" cy="18.5" r="4.5" fill="#DCEFA4"/>
-      <path d="M12.5 50.5h39" stroke="#F4F0E4" stroke-width="3" stroke-linecap="round" opacity=".32"/>`,
+      <circle cx="32" cy="33" r="17.5" stroke="#6F9083" stroke-width="4"/>
+      <path d="M32 22.5V33l7.2 4.4" stroke="#6F9083" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="45.5" cy="18.5" r="4.5" fill="#B9D489"/>
+      <path d="M12.5 50.5h39" stroke="#6F9083" stroke-width="3" stroke-linecap="round" opacity=".32"/>`,
   },
   {
     id: 'calendar',
     nameKey: 'logo.calendar',
-    bg: '#1B4A44',
+    bg: '#E7F0EE',
     body: `
-      <rect x="14" y="17" width="36" height="34" rx="8" stroke="#F4F0E4" stroke-width="4"/>
-      <path d="M14 27h36M23 12v9M41 12v9" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round"/>
-      <path d="m23.5 39 6 6L41 33.5" stroke="#DCEFA4" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+      <rect x="14" y="17" width="36" height="34" rx="8" stroke="#6B9089" stroke-width="4"/>
+      <path d="M14 27h36M23 12v9M41 12v9" stroke="#6B9089" stroke-width="4" stroke-linecap="round"/>
+      <path d="m23.5 39 6 6L41 33.5" stroke="#A8CFC4" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   },
   {
     id: 'ring',
     nameKey: 'logo.ring',
-    bg: '#163B4F',
+    bg: '#E9EEF3',
     body: `
-      <circle cx="32" cy="32" r="18" stroke="#F4F0E4" stroke-width="4" opacity=".25"/>
-      <path d="M32 14a18 18 0 1 1-15.6 27" stroke="#DCEFA4" stroke-width="4.5" stroke-linecap="round"/>
-      <circle cx="32" cy="32" r="4.5" fill="#F4F0E4"/>`,
+      <circle cx="32" cy="32" r="18" stroke="#71879C" stroke-width="4" opacity=".35"/>
+      <path d="M32 14a18 18 0 1 1-15.6 27" stroke="#71879C" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="32" cy="32" r="4.5" fill="#A5BCD2"/>`,
   },
   {
     id: 'sunrise',
     nameKey: 'logo.sunrise',
-    bg: '#2A3F2E',
+    bg: '#EEF0E6',
     body: `
-      <path d="M8 44h48" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round" opacity=".35"/>
-      <path d="M17 44a15 15 0 0 1 30 0" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round"/>
-      <path d="M32 12v8M14 22l5.5 5.5M50 22l-5.5 5.5" stroke="#DCEFA4" stroke-width="4" stroke-linecap="round"/>
-      <path d="M23 50h18" stroke="#F4F0E4" stroke-width="3" stroke-linecap="round" opacity=".32"/>`,
+      <path d="M8 44h48" stroke="#8C9570" stroke-width="4" stroke-linecap="round" opacity=".4"/>
+      <path d="M17 44a15 15 0 0 1 30 0" stroke="#8C9570" stroke-width="4" stroke-linecap="round"/>
+      <path d="M32 12v8M14 22l5.5 5.5M50 22l-5.5 5.5" stroke="#C2CC93" stroke-width="4" stroke-linecap="round"/>
+      <path d="M23 50h18" stroke="#8C9570" stroke-width="3" stroke-linecap="round" opacity=".32"/>`,
   },
   {
     id: 'briefcase',
     nameKey: 'logo.briefcase',
-    bg: '#2C3E50',
+    bg: '#EAEEF3',
     body: `
-      <rect x="11" y="21" width="42" height="29" rx="8" stroke="#F4F0E4" stroke-width="4"/>
-      <path d="M24 21v-5a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v5M11 34h42" stroke="#F4F0E4" stroke-width="4" stroke-linecap="round"/>
-      <circle cx="32" cy="34" r="5.5" fill="#DCEFA4"/>
-      <path d="M32 31v3l2 1.4" stroke="#173F37" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+      <rect x="11" y="21" width="42" height="29" rx="8" stroke="#77889D" stroke-width="4"/>
+      <path d="M24 21v-5a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v5M11 34h42" stroke="#77889D" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="32" cy="34" r="5.5" fill="#AABDD0"/>
+      <path d="M32 31v3l2 1.4" stroke="#77889D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
   },
   {
     id: 'leaf',
     nameKey: 'logo.leaf',
-    bg: '#24543F',
+    bg: '#E8F0EA',
     body: `
-      <path d="M50 13C30 13 15 22 15 37c0 7.5 5 12.5 12.5 12.5C41.5 49.5 50 35 50 13z" stroke="#F4F0E4" stroke-width="4" stroke-linejoin="round"/>
-      <path d="M18 48c8-8 16-14 26-18" stroke="#DCEFA4" stroke-width="4" stroke-linecap="round"/>`,
+      <path d="M50 13C30 13 15 22 15 37c0 7.5 5 12.5 12.5 12.5C41.5 49.5 50 35 50 13z" stroke="#729079" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M18 48c8-8 16-14 26-18" stroke="#B2CE8E" stroke-width="4" stroke-linecap="round"/>`,
   },
   {
     id: 'compass',
     nameKey: 'logo.compass',
-    bg: '#2F3550',
+    bg: '#EDEDF3',
     body: `
-      <circle cx="32" cy="32" r="19" stroke="#F4F0E4" stroke-width="4"/>
-      <path d="m40 24-5 11-11 5 5-11 11-5z" fill="#DCEFA4"/>
-      <circle cx="32" cy="32" r="2.6" fill="#2F3550"/>`,
+      <circle cx="32" cy="32" r="19" stroke="#7E82A0" stroke-width="4"/>
+      <path d="m40 24-5 11-11 5 5-11 11-5z" fill="#B2B5D2"/>
+      <circle cx="32" cy="32" r="2.6" fill="#7E82A0"/>`,
   },
   {
     id: 'stack',
     nameKey: 'logo.stack',
-    bg: '#3A2F4A',
+    bg: '#F0ECF3',
     body: `
-      <rect x="15" y="13" width="34" height="12" rx="4" stroke="#F4F0E4" stroke-width="4" opacity=".55"/>
-      <rect x="15" y="26" width="34" height="12" rx="4" stroke="#F4F0E4" stroke-width="4" opacity=".8"/>
-      <rect x="15" y="39" width="34" height="12" rx="4" stroke="#DCEFA4" stroke-width="4"/>`,
+      <rect x="15" y="13" width="34" height="12" rx="4" stroke="#8E82A0" stroke-width="4" opacity=".55"/>
+      <rect x="15" y="26" width="34" height="12" rx="4" stroke="#8E82A0" stroke-width="4" opacity=".8"/>
+      <rect x="15" y="39" width="34" height="12" rx="4" stroke="#C1B4D3" stroke-width="4"/>`,
   },
 ];
 

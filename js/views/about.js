@@ -9,20 +9,20 @@ import { APP_VERSION, REPO_URL } from '../defaults.js';
 
 const FEATURES = {
   zh: [
-    { icon: 'scan', title: '截图识别', desc: '浏览器本地 OCR，打卡截图一键转记录' },
-    { icon: 'shieldCheck', title: '规则化考勤', desc: '迟到、早退、加班、请假自动判定，口径透明可查' },
-    { icon: 'chart', title: '多维统计', desc: '工时、趋势、请假、异常一目了然' },
-    { icon: 'timer', title: '效率工具', desc: '番茄钟、倒计时、打卡提醒' },
-    { icon: 'database', title: '数据安全', desc: '本地存储、JSON 备份、自动快照' },
-    { icon: 'cloudOff', title: '离线可用', desc: 'PWA 离线可用，无账号、无上传' },
+    { icon: 'scan', title: '截图识别', desc: '浏览器本地 OCR 识别打卡截图，自动提取日期与上下班时间并转为考勤记录，识别结果可逐条核对修正，截图不外传' },
+    { icon: 'shieldCheck', title: '规则化考勤', desc: '迟到、早退、加班、请假全自动判定，支持弹性工时、双段休息、自定义时段与日期段标准，计算口径透明可随时查看' },
+    { icon: 'chart', title: '多维统计', desc: '工时趋势、状态分布、请假构成、异常天数多维呈现，日历与表格双视图自由切换，月度工时单可直接打印或存 PDF' },
+    { icon: 'timer', title: '效率工具', desc: '番茄钟、倒计时与上下班提醒常驻运行，配合桌面启动器可送达系统通知，收工前还能一键锁屏保护隐私' },
+    { icon: 'database', title: '数据安全', desc: '数据只保存在本机浏览器（IndexedDB），支持 JSON 备份导出、本地自动快照与误操作回滚，换设备迁移也从容' },
+    { icon: 'cloudOff', title: '离线可用', desc: 'PWA 安装后离线可用，无需账号、无上传、无跟踪，断网也能打卡补录、导入表格与查看统计' },
   ],
   en: [
-    { icon: 'scan', title: 'Screenshot OCR', desc: 'On-device OCR turns punch screenshots into records' },
-    { icon: 'shieldCheck', title: 'Rule-based attendance', desc: 'Late, early, overtime & leave detected automatically' },
-    { icon: 'chart', title: 'Multi-view analytics', desc: 'Hours, trends, leave & anomalies at a glance' },
-    { icon: 'timer', title: 'Focus tools', desc: 'Pomodoro, countdown & punch reminders' },
-    { icon: 'database', title: 'Data safety', desc: 'Local storage, JSON backup & automatic snapshots' },
-    { icon: 'cloudOff', title: 'Works offline', desc: 'PWA offline, no account, no upload' },
+    { icon: 'scan', title: 'Screenshot OCR', desc: 'On-device OCR reads punch screenshots, extracts dates and clock times, and turns them into records you can review and fix row by row — images never leave your browser.' },
+    { icon: 'shieldCheck', title: 'Rule-based attendance', desc: 'Late arrivals, early leaves, overtime and leave are detected automatically, with flexible hours, dual breaks, custom periods and transparent calculation rules you can inspect anytime.' },
+    { icon: 'chart', title: 'Multi-view analytics', desc: 'Hours trends, status mix, leave breakdown and irregular days across calendar and table views, with a monthly timesheet ready to print or save as PDF.' },
+    { icon: 'timer', title: 'Focus tools', desc: 'Pomodoro, countdown and clock-in/out reminders keep running in the background — with system notifications and one-click lock via the desktop launcher.' },
+    { icon: 'database', title: 'Data safety', desc: 'Everything stays in your local browser (IndexedDB), with JSON backup export, automatic snapshots and rollback so mistakes are always recoverable.' },
+    { icon: 'cloudOff', title: 'Works offline', desc: 'An installable PWA that works fully offline — no account, no upload, no tracking. Punch, backfill, import and analyze even without a connection.' },
   ],
 };
 
@@ -45,6 +45,7 @@ const HELP = {
 
 const CHANGELOG = {
   zh: [
+    { v: '1.10.0', date: '2026-12', items: ['侧栏快捷操作新增一键锁屏；计算口径入口移至「设置 → 考勤规则」顶部', '表格导入兼容「本月考勤」标题行与上下班同列（含括号注记）的表格，列映射自动识别', '工时显示新增小数小时开关（8.5 小时），对全部统计与明细生效', '应用 Logo 改为柔和低对比度配色；日期类型选择器固定单行，弹窗宽度自适应', '关于页产品特性说明扩写；补录记录等英文文案修正'] },
     { v: '1.9.0', date: '2026-12', items: ['日期类型分段控件中英文自适应换行，编辑弹窗标题带日期', '关于页新增「使用帮助」，意见反馈与 GitHub 仓库移入首卡', '桌面启动器改为自包含 zip 包，解压后直接运行；界面语言卡片移至外观首位', '表格导入支持单列上下班打卡时间（如 09:00-18:00）'] },
     { v: '1.8.0', date: '2026-12', items: ['首页快捷按钮移至 hero 卡片左下角，按钮化样式更清晰', '侧栏快捷操作样式优化并新增表格导入入口', '关于页两列等高底部齐平，版本记录双列排布', '版本号展示在左上角应用名称后'] },
     { v: '1.7.1', date: '2026-12', items: ['首页改为左右两列独立流，hero 保持紧凑自然高度', '本月日历上提紧贴 hero（12px 间距），整体布局上移', '即将放假卡片压缩紧凑，两列底部齐平'] },
@@ -58,6 +59,7 @@ const CHANGELOG = {
     { v: '1.0.0', date: '2026-11', items: ['首个版本：打卡、OCR 识别、规则化考勤、统计与效率工具'] },
   ],
   en: [
+    { v: '1.10.0', date: 'Dec 2026', items: ['One-click lock added to sidebar quick actions; calculation-rules entry moved to the top of Settings → Work rules', 'Table import now handles title rows (e.g. "Monthly attendance") and single-column in/out punch times with annotations', 'New decimal-hours display toggle (8.5h) applied across all stats and breakdowns', 'App logo switched to a soft low-contrast palette; day-type control stays on one row with adaptive dialog width', 'Expanded About feature descriptions; fixed English copy for backfill and other labels'] },
     { v: '1.9.0', date: 'Dec 2026', items: ['Day-type segmented control adapts to both locales (short labels + wrapping); editor dialog title now shows the date', 'New Help & FAQ card on About; feedback & GitHub links moved into the hero card', 'Desktop launchers ship as self-contained zips — unzip and run; language card moved to the top of Appearance', 'Table import supports clock-in/out times in one column (e.g. 09:00-18:00)'] },
     { v: '1.8.0', date: 'Dec 2026', items: ['Home quick actions moved to the hero card bottom-left as button pills', 'Sidebar quick actions restyled with a new table-import entry', 'About page columns equal-height and bottom-flush; changelog in two columns', 'App version shown next to the name in the top-left brand'] },
     { v: '1.7.1', date: 'Dec 2026', items: ['Home switched to two independent columns; hero keeps its compact natural height', 'Calendar pulled up flush under the hero (12px gap); layout shifted upward', 'Holiday card compacted; both columns flush at the bottom'] },
@@ -149,9 +151,6 @@ export function renderAbout(ctx) {
               <div class="help-a">${escapeHtml(h.a)}</div>
             </div>`).join('')}
           </div>
-          <div class="about-actions">
-            <button type="button" class="btn btn-soft" data-about-rules>${icon('help', 15)} ${escapeHtml(t('about.rulesBtn'))}</button>
-          </div>
         </section>
       </div>
 
@@ -163,12 +162,6 @@ export function renderAbout(ctx) {
         <div class="changelog" style="grid-template-rows: repeat(${changelogRows}, auto);">${changelogHtml}</div>
       </section>
     </div>`;
-
-  view.onclick = (e) => {
-    if (e.target.closest('[data-about-rules]')) {
-      ctx.openCalcSheet();
-    }
-  };
 
   return () => { view.onclick = null; };
 }

@@ -36,11 +36,12 @@ import {
 import {
   LOGO_PRESETS, LOGO_PRESET_IDS, getLogoPreset, brandMark, brandFavicon, logoPresetDataUrl, BRAND_FAVICON,
 } from '../js/icons.js';
-import { setLocale, getLocale, t, fmtDuration, fmtHourValue } from '../js/i18n.js';
+import { setLocale, getLocale, t, fmtDuration, fmtHourValue, setDurationDecimal } from '../js/i18n.js';
 import { parseOcrText, parseOcrRecords, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
 import {
   parseDelimited, parseDateCell, parseTimeCell, parseLeaveCell, parseClockPair,
   guessColumnMap, detectHeader, buildImportRows, toRecord, resolveConflicts, IMP_FIELDS,
+  classifyTimeHeader, stripImportTitleRows,
 } from '../js/import-parse.js';
 import * as rt from '../js/runtime.js';
 import { buildBackupPayload, validateBackup } from '../js/db.js';
@@ -853,6 +854,51 @@ test('单列上下班打卡：列识别与行拆分', () => {
   eq([r2.items[1].clockIn, r2.items[1].clockOut], ['09:05', '18:10']); // 单列补全
 });
 
+test('单列打卡进阶：表头排他分类、标题行剥离、注记与误映射自愈', () => {
+  /* 表头排他分类：单侧（上班/下班）与单列（上下班 / 通用时间）互斥 */
+  eq(classifyTimeHeader('上班打卡'), 'clockIn');
+  eq(classifyTimeHeader('下班打卡'), 'clockOut');
+  eq(classifyTimeHeader('上下班时间'), 'clockInOut');
+  eq(classifyTimeHeader('上班下班时间'), 'clockInOut');
+  eq(classifyTimeHeader('打卡时间'), 'clockInOut');
+  eq(classifyTimeHeader('上班时间'), 'clockIn');
+  eq(classifyTimeHeader('下班时间'), 'clockOut');
+  eq(classifyTimeHeader('签到'), 'clockIn');
+  eq(classifyTimeHeader('签到签退'), 'clockInOut');
+  eq(classifyTimeHeader('本月考勤'), 'clockInOut');
+  eq(classifyTimeHeader('Clock In'), 'clockIn');
+  eq(classifyTimeHeader('In/Out'), 'clockInOut');
+  eq(classifyTimeHeader('备注'), null);
+
+  /* 括号注记 / 星期标注剥离 */
+  eq(parseClockPair('09:00-18:00（三）'), { clockIn: '09:00', clockOut: '18:00' });
+  eq(parseClockPair('09:00-18:00 周三'), { clockIn: '09:00', clockOut: '18:00' });
+
+  /* 「本月考勤」标题行自动剥离 */
+  const titleRows = [
+    ['本月考勤', '', ''],
+    ['日期', '打卡时间'],
+    ['2026-12-29', '09:00-18:30'],
+  ];
+  eq(stripImportTitleRows(titleRows).length, 2);
+  const tm = guessColumnMap(titleRows, null, true);
+  eq(tm, { date: 0, clockIn: null, clockOut: null, clockInOut: 1, leave: null, note: null });
+  const tr = buildImportRows(titleRows, tm, { today: '2026-12-30' });
+  eq(tr.items.length, 1);
+  eq([tr.items[0].clockIn, tr.items[0].clockOut], ['09:00', '18:30']);
+
+  /* 单列被误映射到上班列时按整串自愈 */
+  const rows = [
+    ['日期', '上下班时间'],
+    ['2026-12-29', '09:00-18:30'],
+    ['2026-12-28', '08:55 - 19:00'],
+  ];
+  const healed = buildImportRows(rows, { date: 0, clockIn: 1, clockOut: null, clockInOut: null, leave: null, note: null }, { today: '2026-12-30' });
+  eq(healed.items.length, 2);
+  eq([healed.items[0].clockIn, healed.items[0].clockOut], ['08:55', '19:00']);
+  eq(healed.items[0].status, 'ok');
+});
+
 test('detectHeader 与 guessColumnMap：表头关键词、保存映射与内容猜测', () => {
   const withHeader = [
     ['日期', '上班打卡', '下班打卡', '请假', '备注'],
@@ -986,7 +1032,7 @@ test('表格导入映射字段集合固定', () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.9.0');
+  eq(APP_VERSION, '1.10.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -1294,9 +1340,14 @@ test('内置 Logo 标识组完整且默认经典款', () => {
   eq(getLogoPreset('nope').id, 'classic');
 
   const classic = brandMark(40, { logoPreset: 'classic' });
-  ok(classic.startsWith('<svg') && classic.includes('width="40"') && classic.includes('#173F37'));
+  ok(classic.startsWith('<svg') && classic.includes('width="40"') && classic.includes('#E9F0EB'));
+  /* 低对比度柔和配色：底色为浅色 */
+  for (const p of LOGO_PRESETS) {
+    const r = parseInt(p.bg.slice(1, 3), 16); const g = parseInt(p.bg.slice(3, 5), 16); const b = parseInt(p.bg.slice(5, 7), 16);
+    ok((r + g + b) / 3 > 180, `${p.id} 柔和浅底`);
+  }
   const leaf = brandMark(40, { logoPreset: 'leaf' });
-  ok(leaf.includes('#24543F') && !leaf.includes('#173F37'));
+  ok(leaf.includes('#E8F0EA') && !leaf.includes('#E9F0EB'));
   // 自定义图片优先于内置预设
   const custom = brandMark(40, { logo: 'data:image/png;base64,xyz', logoPreset: 'leaf' });
   ok(custom.includes('<img') && custom.includes('data:image/png;base64,xyz'));
@@ -1307,7 +1358,7 @@ test('内置 Logo 标识组完整且默认经典款', () => {
   eq(brandFavicon('data:image/png;base64,xyz', 'leaf'), 'data:image/png;base64,xyz');
   const leafIcon = brandFavicon(null, 'leaf');
   ok(leafIcon.startsWith('data:image/svg+xml,') && leafIcon !== BRAND_FAVICON);
-  ok(decodeURIComponent(leafIcon).includes('#24543F'));
+  ok(decodeURIComponent(leafIcon).includes('#E8F0EA'));
   ok(decodeURIComponent(logoPresetDataUrl('classic', 18)).includes('viewBox="0 0 64 64"'));
 });
 
@@ -1338,6 +1389,32 @@ test('时长中文化：中文显示小时/分钟，英文保留 h/m', () => {
     eq(t('tools.minutes'), 'min');
     eq(t('records.pageSize'), 'Per page');
   } finally {
+    setLocale(prev);
+  }
+});
+
+test('时长小数小时显示规格：开关全局生效', () => {
+  const prev = getLocale();
+  try {
+    setDurationDecimal(true);
+    setLocale('zh');
+    eq(fmtDuration(510), '8.5 小时');
+    eq(fmtDuration(480), '8 小时');
+    eq(fmtDuration(45), '0.75 小时');
+    eq(fmtDuration(0), '0 小时');
+    eq(fmtDuration(-90, { signed: true }), '−1.5 小时');
+    eq(fmtDuration(500), '8.33 小时');
+    setLocale('en');
+    eq(fmtDuration(510), '8.5h');
+    eq(fmtDuration(510, { long: true }), '8.5 hours');
+    eq(fmtDuration(60, { long: true }), '1 hour');
+    eq(fmtDuration(-30, { signed: true }), '−0.5h');
+    /* 关闭后恢复 小时 / 分钟 规格 */
+    setDurationDecimal(false);
+    setLocale('zh');
+    eq(fmtDuration(510), '8 小时 30 分钟');
+  } finally {
+    setDurationDecimal(false);
     setLocale(prev);
   }
 });

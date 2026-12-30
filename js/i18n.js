@@ -20,6 +20,7 @@ const dict = {
     'nav.shortcut': '截图识别',
     'nav.addRecord': '补录记录',
     'nav.importTable': '表格导入',
+    'nav.quickLock': '一键锁屏',
     'nav.quick': '快捷操作',
     'nav.rules': '计算口径',
     'nav.about': '关于',
@@ -635,6 +636,13 @@ const dict = {
 
     'rules.workTitle': '工作时间与弹性',
     'rules.workSub': '这些规则决定迟到、早退与推荐下班时间的计算。',
+    'rules.calcTitle': '计算口径',
+    'rules.calcSub': '迟到、早退、加班与请假的统计口径说明，随时可查。',
+    'rules.calcBtn': '查看计算口径',
+    'rules.displayTitle': '工时显示',
+    'rules.displaySub': '控制所有统计与明细中时长的显示规格。',
+    'rules.decimalHours': '以小数小时显示时长',
+    'rules.decimalHoursHint': '开启后「8 小时 30 分钟」显示为「8.5 小时」，对全应用的考勤时长显示生效。',
     'rules.workStart': '上班时间',
     'rules.workEnd': '下班时间',
     'rules.flexEnd': '弹性截止',
@@ -1005,8 +1013,9 @@ const dict = {
     'nav.privacyTitle': 'Data stays on this device',
     'nav.privacyDesc': 'No account, no upload, no tracking',
     'nav.shortcut': 'Scan screenshot',
-    'nav.addRecord': 'Add entry',
+    'nav.addRecord': 'Add record',
     'nav.importTable': 'Import table',
+    'nav.quickLock': 'Lock screen',
     'nav.quick': 'Quick actions',
     'nav.rules': 'Calculation rules',
     'nav.about': 'About',
@@ -1132,7 +1141,7 @@ const dict = {
     'dash.updateOut': 'Update clock-out',
     'dash.editToday': 'Edit today’s record',
     'dash.recognize': 'Scan screenshot',
-    'dash.addRecord': 'Add entry',
+    'dash.addRecord': 'Add record',
     'dash.importTable': 'Import table',
     'dash.notClocked': 'You haven’t clocked in yet',
     'dash.clockedInAt': 'Clocked in · {time}',
@@ -1213,7 +1222,7 @@ const dict = {
     'records.subtitle': 'Calendar or table — whichever you prefer.',
     'records.calendar': 'Calendar',
     'records.table': 'Table',
-    'records.add': 'Add entry',
+    'records.add': 'Add record',
     'records.ocr': 'Scan screenshot',
     'records.importTable': 'Import table',
     'records.filterAll': 'All',
@@ -1221,7 +1230,7 @@ const dict = {
     'records.filterOvertime': 'Overtime',
     'records.filterLeave': 'Leave / time off',
     'records.empty': 'No records this month',
-    'records.emptySub': 'Add an entry, or drop in a punch screenshot to get started.',
+    'records.emptySub': 'Add a record, or drop in a punch screenshot to get started.',
     'records.emptyFiltered': 'No records match this filter',
     'records.emptyFilteredSub': 'Try another filter.',
     'records.count': '{n} record(s) in total',
@@ -1255,8 +1264,8 @@ const dict = {
     'editor.typeWorkHint': 'Force a workday calculation — useful for weekend overtime.',
     'editor.typeRestHint': 'Force a rest day; no expected hours are counted.',
     'editor.typeLeaveHint': 'Subtracts leave from expected hours. Supports half days and custom hours.',
-    'editor.clockIn': 'Clock-in',
-    'editor.clockOut': 'Clock-out',
+    'editor.clockIn': 'Clock in',
+    'editor.clockOut': 'Clock out',
     'editor.clockInShort': 'In',
     'editor.clockOutShort': 'Out',
     'editor.clockHint': '24-hour time; leave blank for a missing punch.',
@@ -1394,7 +1403,7 @@ const dict = {
     'imp.colClockOut': 'Clock out',
     'imp.colLeave': 'Leave',
     'imp.colNote': 'Note',
-    'imp.colClockInOut': 'Punch times',
+    'imp.colClockInOut': 'In & out times',
     'imp.colSkip': 'Skip',
     'imp.colStatus': 'Status',
     'imp.mapFoot': '{n} data row(s)',
@@ -1622,6 +1631,13 @@ const dict = {
 
     'rules.workTitle': 'Hours & flexibility',
     'rules.workSub': 'These rules drive late arrivals, early leaves, and suggested clock-out times.',
+    'rules.calcTitle': 'Calculation rules',
+    'rules.calcSub': 'How late arrivals, early leaves, overtime and leave are counted.',
+    'rules.calcBtn': 'View calculation rules',
+    'rules.displayTitle': 'Hours display',
+    'rules.displaySub': 'Controls how durations appear across stats and breakdowns.',
+    'rules.decimalHours': 'Show hours in decimal',
+    'rules.decimalHoursHint': 'When on, 8h 30m is shown as 8.5h everywhere in the app.',
     'rules.workStart': 'Work start',
     'rules.workEnd': 'Work end',
     'rules.flexEnd': 'Flex deadline',
@@ -1980,6 +1996,12 @@ const dict = {
 };
 
 let currentLocale = 'zh';
+/** 时长显示规格：true = 小数小时（8.5 小时），false = 小时分钟（8 小时 30 分钟） */
+let durationDecimal = false;
+
+export function setDurationDecimal(on) {
+  durationDecimal = Boolean(on);
+}
 
 export function getLocale() {
   return currentLocale;
@@ -2089,6 +2111,14 @@ export function fmtDuration(mins, opts = {}) {
   const h = Math.floor(abs / 60);
   const m = abs % 60;
   const suffix = opts.signed ? (n > 0 ? '+' : n < 0 ? '−' : '') : '';
+  /* 小数小时显示规格（考勤规则开关，全局生效）：8 小时 30 分钟 → 8.5 小时 */
+  if (durationDecimal) {
+    const val = Math.round((abs / 60) * 100) / 100;
+    const txt = String(val);
+    if (currentLocale === 'zh') return `${suffix}${txt} 小时`;
+    if (opts.long) return `${suffix}${txt} ${val === 1 ? 'hour' : 'hours'}`;
+    return `${suffix}${txt}h`;
+  }
   if (currentLocale === 'zh') {
     if (h && m) return `${suffix}${h} 小时 ${m} 分钟`;
     if (h) return `${suffix}${h} 小时`;

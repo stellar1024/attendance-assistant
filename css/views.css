@@ -943,7 +943,12 @@ html[data-theme="dark"] .how-num { color: var(--accent-2); }
 /* ==========================================================================
    记录编辑弹窗
    ========================================================================== */
-.modal.record-editor-modal { max-width: 1000px; }
+/* 弹窗宽度随内容自适应（日期类型等分段控件保持单行所需宽度），再由视口钳制 */
+.modal.record-editor-modal {
+  width: max-content;
+  min-width: min(680px, calc(100vw - 24px));
+  max-width: min(1000px, calc(100vw - 24px));
+}
 .record-editor { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.9fr); gap: 20px; align-items: start; padding-top: 4px; }
 .record-form { display: flex; flex-direction: column; gap: 13px; min-width: 0; }
 .type-hint { margin-top: -5px; }

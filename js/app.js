@@ -18,7 +18,7 @@ import {
 } from './db.js';
 import { snapshotFileName, shouldAutoSnapshot } from './snapshots.js';
 import {
-  t, setLocale, applyI18n, fmtDate, fileStamp, weekdayShort, statusLabel, leaveTypeLabel, leaveModeLabel,
+  t, setLocale, setDurationDecimal, applyI18n, fmtDate, fmtDuration, fileStamp, weekdayShort, statusLabel, leaveTypeLabel, leaveModeLabel,
   typeLabel, dayKindLabel, sourceLabel,
 } from './i18n.js';
 import { createEngine, todayStr, isoWeekday, addDays, timeToMinutes, minutesToTime } from './calc.js';
@@ -232,13 +232,14 @@ const ctx = {
   now: () => new Date(),
   toast,
 
-  refresh(opts = {}) { renderView(opts); },
+  refresh(opts = {}) { return renderView(opts); },
   navigate(hash) { closeSidebar(); setHash(hash); },
 
   async saveSettings(next, opts = {}) {
     const normalized = normalizeSettings(next);
     state.settings = normalized;
     state.engine = createEngine(normalized);
+    setDurationDecimal(normalized.decimalHours);
     await dbSaveSettings(normalized);
     if (opts.shell) {
       state.locale = normalized.locale;
@@ -331,6 +332,7 @@ const ctx = {
     rebuildDerived();
     state.locale = state.settings.locale;
     setLocale(state.locale);
+    setDurationDecimal(state.settings.decimalHours);
     resetUiForData();
     applyTheme();
     translateStatic();
@@ -360,6 +362,7 @@ const ctx = {
     state.ui = {};
     state.locale = fresh.locale;
     setLocale(state.locale);
+    setDurationDecimal(state.settings.decimalHours);
     applyTheme();
     translateStatic();
     syncJobsSoon(100);
@@ -379,6 +382,7 @@ const ctx = {
     resetUiForData();
     state.locale = next.locale;
     setLocale(state.locale);
+    setDurationDecimal(state.settings.decimalHours);
     applyTheme();
     translateStatic();
     syncJobsSoon();
@@ -644,6 +648,19 @@ function bindShell() {
     openRecordEditor(ctx, { date: today, record: ctx.recordsByDate.get(today) || null, isNew: !ctx.recordsByDate.get(today) });
   });
   els.quickImport.addEventListener('click', () => { closeSidebar(); openImportTableModal(ctx); });
+  els.quickLock?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    closeSidebar();
+    btn.disabled = true;
+    try {
+      const res = await notify.requestSystemLock(ctx.settings);
+      if (res && res.ok) { toast(t('tools.systemLocked'), 'success'); return; }
+      lockScreen();
+    } finally {
+      btn.disabled = false;
+    }
+  });
   els.sidebarLinksManage?.addEventListener('click', () => { closeSidebar(); ctx.navigate('#/settings/links'); });
   els.sidebarLinks?.addEventListener('click', (e) => { if (e.target.closest('a')) closeSidebar(); });
 
@@ -1158,6 +1175,7 @@ function cacheEls() {
   els.quickOcr = document.getElementById('quick-ocr');
   els.quickAdd = document.getElementById('quick-add');
   els.quickImport = document.getElementById('quick-import');
+  els.quickLock = document.getElementById('quick-lock');
   els.sidebarLinks = document.getElementById('sidebar-links');
   els.sidebarLinksManage = document.getElementById('sidebar-links-manage');
   els.pageTitle = document.getElementById('page-title');
@@ -1186,6 +1204,7 @@ async function boot() {
   state.records = sortRecords(data.records || []);
   state.locale = state.settings.locale;
   setLocale(state.locale);
+  setDurationDecimal(state.settings.decimalHours);
   rebuildDerived();
   resetUiForData();
 
@@ -1245,6 +1264,7 @@ window.__attendance = {
   get records() { return state.records.length; },
   get recordList() { return state.records; },
   get settings() { return state.settings; },
+  fmtDuration: (mins) => fmtDuration(mins),
   createSnapshot: (reason) => ctx.createSnapshot(reason),
   listSnapshots: () => listSnapshots(),
   deleteSnapshot: (id) => ctx.deleteSnapshot(id),

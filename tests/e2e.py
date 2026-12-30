@@ -221,10 +221,11 @@ async def run(url, args, data_dir=None):
           return { bottomGap: Math.round(hero.bottom - q.bottom), leftGap: Math.round(q.left - hero.left), w: Math.round(q.width) };
         }""")
         c.ok(0 <= hero_pin['bottomGap'] <= 30 and 0 <= hero_pin['leftGap'] <= 36, '识别截图 / 补录记录 / 表格导入固定在 hero 卡片左下角', hero_pin)
-        # 侧栏快捷操作含表格导入（3 项）
+        # 侧栏快捷操作含表格导入与一键锁屏（4 项）
         quick_items = await page.evaluate("[...document.querySelectorAll('.sidebar-quick .quick-btn')].map(e => e.textContent.trim())")
-        c.eq(len(quick_items), 3, '侧栏快捷操作含 3 项')
+        c.eq(len(quick_items), 4, '侧栏快捷操作含 4 项')
         c.ok('表格导入' in quick_items, '侧栏快捷操作含「表格导入」', quick_items)
+        c.ok('一键锁屏' in quick_items, '侧栏快捷操作含「一键锁屏」', quick_items)
         brand_ver = await page.evaluate("document.getElementById('brand-version') && document.getElementById('brand-version').textContent")
         c.eq(brand_ver, f"v{await page.evaluate('window.__attendance.version')}", '版本号显示在左上角应用名称后')
 
@@ -297,7 +298,7 @@ async def run(url, args, data_dir=None):
         c.ok(await page.locator('.changelog-item').count() >= 6, '关于页展示版本升级记录')
         c.eq(await page.locator('.about-hero-actions a').count(), 2, '关于页首卡提供意见反馈与 GitHub 仓库入口')
         c.eq(await page.locator('.help-item').count(), 5, '使用帮助卡展示 5 条常见问题')
-        c.eq(await page.locator('.about-row .about-card').nth(1).locator('[data-about-rules]').count(), 1, '计算口径入口位于使用帮助卡')
+        c.eq(await page.locator('.view-about [data-about-rules]').count(), 0, '关于页不再提供计算口径入口（已移至考勤规则）')
         c.eq(await page.locator('.about-row').count(), 1, '关于页特性与使用帮助双栏排布')
         c.eq(await page.locator('.about-hero-side').count(), 1, '关于页 hero 区右侧展示简介与隐私说明')
         about_align = await page.evaluate("""() => {
@@ -306,11 +307,6 @@ async def run(url, args, data_dir=None):
         }""")
         c.ok(about_align['n'] == 2 and about_align['diff'] <= 8 and about_align['topDiff'] <= 2, '关于页两列等高、顶部与底部对齐', about_align)
         c.eq(await page.evaluate("getComputedStyle(document.querySelector('.changelog')).gridTemplateColumns.split(' ').length"), 2, '版本升级记录双列排布')
-        await page.click('.view-about [data-about-rules]')
-        await page.wait_for_selector('.calc-sheet-item')
-        c.eq(await page.locator('.calc-sheet-item').count(), 8, '关于页内可打开 8 条计算口径')
-        await page.click('.modal [data-modal-close]')
-        await wait_until(lambda: Then(lambda: page.locator('.modal').count(), lambda n: n == 0), desc='calc sheet closed')
         await page.click('.nav-item[href="#/dashboard"]')
         await page.wait_for_selector('.view-dashboard')
         bad_units = await page.evaluate(r"""() => (document.body.innerText.match(/\d+(?:\.\d+)?\s*[hm]\b/g) || []).slice(0, 5)""")
@@ -347,9 +343,10 @@ async def run(url, args, data_dir=None):
             if (a.right > b.left + 1 && Math.abs(a.top - b.top) < 8) overlap += 1;
           }
           const overflow = btns.filter((x) => x.scrollWidth > x.clientWidth + 3).length;
-          return { n: btns.length, overlap, overflow };
+          const oneRow = btns.length > 0 && btns.every((x) => Math.abs(x.getBoundingClientRect().top - btns[0].getBoundingClientRect().top) < 2);
+          return { n: btns.length, overlap, overflow, oneRow };
         }""")
-        c.ok(seg_check['n'] == 4 and seg_check['overlap'] == 0 and seg_check['overflow'] == 0, '日期类型分段控件无重叠、无溢出', seg_check)
+        c.ok(seg_check['n'] == 4 and seg_check['overlap'] == 0 and seg_check['overflow'] == 0 and seg_check['oneRow'], '日期类型分段控件固定单行、无重叠、无溢出', seg_check)
         await page.fill('[data-f="clockIn"]', '09:20')
         await page.fill('[data-f="clockOut"]', '19:40')
         await page.wait_for_timeout(300)
@@ -797,6 +794,26 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(400)
         await shot(page, '11-settings-rules.png')
 
+        # 计算口径入口位于考勤规则顶部
+        first_title = (await page.locator('.settings-stack .settings-card .sc-title').first.inner_text()).strip()
+        c.eq(first_title, '计算口径', '计算口径卡片位于考勤规则顶部')
+        c.eq(await page.locator('.settings-card [data-rules-calc]').count(), 1, '考勤规则提供「查看计算口径」入口')
+        await page.click('[data-rules-calc]')
+        await page.wait_for_selector('.calc-sheet-item')
+        c.eq(await page.locator('.calc-sheet-item').count(), 8, '考勤规则内可打开 8 条计算口径')
+        await page.click('.modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.modal').count(), lambda n: n == 0), desc='calc sheet closed')
+
+        # 工时显示：小数小时开关对全部时长显示生效
+        c.eq(await page.locator('[data-toggle="decimalHours"]').count(), 1, '考勤规则提供小数小时显示开关')
+        await page.click('[data-toggle="decimalHours"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.decimalHours'), lambda v: v is True), desc='decimalHours on')
+        c.eq(await page.evaluate('window.__attendance.fmtDuration(510)'), '8.5 小时', '开关打开后 8 小时 30 分钟显示为 8.5 小时')
+        await page.click('[data-toggle="decimalHours"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.decimalHours'), lambda v: v is False), desc='decimalHours off')
+        c.eq(await page.evaluate('window.__attendance.fmtDuration(510)'), '8 小时 30 分钟', '开关关闭后恢复小时 / 分钟格式')
+        await page.wait_for_timeout(700)  # 等待开关切换触发的重渲染完成，避免与后续表单操作竞态
+
         # 修改规则：加班起算阈值 45 分钟
         await page.fill('[data-rule-field="overtimeThreshold"]', '45')
         await page.locator('[data-rule-field="overtimeThreshold"]').press('Tab')
@@ -930,13 +947,13 @@ async def run(url, args, data_dir=None):
         await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.logoPreset'), lambda v: v == 'leaf'), desc='logo preset leaf')
         await wait_until(lambda: Then(lambda: page.locator('[data-logo-preset="leaf"].active').count(), lambda n: n == 1), desc='logo option active')
         c.eq(await page.evaluate('window.__attendance.settings.logo'), None, '选择内置标识时清空自定义图片')
-        c.ok('#24543F' in await page.inner_html('#brand-logo'), '侧栏品牌标识同步切换为新 Logo')
+        c.ok('#E8F0EA' in await page.inner_html('#brand-logo'), '侧栏品牌标识同步切换为新 Logo')
         fav = await page.evaluate("document.getElementById('favicon-svg').getAttribute('href') || ''")
-        c.ok(fav.startswith('data:image/svg+xml') and '%2324543F' in fav, '浏览器标签图标同步为所选 Logo')
+        c.ok(fav.startswith('data:image/svg+xml') and '%23E8F0EA' in fav, '浏览器标签图标同步为所选 Logo')
         await page.click('[data-logo-reset]')
         await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.logoPreset'), lambda v: v == 'classic'), desc='logo reset classic')
         await wait_until(lambda: Then(lambda: page.locator('[data-logo-preset="classic"].active').count(), lambda n: n == 1), desc='logo reset active')
-        c.ok('#173F37' in await page.inner_html('#brand-logo'), '恢复默认后回到经典款 Logo')
+        c.ok('#E9F0EB' in await page.inner_html('#brand-logo'), '恢复默认后回到经典款 Logo')
         c.eq(await page.locator('[data-logo-reset]').count(), 0, '恢复默认后隐藏恢复默认按钮')
         await page.wait_for_timeout(300)
 
@@ -1305,6 +1322,35 @@ async def run(url, args, data_dir=None):
         recs = await page.evaluate('window.__attendance.recordList')
         by_date = {r['date']: r for r in recs}
         c.ok([by_date[fdate(33, 0)]['clockIn'], by_date[fdate(33, 0)]['clockOut']] == ['09:00', '18:30'], '单列打卡记录写入正确')
+
+        # 「本月考勤」标题行 + 上下班同列（含括号注记）兼容
+        csv4 = os.path.join(tempfile.gettempdir(), 'aa-e2e-import4.csv')
+        with open(csv4, 'w', encoding='utf-8-sig') as f:
+            f.write('本月考勤,,\n')
+            f.write('日期,上下班时间,备注\n')
+            f.write(f'{fdate(35, 0)},09:00-18:20（三）,\n')
+            f.write(f'{fdate(36, 0)},08:50 - 19:00,外出\n')
+        await page.click('a[data-nav-link="settings"]')
+        await page.click('.settings-tab[data-tab="data"]')
+        await page.wait_for_selector('[data-data-act="import-table"]')
+        await page.click('[data-data-act="import-table"]')
+        await page.wait_for_selector('.import-modal')
+        await page.set_input_files('#imp-file-input', csv4)
+        await page.wait_for_selector('[data-imp-col]')
+        colmap_t = await page.evaluate("""() => [...document.querySelectorAll('[data-imp-col]')].map((s) => s.value)""")
+        c.ok(colmap_t[0] == 'date' and colmap_t[1] == 'clockInOut', '标题行表格的单列打卡自动识别', colmap_t)
+        await page.click('[data-imp-next]')
+        await page.wait_for_selector('.imp-table')
+        title_rows = await page.evaluate("""() => [...document.querySelectorAll('.imp-table tbody tr')].map((tr) => {
+          const ins = tr.querySelector('[data-imp-field="clockIn"]'), outs = tr.querySelector('[data-imp-field="clockOut"]');
+          return [ins && ins.value, outs && outs.value];
+        })""")
+        c.ok(title_rows == [['09:00', '18:20'], ['08:50', '19:00']], '标题行与括号注记不影响单列拆分', title_rows)
+        await page.click('[data-imp-commit]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 35), desc='title-row pair imported')
+        recs = await page.evaluate('window.__attendance.recordList')
+        by_date = {r['date']: r for r in recs}
+        c.ok([by_date[fdate(35, 0)]['clockIn'], by_date[fdate(35, 0)]['clockOut']] == ['09:00', '18:20'], '标题行表格导入记录正确')
 
         # 考勤记录页提供独立的「表格导入」入口（与截图识别并列，互不混入）
         await page.click('a[data-nav-link="records"]')

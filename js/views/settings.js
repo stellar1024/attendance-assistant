@@ -149,6 +149,25 @@ export function renderSettings(ctx) {
       <div class="settings-stack">
         <section class="card settings-card">
           <div class="sc-head">
+            <div><h2 class="sc-title">${t('rules.calcTitle')}</h2><p class="sc-sub">${t('rules.calcSub')}</p></div>
+            <button type="button" class="btn btn-soft" data-rules-calc>${icon('help', 15)} ${t('rules.calcBtn')}</button>
+          </div>
+        </section>
+
+        <section class="card settings-card">
+          <div class="sc-head">
+            <div><h2 class="sc-title">${t('rules.displayTitle')}</h2><p class="sc-sub">${t('rules.displaySub')}</p></div>
+          </div>
+          <div class="sc-body">
+            <div class="setting-row">
+              <div class="setting-row-text"><div class="setting-label">${t('rules.decimalHours')}</div><div class="setting-desc">${t('rules.decimalHoursHint')}</div></div>
+              <button type="button" class="switch ${sc.decimalHours ? 'on' : ''}" role="switch" aria-checked="${Boolean(sc.decimalHours)}" data-toggle="decimalHours" aria-label="${t('rules.decimalHours')}"><i></i></button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card settings-card">
+          <div class="sc-head">
             <div><h2 class="sc-title">${t('rules.workTitle')}</h2><p class="sc-sub">${t('rules.workSub')}</p></div>
             <button type="button" class="btn btn-soft btn-sm" data-scene-open>${icon('sparkles', 15)} ${t('rules.applyTemplate')}</button>
           </div>
@@ -421,6 +440,18 @@ export function renderSettings(ctx) {
 
   async function handleRulesClick(btn, e) {
     const c = ctx.container;
+    if (btn.hasAttribute('data-rules-calc')) { ctx.openCalcSheet(); return; }
+    if (btn.dataset.toggle === 'decimalHours') {
+      const on = !btn.classList.contains('on');
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-checked', String(on));
+      const next = clone(ctx.settings);
+      next.decimalHours = on;
+      await ctx.saveSettings(next, { shell: false });
+      toast(t('rules.saved'), 'success');
+      await ctx.refresh({ keepScroll: true });
+      return;
+    }
     if (btn.hasAttribute('data-scene-open')) { openSceneTemplatePicker(); return; }
     if (btn.dataset.workday) {
       const on = !btn.classList.contains('active');
