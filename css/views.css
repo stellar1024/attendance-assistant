@@ -472,6 +472,12 @@ html[data-theme="dark"] .month-tag { color: var(--accent-2); }
   align-items: stretch; width: 100%;
 }
 .tools-masonry .tool-card { margin: 0; min-width: 0; display: flex; flex-direction: column; padding: 22px 24px; }
+/* 快捷操作跳转定位后的高亮闪烁 */
+@keyframes toolFlash {
+  0%, 100% { box-shadow: var(--shadow-sm); }
+  30% { box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-md); }
+}
+.tool-card.tool-flash { animation: toolFlash 1.4s ease; }
 .tools-masonry .tool-card > .card-head { margin-bottom: 18px; }
 .tools-masonry .pomo-card .pomo-body { flex: 1; align-items: center; justify-content: center; gap: 22px; }
 .tools-masonry .countdown-card .cd-buttons { margin-top: auto; }

@@ -85,7 +85,8 @@ export function parseDateCell(value, refYear = new Date().getFullYear()) {
     if (Number.isInteger(value) && value >= 19000101 && value <= 21001231) {
       return ymd(Math.floor(value / 10000), Math.floor((value % 10000) / 100), value % 100);
     }
-    return excelSerialToDate(value);
+    /* 小整数（序号 / 行号）不当作 Excel 序列号；真实序列号日期不早于 1927（10000） */
+    return value >= 10000 ? excelSerialToDate(value) : null;
   }
   let s = String(value).trim().replace(/[ 　]/g, ' ');
   if (!s) return null;
@@ -99,8 +100,11 @@ export function parseDateCell(value, refYear = new Date().getFullYear()) {
   if (m) return ymd(+m[1], +m[2], +m[3]);
   m = s.match(/^(\d{1,2})[-/.月](\d{1,2})日?$/);
   if (m) return ymd(refYear, +m[1], +m[2]);
-  /* 纯数字再兜底一次（88888、45000 等） */
-  if (/^\d+(\.\d+)?$/.test(s)) return parseDateCell(Number(s), refYear);
+  /* 纯数字再兜底一次（88888、45000 等）；小于 10000 的整数（序号 / 行号）不是日期 */
+  if (/^\d+(\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    return n >= 10000 ? parseDateCell(n, refYear) : null;
+  }
   return null;
 }
 
@@ -125,7 +129,7 @@ export function parseTimeCell(value) {
       const mins = Math.round(value * 1440);
       return hhmm(Math.floor(mins / 60), mins % 60);
     }
-    if (Number.isInteger(value) && value >= 0 && value <= 2359 && value % 100 < 60) {
+    if (Number.isInteger(value) && value >= 100 && value <= 2359 && value % 100 < 60) {
       return hhmm(Math.floor(value / 100), value % 100);
     }
     return null;
@@ -161,8 +165,12 @@ export function parseTimeCell(value) {
     if (v % 100 < 60 && Math.floor(v / 100) < 24) return hhmm(Math.floor(v / 100), v % 100);
     return null;
   }
-  /* 兜底：纯数字 */
-  if (/^\d+(\.\d+)?$/.test(s)) return parseTimeCell(Number(s));
+  /* 兜底：纯数字（1-2 位整数多为序号 / 行号，不当作时间） */
+  if (/^\d+(\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    if (Number.isInteger(n) && n < 100) return null;
+    return parseTimeCell(n);
+  }
   return null;
 }
 
@@ -224,6 +232,22 @@ export function parseClockPair(value) {
   if (!times.length) return null;
   if (times.length === 1) return { clockIn: times[0], clockOut: '' };
   return { clockIn: times[0], clockOut: times[times.length - 1] };
+}
+
+/**
+ * 「日期 + 时刻」打卡流水时间戳（如 2026/12/01 08:02、2026-12-01 上午8:02:15）→ 日期 'YYYY-MM-DD' | null。
+ * 纯日期、零点整（Excel 日期串常见形态）不算时间戳；含整段时间段（09:00-18:00）时取其日期部分。
+ */
+export function parseStampDate(value) {
+  if (value == null) return null;
+  let s = String(value).trim();
+  if (!s) return null;
+  s = s.replace(/[（(][^）)]*[）)]/g, ' ').replace(/(?:星期|周|礼拜)[一二三四五六日天]/g, ' ').trim();
+  const m = s.match(/^(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)\s*(?:[上下]午|AM|PM|am|pm)?\s*(\d{1,2}[:：时]\d{0,2}(?::\d{2})?)/);
+  if (!m) return null;
+  const time = parseTimeCell(m[2]);
+  if (!time || time === '00:00') return null;
+  return parseDateCell(m[1]);
 }
 
 /* ------------------------------ 列映射 ------------------------------ */
@@ -323,6 +347,27 @@ export function guessColumnMap(rows, savedMap = null, hasHeader = true) {
     }
     return hit;
   };
+  /* 3a) 打卡流水列：单元格为「日期 + 时刻」时间戳（如 2026/12/01 08:02）。
+        一列视为单列打卡（同日多行按最早 / 最晚配对），两列视为上班 / 下班流水；
+        此类列自带日期，不再参与日期列猜测（序号等小整数列也不会被误判为日期）。 */
+  if (map.clockInOut == null && map.clockIn == null && map.clockOut == null) {
+    const stampCols = [];
+    for (let i = 0; i < (rows[0]?.length || 0); i += 1) {
+      if (used.has(i)) continue;
+      let nonEmpty = 0;
+      const hit = scoreCol(i, (v) => parseStampDate(v));
+      for (const r of body) {
+        const v = r[i];
+        if (v != null && String(v).trim() !== '') nonEmpty += 1;
+      }
+      if (hit > 0 && nonEmpty > 0 && hit >= nonEmpty * 0.6) stampCols.push(i);
+    }
+    if (stampCols.length === 1) { map.clockInOut = stampCols[0]; used.add(stampCols[0]); }
+    else if (stampCols.length >= 2) {
+      map.clockIn = stampCols[0]; used.add(stampCols[0]);
+      map.clockOut = stampCols[1]; used.add(stampCols[1]);
+    }
+  }
   if (map.date == null) {
     let best = null;
     let bestScore = 0;
@@ -409,15 +454,22 @@ export function buildImportRows(rows, mapping, opts = {}) {
     const rawAll = row.map((c) => String(c ?? '').trim()).join('');
     if (!rawAll) { blank += 1; return; }
 
-    const date = parseDateCell(cellOf('date'), refYear);
+    const rawIn = cellOf('clockIn');
+    const rawOut = cellOf('clockOut');
+    const rawPair = mapping.clockInOut != null ? cellOf('clockInOut') : null;
+    /* 打卡流水：时间单元格内嵌日期（2026/12/01 08:02）时，无日期列也能取到日期 */
+    let stampDate = null;
+    for (const v of [rawPair, rawIn, rawOut]) {
+      if (v == null || String(v).trim() === '') continue;
+      const d = parseStampDate(v);
+      if (d) { stampDate = d; break; }
+    }
+    const date = parseDateCell(cellOf('date'), refYear) || stampDate;
     if (!date) { rejected.push({ line, reason: 'badDate' }); return; }
     if (date > today) { rejected.push({ line, reason: 'futureDate' }); return; }
 
     const leave = mapping.leave != null ? parseLeaveCell(cellOf('leave')) : null;
     const reasons = [];
-    const rawIn = cellOf('clockIn');
-    const rawOut = cellOf('clockOut');
-    const rawPair = mapping.clockInOut != null ? cellOf('clockInOut') : null;
     let clockIn = parseTimeCell(rawIn);
     let clockOut = parseTimeCell(rawOut);
     /* 单列兜底：独立列解析失败但整串能拆出「上班 + 下班」一对（列被误映射到上班/下班）时按单列打卡补全 */
@@ -468,14 +520,22 @@ export function buildImportRows(rows, mapping, opts = {}) {
   for (const [date, list] of byDate) {
     if (list.length === 1 || merge === 'first') { items.push(list[0]); continue; }
     if (merge === 'last') { items.push(list[list.length - 1]); continue; }
-    /* combine：首次上班 + 末次下班 */
-    const firstIn = list.find((r) => r.clockIn);
-    const lastOut = [...list].reverse().find((r) => r.clockOut);
+    /* combine：首次上班 + 末次下班；纯单点打卡流水（整组无下班字段）按最早 / 最晚时间配对 */
     const leave = list.find((r) => r.leave)?.leave || null;
     const notes = list.map((r) => r.note).filter(Boolean);
     const reasons = [];
-    const clockIn = firstIn?.clockIn || '';
-    const clockOut = lastOut?.clockOut || '';
+    let clockIn = '';
+    let clockOut = '';
+    if (!list.some((r) => r.clockOut)) {
+      const times = [...new Set(list.map((r) => r.clockIn).filter(Boolean))].sort();
+      clockIn = times[0] || '';
+      clockOut = times.length > 1 ? times[times.length - 1] : '';
+    } else {
+      const firstIn = list.find((r) => r.clockIn);
+      const lastOut = [...list].reverse().find((r) => r.clockOut);
+      clockIn = firstIn?.clockIn || '';
+      clockOut = lastOut?.clockOut || '';
+    }
     let status = 'ok';
     if (!leave) {
       if (clockIn && clockOut) {

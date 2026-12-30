@@ -39,7 +39,7 @@ import {
 import { setLocale, getLocale, t, fmtDuration, fmtHourValue, setDurationDecimal, setDurationPrecision, getDurationPrecision } from '../js/i18n.js';
 import { parseOcrText, parseOcrRecords, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
 import {
-  parseDelimited, parseDateCell, parseTimeCell, parseLeaveCell, parseClockPair,
+  parseDelimited, parseDateCell, parseTimeCell, parseLeaveCell, parseClockPair, parseStampDate,
   guessColumnMap, detectHeader, buildImportRows, toRecord, resolveConflicts, IMP_FIELDS,
   classifyTimeHeader, stripImportTitleRows,
 } from '../js/import-parse.js';
@@ -769,6 +769,11 @@ test('parseDateCell：多格式日期与 Excel 序列号', () => {
   eq(parseDateCell('不是日期'), null);
   eq(parseDateCell('2026-02-30'), null);
   eq(parseDateCell('13/40', 2026), null);
+  /* 小整数（序号 / 行号）不是 Excel 序列号日期 */
+  eq(parseDateCell('1'), null);
+  eq(parseDateCell('62'), null);
+  eq(parseDateCell(15), null);
+  eq(parseDateCell('9999'), null);
 });
 
 test('parseTimeCell：多格式时间、Excel 时间分数与 HHmm', () => {
@@ -791,6 +796,10 @@ test('parseTimeCell：多格式时间、Excel 时间分数与 HHmm', () => {
   eq(parseTimeCell(''), null);
   eq(parseTimeCell('早班'), null);
   eq(parseTimeCell(9999), null);
+  /* 1-2 位纯整数（序号）不是时间；HHmm 需 3-4 位 */
+  eq(parseTimeCell('1'), null);
+  eq(parseTimeCell('62'), null);
+  eq(parseTimeCell(30), null);
 });
 
 test('parseLeaveCell：假别与时段映射', () => {
@@ -825,6 +834,61 @@ test('parseClockPair：单列上下班时间拆分', () => {
   eq(parseClockPair('请假'), null);
   eq(parseClockPair(''), null);
   eq(parseClockPair(null), null);
+});
+
+test('parseStampDate：日期+时刻打卡流水时间戳提取日期', () => {
+  eq(parseStampDate('2026/12/01 08:02'), '2026-12-01');
+  eq(parseStampDate('2026-12-01 08:02:15'), '2026-12-01');
+  eq(parseStampDate('2026年12月1日 8:02'), '2026-12-01');
+  eq(parseStampDate('2026/12/1 上午8:02'), '2026-12-01');
+  eq(parseStampDate('2026/12/1 8时30分'), '2026-12-01');
+  eq(parseStampDate('2026-12-30 09:00-18:00'), '2026-12-30');
+  eq(parseStampDate('2026-12-01 08:02（三）'), '2026-12-01');
+  /* 纯日期、零点整不算时间戳 */
+  eq(parseStampDate('2026-12-01'), null);
+  eq(parseStampDate('2026-12-01 00:00'), null);
+  eq(parseStampDate('08:02'), null);
+  eq(parseStampDate('1'), null);
+  eq(parseStampDate(''), null);
+  eq(parseStampDate(null), null);
+});
+
+test('打卡流水导入：日期+时刻单列、同日多行配对（无日期列）', () => {
+  /* 真实样例形态：序号 / 姓名 / 上下班时间（每行一个时间戳，一天两行） */
+  const rows = [
+    ['序号', '姓名', '上下班时间'],
+    ['1', '知夏', '2026/12/01 08:02'],
+    ['2', '知夏', '2026/12/01 17:31'],
+    ['3', '知夏', '2026/12/02 07:58'],
+    ['4', '知夏', '2026/12/02 17:29'],
+    ['5', '知夏', '2026/12/03 09:10'],
+    ['6', '知夏', '2026/12/03 16:35'],
+    ['7', '知夏', '2026/12/04 08:00'],
+  ];
+  /* 序号列不得误判为日期列；时间戳列归单列打卡 */
+  eq(guessColumnMap(rows, null, true), { date: null, clockIn: null, clockOut: null, clockInOut: 2, leave: null, note: null });
+  const m = guessColumnMap(rows, null, true);
+  const res = buildImportRows(rows, m, { today: '2026-12-31', hasHeader: true });
+  eq(res.rejected.length, 0);
+  eq(res.items.length, 4);
+  /* 日期取自时间戳内嵌日期；同日两行按最早上班 + 最晚下班配对 */
+  eq([res.items[0].date, res.items[0].clockIn, res.items[0].clockOut, res.items[0].status], ['2026-12-01', '08:02', '17:31', 'ok']);
+  eq([res.items[1].date, res.items[1].clockIn, res.items[1].clockOut], ['2026-12-02', '07:58', '17:29']);
+  eq([res.items[2].date, res.items[2].clockIn, res.items[2].clockOut], ['2026-12-03', '09:10', '16:35']);
+  /* 仅一行的日期缺下班 → 待核对 */
+  eq([res.items[3].date, res.items[3].clockIn, res.items[3].status], ['2026-12-04', '08:00', 'pending']);
+
+  /* 两列打卡流水：上班 / 下班各带时间戳 */
+  const twoCol = [
+    ['签到', '签退'],
+    ['2026/12/01 08:02', '2026/12/01 17:31'],
+    ['2026/12/02 07:58', '2026/12/02 17:29'],
+  ];
+  const m2 = guessColumnMap(twoCol, null, true);
+  eq([m2.date, m2.clockIn, m2.clockOut], [null, 0, 1]);
+  const r2 = buildImportRows(twoCol, m2, { today: '2026-12-31', hasHeader: true });
+  eq(r2.items.length, 2);
+  eq([r2.items[0].date, r2.items[0].clockIn, r2.items[0].clockOut, r2.items[0].status], ['2026-12-01', '08:02', '17:31', 'ok']);
 });
 
 test('单列上下班打卡：列识别与行拆分', () => {
@@ -1039,7 +1103,7 @@ test('表格导入映射字段集合固定', () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.11.0');
+  eq(APP_VERSION, '1.12.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',

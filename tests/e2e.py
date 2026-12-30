@@ -222,11 +222,21 @@ async def run(url, args, data_dir=None):
           return { bottomGap: Math.round(hero.bottom - q.bottom), leftGap: Math.round(q.left - hero.left), w: Math.round(q.width) };
         }""")
         c.ok(0 <= hero_pin['bottomGap'] <= 30 and 0 <= hero_pin['leftGap'] <= 36, '识别截图 / 补录记录 / 表格导入固定在 hero 卡片左下角', hero_pin)
-        # 侧栏快捷操作含表格导入与一键锁屏（4 项）
+        # 侧栏快捷操作含表格导入、一键锁屏与倒计时 / 番茄钟 / 提醒（7 项）
         quick_items = await page.evaluate("[...document.querySelectorAll('.sidebar-quick .quick-btn')].map(e => e.textContent.trim())")
-        c.eq(len(quick_items), 4, '侧栏快捷操作含 4 项')
+        c.eq(len(quick_items), 7, '侧栏快捷操作含 7 项', quick_items)
         c.ok('表格导入' in quick_items, '侧栏快捷操作含「表格导入」', quick_items)
         c.ok('一键锁屏' in quick_items, '侧栏快捷操作含「一键锁屏」', quick_items)
+        c.ok('倒计时' in quick_items, '侧栏快捷操作含「倒计时」', quick_items)
+        c.ok('番茄钟' in quick_items, '侧栏快捷操作含「番茄钟」', quick_items)
+        c.ok('上下班提醒' in quick_items, '侧栏快捷操作含「上下班提醒」', quick_items)
+        c.eq(await page.locator('.sidebar-quick [data-tool-jump]').count(), 3, '倒计时 / 番茄钟 / 提醒为工具跳转按钮')
+        # 副标题完整显示不截断
+        tag_fit = await page.evaluate("""() => {
+          const el = document.querySelector('.brand-tag');
+          return { text: el.textContent.trim(), ov: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 };
+        }""")
+        c.ok(tag_fit['text'].startswith('从截图识别到月度工时单') and not tag_fit['ov'], '产品副标题完整显示不截断', tag_fit)
         brand_ver = await page.evaluate("document.getElementById('brand-version') && document.getElementById('brand-version').textContent")
         c.eq(brand_ver, f"v{await page.evaluate('window.__attendance.version')}", '版本号显示在左上角应用名称后')
 
@@ -619,6 +629,25 @@ async def run(url, args, data_dir=None):
         await page.wait_for_selector('.view-tools')
         await page.wait_for_timeout(500)
         c.ok(await page.locator('.service-banner.online').count() == 1 and '运行中' in await page.inner_text('.service-banner'), '工具页显示本机提醒服务在线')
+
+        # 快捷操作跳转：倒计时 / 番茄钟 / 提醒 → 工具页定位对应卡片
+        await page.click('a[data-nav-link="dashboard"]')
+        await page.wait_for_selector('.view-dashboard')
+        await page.click('#quick-countdown')
+        await wait_until(lambda: Then(lambda: page.evaluate('location.hash'), lambda h: h == '#/tools'), desc='tool jump hash')
+        await wait_until(lambda: Then(lambda: page.locator('.tool-card[data-tool="countdown"]').count(), lambda n: n == 1), desc='countdown card')
+        c.ok(True, '快捷操作「倒计时」跳转工具页定位倒计时卡片')
+        flash = await page.evaluate("""() => {
+          const cards = [...document.querySelectorAll('.tool-card')];
+          return cards.some((c) => c.classList.contains('tool-flash') || c.dataset.tool === 'countdown');
+        }""")
+        c.ok(flash, '跳转后倒计时卡片可见并高亮', flash)
+        await page.click('#quick-pomodoro')
+        await wait_until(lambda: Then(lambda: page.locator('.tool-card[data-tool="pomodoro"]').count(), lambda n: n == 1), desc='pomodoro card')
+        c.eq(await page.evaluate('location.hash'), '#/tools', '快捷操作「番茄钟」直达工具页')
+        await page.click('#quick-reminders')
+        await wait_until(lambda: Then(lambda: page.locator('.tool-card[data-tool="reminders"]').count(), lambda n: n == 1), desc='reminders card')
+        c.ok(await page.locator('.tool-card[data-tool="reminders"]').count() == 1, '快捷操作「上下班提醒」直达提醒卡片')
 
         async def tools_layout():
             return await page.evaluate("""() => {
@@ -1404,6 +1433,39 @@ async def run(url, args, data_dir=None):
         recs = await page.evaluate('window.__attendance.recordList')
         by_date = {r['date']: r for r in recs}
         c.ok([by_date[fdate(35, 0)]['clockIn'], by_date[fdate(35, 0)]['clockOut']] == ['09:00', '18:20'], '标题行表格导入记录正确')
+
+        # 打卡流水导入：序号 / 姓名 / 上下班时间（每行一个「日期+时刻」时间戳，一天两行，无独立日期列）
+        stamp_rows = ['序号,姓名,上下班时间']
+        for k in range(3):
+            d = base + dt.timedelta(days=40 + k)
+            ds = f'{d.year}/{d.month}/{d.day}'
+            stamp_rows.append(f'{k * 2 + 1},知夏,{ds} 08:0{k + 2}')
+            stamp_rows.append(f'{k * 2 + 2},知夏,{ds} 17:3{k + 1}')
+        csv5 = os.path.join(tempfile.gettempdir(), 'aa-e2e-import-stamp.csv')
+        with open(csv5, 'w', encoding='utf-8-sig') as f:
+            f.write(chr(10).join(stamp_rows) + chr(10))
+        await page.click('a[data-nav-link="settings"]')
+        await page.click('.settings-tab[data-tab="data"]')
+        await page.wait_for_selector('[data-data-act="import-table"]')
+        await page.click('[data-data-act="import-table"]')
+        await page.wait_for_selector('.import-modal')
+        await page.set_input_files('#imp-file-input', csv5)
+        await page.wait_for_selector('[data-imp-col]')
+        colmap_s = await page.evaluate("""() => [...document.querySelectorAll('[data-imp-col]')].map((s) => s.value)""")
+        c.ok(colmap_s == ['', '', 'clockInOut'], '打卡流水：序号列不误判为日期、时间戳列归单列打卡', colmap_s)
+        await page.click('[data-imp-next]')
+        await page.wait_for_selector('.imp-table')
+        stamp_rows_ui = await page.evaluate("""() => [...document.querySelectorAll('.imp-table tbody tr')].map((tr) => {
+          const d = tr.querySelector('[data-imp-field="date"]'), ins = tr.querySelector('[data-imp-field="clockIn"]'), outs = tr.querySelector('[data-imp-field="clockOut"]');
+          return [d && d.value, ins && ins.value, outs && outs.value];
+        })""")
+        c.ok(len(stamp_rows_ui) == 3 and stamp_rows_ui[0] == [fdate(40, 0), '08:02', '17:31'], '打卡流水：日期取自时间戳、同日两行配对为上班/下班', stamp_rows_ui)
+        c.ok(stamp_rows_ui[1] == [fdate(41, 0), '08:03', '17:32'] and stamp_rows_ui[2] == [fdate(42, 0), '08:04', '17:33'], '打卡流水：三天流水逐日配对正确', stamp_rows_ui)
+        await page.click('[data-imp-commit]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 38), desc='stamp log imported')
+        recs_s = await page.evaluate('window.__attendance.recordList')
+        by_date_s = {r['date']: r for r in recs_s}
+        c.ok([by_date_s[fdate(40, 0)]['clockIn'], by_date_s[fdate(40, 0)]['clockOut']] == ['08:02', '17:31'], '打卡流水写入记录：同日合并为完整上下班', by_date_s.get(fdate(40, 0)))
 
         # 考勤记录页提供独立的「表格导入」入口（与截图识别并列，互不混入）
         await page.click('a[data-nav-link="records"]')

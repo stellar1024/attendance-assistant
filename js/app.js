@@ -642,6 +642,21 @@ function bindShell() {
   });
 
   els.quickOcr.addEventListener('click', () => { closeSidebar(); openOcrModal(ctx); });
+  /* 快捷操作：倒计时 / 番茄钟 / 提醒 → 工具页定位对应卡片 */
+  document.querySelectorAll('[data-tool-jump]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tool = btn.getAttribute('data-tool-jump');
+      closeSidebar();
+      if (location.hash !== '#/tools') ctx.navigate('#/tools');
+      requestAnimationFrame(() => setTimeout(() => {
+        const card = document.querySelector(`.tool-card[data-tool="${tool}"]`);
+        if (!card) return;
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('tool-flash');
+        setTimeout(() => card.classList.remove('tool-flash'), 1400);
+      }, 80));
+    });
+  });
   els.quickAdd.addEventListener('click', () => {
     closeSidebar();
     const today = todayStr(ctx.now());

@@ -260,7 +260,8 @@ export function openImportTableModal(ctx) {
       return;
     }
     if (step === 'map') {
-      const canNext = rows.length > 0 && mapping.date != null;
+      /* 日期列或「日期+时刻」打卡流水列任一存在即可预览（流水列自带日期） */
+      const canNext = rows.length > 0 && (mapping.date != null || mapping.clockInOut != null);
       ctrl.setFooter(`
         <div class="ocr-foot-info">${escapeHtml(t('imp.mapFoot', { n: rows.length - (hasHeader ? 1 : 0) }))}</div>
         <span class="flex-spacer"></span>
