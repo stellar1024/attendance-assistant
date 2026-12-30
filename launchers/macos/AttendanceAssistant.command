@@ -1,9 +1,10 @@
 #!/bin/zsh
 # 考勤统计助手 macOS 启动器：启动本机提醒服务并自动打开浏览器。
-# 首次使用如提示“无法打开”，请在终端执行：chmod +x AttendanceAssistant.command
+# 下载 zip 后解压，双击本文件即可运行；
+# 首次打开若提示“无法打开 / 无法验证开发者”，请右键点击本文件 → 选择“打开”。
 
 cd "$(dirname "$0")" || exit 1
-APP_ROOT="$(cd ../.. && pwd)"
+APP_ROOT="$(pwd)"
 
 if ! command -v node >/dev/null 2>&1; then
   echo ""
@@ -23,7 +24,7 @@ if [[ "$NODE_MAJOR" -lt 18 ]]; then
 fi
 
 if [[ ! -f "$APP_ROOT/server/local-service.mjs" ]]; then
-  echo "未找到 server/local-service.mjs，请保持本文件位于项目的 launchers/macos 目录中。"
+  echo "未找到 server/local-service.mjs，请保持解压后的文件夹结构不变（本文件与 server 目录在一起）。"
   read -r "?按回车键退出…" _
   exit 1
 fi

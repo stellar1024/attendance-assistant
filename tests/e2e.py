@@ -292,11 +292,13 @@ async def run(url, args, data_dir=None):
         about_txt = await page.inner_text('.view-about')
         app_ver = await page.evaluate('window.__attendance.version')
         c.ok('考勤统计助手' in about_txt and f'版本 {app_ver}' in about_txt and 'MIT-NC' in about_txt and 'GitHub' in about_txt, '关于页展示版本、协议与仓库入口', about_txt[:80].replace('\n', ' '))
-        c.ok('产品特性' in about_txt and '版本升级记录' in about_txt and '意见反馈' in about_txt, '关于页展示特性、版本记录与意见反馈')
+        c.ok('产品特性' in about_txt and '版本升级记录' in about_txt and '使用帮助' in about_txt, '关于页展示特性、版本记录与使用帮助')
         c.eq(await page.locator('.feature-card').count(), 6, '关于页展示 6 个产品特性')
-        c.ok(await page.locator('.changelog-item').count() >= 5, '关于页展示版本升级记录')
-        c.eq(await page.locator('.about-feedback a').count(), 1, '关于页提供意见反馈入口')
-        c.eq(await page.locator('.about-row').count(), 1, '关于页特性与反馈双栏排布')
+        c.ok(await page.locator('.changelog-item').count() >= 6, '关于页展示版本升级记录')
+        c.eq(await page.locator('.about-hero-actions a').count(), 2, '关于页首卡提供意见反馈与 GitHub 仓库入口')
+        c.eq(await page.locator('.help-item').count(), 5, '使用帮助卡展示 5 条常见问题')
+        c.eq(await page.locator('.about-row .about-card').nth(1).locator('[data-about-rules]').count(), 1, '计算口径入口位于使用帮助卡')
+        c.eq(await page.locator('.about-row').count(), 1, '关于页特性与使用帮助双栏排布')
         c.eq(await page.locator('.about-hero-side').count(), 1, '关于页 hero 区右侧展示简介与隐私说明')
         about_align = await page.evaluate("""() => {
           const cards = [...document.querySelectorAll('.about-row .about-card')].map(e => { const b = e.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom) }; });
@@ -334,6 +336,20 @@ async def run(url, args, data_dir=None):
         print('\n[2] 记录编辑与实时计算明细')
         await page.click('[data-edit-today]')
         await page.wait_for_selector('.record-editor-modal')
+        ed_title = (await page.inner_text('.record-editor-modal .modal-title')).strip()
+        c.ok('·' in ed_title and any(ch.isdigit() for ch in ed_title), '编辑弹窗标题带日期', ed_title)
+        seg_check = await page.evaluate("""() => {
+          const seg = document.querySelector('.record-editor-modal [data-type-seg]');
+          const btns = [...seg.querySelectorAll('.seg-btn')];
+          let overlap = 0;
+          for (let i = 0; i < btns.length - 1; i++) {
+            const a = btns[i].getBoundingClientRect(), b = btns[i + 1].getBoundingClientRect();
+            if (a.right > b.left + 1 && Math.abs(a.top - b.top) < 8) overlap += 1;
+          }
+          const overflow = btns.filter((x) => x.scrollWidth > x.clientWidth + 3).length;
+          return { n: btns.length, overlap, overflow };
+        }""")
+        c.ok(seg_check['n'] == 4 and seg_check['overlap'] == 0 and seg_check['overflow'] == 0, '日期类型分段控件无重叠、无溢出', seg_check)
         await page.fill('[data-f="clockIn"]', '09:20')
         await page.fill('[data-f="clockOut"]', '19:40')
         await page.wait_for_timeout(300)
@@ -870,6 +886,8 @@ async def run(url, args, data_dir=None):
         await page.click('.settings-tab[data-tab="appearance"]')
         await page.wait_for_selector('[data-theme-choice="light"]')
         await page.wait_for_timeout(300)
+        first_card = (await page.locator('.settings-stack .settings-card .sc-title').first.inner_text()).strip()
+        c.eq(first_card, '界面语言', '界面语言卡片位于外观设置第一位')
         await shot(page, '12-settings-appearance.png')
         await page.click('[data-theme-choice="light"]')
         await page.wait_for_timeout(500)
@@ -977,14 +995,14 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(350)
         c.eq(await page.evaluate('location.hash'), '#/settings/data', '从侧栏进入设置时地址栏规范化为当前标签')
 
-        # 回归：启动器下载应触发浏览器下载，而不是打开源码文本
+        # 回归：启动器下载应触发浏览器下载 zip 包（自包含，解压即可运行）
         await page.click('.settings-tab[data-tab="notify"]')
         await page.wait_for_selector('.download-row a[download]')
         c.eq(await page.locator('.download-row a[download]').count(), 2, '通知服务页提供两个启动器下载按钮')
         async with page.expect_download() as dl_info:
-            await page.click('.download-row a[download$="AttendanceAssistant.bat"]')
+            await page.click('.download-row a[download$="AttendanceAssistant-windows.zip"]')
         dl = await dl_info.value
-        c.eq(dl.suggested_filename, 'AttendanceAssistant.bat', '点击 Windows 启动器触发下载并保留文件名')
+        c.eq(dl.suggested_filename, 'AttendanceAssistant-windows.zip', '点击 Windows 启动器触发下载并保留文件名')
 
         # ------------------------------------------------------------------
         print('\n[8] 数据与备份：导出、清空、恢复、CSV、演示数据')
@@ -1259,6 +1277,34 @@ async def run(url, args, data_dir=None):
         c.ok([x2['clockIn'], x2['clockOut']] == ['08:30', '17:40'], 'XLSX 时间单元格正确换算', x2)
         x3 = by_date.get(fdate(32, 0))
         c.eq(x3['type'], 'leave', 'XLSX 请假列生成请假记录')
+
+        # 单列上下班打卡时间兼容（如 09:00-18:00 写在同一列）
+        csv3 = os.path.join(tempfile.gettempdir(), 'aa-e2e-import3.csv')
+        with open(csv3, 'w', encoding='utf-8-sig') as f:
+            f.write('日期,打卡时间\n')
+            f.write(f'{fdate(33, 0)},09:00-18:30\n')
+            f.write(f'{fdate(34, 0)},08:55 - 19:05\n')
+        await page.click('a[data-nav-link="settings"]')
+        await page.click('.settings-tab[data-tab="data"]')
+        await page.wait_for_selector('[data-data-act="import-table"]')
+        await page.click('[data-data-act="import-table"]')
+        await page.wait_for_selector('.import-modal')
+        await page.set_input_files('#imp-file-input', csv3)
+        await page.wait_for_selector('[data-imp-col]')
+        colmap_p = await page.evaluate("""() => [...document.querySelectorAll('[data-imp-col]')].map((s) => s.value)""")
+        c.ok(colmap_p == ['date', 'clockInOut'], '单列打卡表头自动识别为「上下班时间」', colmap_p)
+        await page.click('[data-imp-next]')
+        await page.wait_for_selector('.imp-table')
+        pair_rows = await page.evaluate("""() => [...document.querySelectorAll('.imp-table tbody tr')].map((tr) => {
+          const ins = tr.querySelector('[data-imp-field="clockIn"]'), outs = tr.querySelector('[data-imp-field="clockOut"]');
+          return [ins && ins.value, outs && outs.value];
+        })""")
+        c.ok(pair_rows == [['09:00', '18:30'], ['08:55', '19:05']], '单列打卡拆分为上班 / 下班时间', pair_rows)
+        await page.click('[data-imp-commit]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 33), desc='pair imported')
+        recs = await page.evaluate('window.__attendance.recordList')
+        by_date = {r['date']: r for r in recs}
+        c.ok([by_date[fdate(33, 0)]['clockIn'], by_date[fdate(33, 0)]['clockOut']] == ['09:00', '18:30'], '单列打卡记录写入正确')
 
         # 考勤记录页提供独立的「表格导入」入口（与截图识别并列，互不混入）
         await page.click('a[data-nav-link="records"]')

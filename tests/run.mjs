@@ -39,7 +39,7 @@ import {
 import { setLocale, getLocale, t, fmtDuration, fmtHourValue } from '../js/i18n.js';
 import { parseOcrText, parseOcrRecords, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
 import {
-  parseDelimited, parseDateCell, parseTimeCell, parseLeaveCell,
+  parseDelimited, parseDateCell, parseTimeCell, parseLeaveCell, parseClockPair,
   guessColumnMap, detectHeader, buildImportRows, toRecord, resolveConflicts, IMP_FIELDS,
 } from '../js/import-parse.js';
 import * as rt from '../js/runtime.js';
@@ -803,6 +803,56 @@ test('parseLeaveCell：假别与时段映射', () => {
   eq(parseLeaveCell('AM'), { leaveType: 'personal', leaveMode: 'am' });
 });
 
+test('parseClockPair：单列上下班时间拆分', () => {
+  eq(parseClockPair('09:00-18:00'), { clockIn: '09:00', clockOut: '18:00' });
+  eq(parseClockPair('09:00 ~ 18:00'), { clockIn: '09:00', clockOut: '18:00' });
+  eq(parseClockPair('09:00～18:00'), { clockIn: '09:00', clockOut: '18:00' });
+  eq(parseClockPair('9:00/18:00'), { clockIn: '09:00', clockOut: '18:00' });
+  eq(parseClockPair('09:00 18:00'), { clockIn: '09:00', clockOut: '18:00' });
+  eq(parseClockPair('09:00\n18:30'), { clockIn: '09:00', clockOut: '18:30' });
+  eq(parseClockPair('上午 9:00-下午 6:00'), { clockIn: '09:00', clockOut: '18:00' });
+  eq(parseClockPair('09:00-12:00 13:00-18:00'), { clockIn: '09:00', clockOut: '18:00' });
+  eq(parseClockPair('2026-12-30 09:00-18:00'), { clockIn: '09:00', clockOut: '18:00' });
+  eq(parseClockPair('09:00'), { clockIn: '09:00', clockOut: '' });
+  eq(parseClockPair('请假'), null);
+  eq(parseClockPair(''), null);
+  eq(parseClockPair(null), null);
+});
+
+test('单列上下班打卡：列识别与行拆分', () => {
+  /* 表头命中 clockInOut */
+  const rows = [
+    ['日期', '打卡时间'],
+    ['2026-12-29', '09:00-18:30'],
+    ['2026-12-28', '08:55 - 19:00'],
+  ];
+  eq(guessColumnMap(rows, null, true), { date: 0, clockIn: null, clockOut: null, clockInOut: 1, leave: null, note: null });
+  const { items } = buildImportRows(rows, { date: 0, clockInOut: 1, clockIn: null, clockOut: null, leave: null, note: null }, { today: '2026-12-30' });
+  eq(items.length, 2);
+  eq([items[0].clockIn, items[0].clockOut], ['08:55', '19:00']);
+  eq([items[1].clockIn, items[1].clockOut], ['09:00', '18:30']);
+  eq(items[0].status, 'ok');
+
+  /* 无表头按内容识别：一列两时间 */
+  const noHeader = [
+    ['2026-12-01', '09:00-18:00'],
+    ['2026-12-02', '09:05-18:10'],
+  ];
+  eq(guessColumnMap(noHeader, null, false), { date: 0, clockIn: null, clockOut: null, clockInOut: 1, leave: null, note: null });
+
+  /* 独立上下班列缺失的一半可从单列补全 */
+  const mixed = [
+    ['日期', '上班', '打卡时间'],
+    ['2026-12-01', '09:03', '09:00-18:00'],
+    ['2026-12-02', '', '09:05-18:10'],
+  ];
+  const m2 = guessColumnMap(mixed, null, true);
+  eq(m2, { date: 0, clockIn: 1, clockOut: null, clockInOut: 2, leave: null, note: null });
+  const r2 = buildImportRows(mixed, m2, { today: '2026-12-30' });
+  eq([r2.items[0].clockIn, r2.items[0].clockOut], ['09:03', '18:00']); // 独立列优先
+  eq([r2.items[1].clockIn, r2.items[1].clockOut], ['09:05', '18:10']); // 单列补全
+});
+
 test('detectHeader 与 guessColumnMap：表头关键词、保存映射与内容猜测', () => {
   const withHeader = [
     ['日期', '上班打卡', '下班打卡', '请假', '备注'],
@@ -811,7 +861,7 @@ test('detectHeader 与 guessColumnMap：表头关键词、保存映射与内容�
   ];
   eq(detectHeader(withHeader), true);
   const map = guessColumnMap(withHeader, null, true);
-  eq(map, { date: 0, clockIn: 1, clockOut: 2, leave: 3, note: 4 });
+  eq(map, { date: 0, clockIn: 1, clockOut: 2, clockInOut: null, leave: 3, note: 4 });
 
   /* 保存的表头映射优先 */
   const shuffled = [
@@ -820,7 +870,7 @@ test('detectHeader 与 guessColumnMap：表头关键词、保存映射与内容�
     ['', '18:20', '2026-12-02', '09:10'],
   ];
   const saved = { date: '日期', clockIn: '上班打卡', clockOut: '下班打卡', note: '备注' };
-  eq(guessColumnMap(shuffled, saved, true), { date: 2, clockIn: 3, clockOut: 1, leave: null, note: 0 });
+  eq(guessColumnMap(shuffled, saved, true), { date: 2, clockIn: 3, clockOut: 1, clockInOut: null, leave: null, note: 0 });
 
   /* 无表头：按内容猜日期列与前后时间列 */
   const noHeader = [
@@ -828,11 +878,11 @@ test('detectHeader 与 guessColumnMap：表头关键词、保存映射与内容�
     ['2026-12-02', '09:10', '18:20', ''],
   ];
   eq(detectHeader(noHeader), false);
-  eq(guessColumnMap(noHeader, null, false), { date: 0, clockIn: 1, clockOut: 2, leave: null, note: null });
+  eq(guessColumnMap(noHeader, null, false), { date: 0, clockIn: 1, clockOut: 2, clockInOut: null, leave: null, note: null });
 
   /* 英文表头 */
   const en = [['Date', 'Clock In', 'Clock Out', 'Leave', 'Note'], ['2026-12-01', '09:00', '18:00', '', 'ok']];
-  eq(guessColumnMap(en, null, true), { date: 0, clockIn: 1, clockOut: 2, leave: 3, note: 4 });
+  eq(guessColumnMap(en, null, true), { date: 0, clockIn: 1, clockOut: 2, clockInOut: null, leave: 3, note: 4 });
 });
 
 test('buildImportRows：正常 / 待核对 / 坏行隔离 / 未来日期拒绝', () => {
@@ -929,14 +979,14 @@ test('toRecord 与 resolveConflicts：跳过 / 覆盖 / 仅补空缺', () => {
 });
 
 test('表格导入映射字段集合固定', () => {
-  eq(IMP_FIELDS, ['date', 'clockIn', 'clockOut', 'leave', 'note']);
+  eq(IMP_FIELDS, ['date', 'clockIn', 'clockOut', 'clockInOut', 'leave', 'note']);
 });
 
 
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.8.0');
+  eq(APP_VERSION, '1.9.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',

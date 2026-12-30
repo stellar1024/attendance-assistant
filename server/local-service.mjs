@@ -26,7 +26,7 @@ import { spawn, execFile } from 'node:child_process';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const APP_ID = 'attendance-assistant';
 const HOST = '127.0.0.1';
 
@@ -382,6 +382,45 @@ function resolveSafePath(urlPath) {
   return abs;
 }
 
+/** 自包含启动器场景的内置状态页：未附带前端文件时，打开 http://127.0.0.1:<port>/ 显示服务状态 */
+function statusPageHtml() {
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>考勤统计助手 · 本机服务</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: #f4f5f7; color: #1c1e21; }
+  @media (prefers-color-scheme: dark) { body { background: #0d0e10; color: #f5f5f7; } }
+  main { width: min(520px, calc(100vw - 48px)); padding: 32px 30px; border-radius: 18px;
+    background: #fff; border: 1px solid rgba(0,0,0,.08); box-shadow: 0 10px 30px rgba(0,0,0,.07); }
+  @media (prefers-color-scheme: dark) { main { background: #16181b; border-color: rgba(255,255,255,.1); } }
+  h1 { margin: 0 0 6px; font-size: 20px; }
+  .ok { margin: 0 0 18px; font-size: 13.5px; color: #0a7d55; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .ok { color: #4ade80; } }
+  ul { margin: 0 0 18px; padding-left: 20px; font-size: 13.5px; line-height: 1.9; }
+  .muted { margin: 0; font-size: 12px; opacity: .65; line-height: 1.7; }
+</style>
+</head>
+<body>
+<main>
+  <h1>考勤统计助手</h1>
+  <p class="ok">✓ 本机服务已就绪 · v${VERSION}</p>
+  <ul>
+    <li>系统通知、到点提醒与一键锁屏已可使用</li>
+    <li>本服务仅监听 127.0.0.1，不会上传任何数据</li>
+    <li>请在浏览器中打开考勤统计助手应用，即可连接本机服务</li>
+  </ul>
+  <p class="muted">保持本窗口运行即可接收通知与锁屏指令；关闭窗口即停止本机服务。</p>
+</main>
+</body>
+</html>`;
+}
+
 async function serveStatic(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
@@ -410,6 +449,18 @@ async function serveStatic(req, res, url) {
       try { stat = await fsp.stat(file); } catch { stat = null; }
     }
     if (!stat) {
+      /* 自包含启动器（未附带前端文件）场景：页面导航请求返回内置服务状态页 */
+      if (pathname === '/' || pathname === '/index.html' || !path.extname(pathname)) {
+        const html = statusPageHtml();
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Length': Buffer.byteLength(html),
+          'Cache-Control': 'no-cache',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(html);
+        return;
+      }
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('404 Not Found');
       return;

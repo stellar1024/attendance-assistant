@@ -188,14 +188,44 @@ export function parseLeaveCell(value) {
   return { leaveType, leaveMode };
 }
 
+/**
+ * 单列「上下班时间」单元格 → { clockIn, clockOut } | null
+ * 兼容同一列里同时出现上下班打卡时间的格式：
+ *   '09:00-18:00'、'09:00 ~ 18:00'、'09:00～18:00'、'09:00至18:00'、'9:00/18:00'、
+ *   '09:00 18:00'、'09:00\n18:00'、'上午 9:00-下午 6:00'、'09:00-12:00 13:00-18:00'（取最早与最晚）
+ * 仅有一个可解析时间时返回 { clockIn, clockOut: '' }；完全无法解析返回 null。
+ */
+export function parseClockPair(value) {
+  if (value == null) return null;
+  let s = String(value).trim();
+  if (!s) return null;
+  /* 剥离前导日期时间串中的日期部分 */
+  const dtSplit = s.match(/^\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s+(.+)$/);
+  if (dtSplit) s = dtSplit[1].trim();
+  /* 先按显式分隔符（连字符 / 波浪线 / 至 / 斜杠 / 分号 / 换行）拆段 */
+  let parts = s.split(/\s*[-~–—〜～至到/｜|;；、]+\s*/).map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  let times = parts.map((p) => parseTimeCell(p)).filter(Boolean);
+  if (times.length < 2) {
+    /* 再尝试空格 / 制表符拆段（如 '09:00 18:00'）；仅当能解析出 ≥2 个时间才采用，避免切坏 '上午 9:00' */
+    const sub = parts.join(' ').split(/[\s 　]+/).map((p) => p.trim()).filter(Boolean);
+    const subTimes = sub.map((p) => parseTimeCell(p)).filter(Boolean);
+    if (subTimes.length >= 2) times = subTimes;
+  }
+  if (!times.length) return null;
+  if (times.length === 1) return { clockIn: times[0], clockOut: '' };
+  return { clockIn: times[0], clockOut: times[times.length - 1] };
+}
+
 /* ------------------------------ 列映射 ------------------------------ */
 
-export const IMP_FIELDS = ['date', 'clockIn', 'clockOut', 'leave', 'note'];
+export const IMP_FIELDS = ['date', 'clockIn', 'clockOut', 'clockInOut', 'leave', 'note'];
 
 const FIELD_PATTERNS = {
   date: [/日期|考勤日期|打卡日期|月份日期|date|day(?!.*out)/i],
   clockIn: [/上班(?!.*假)|签到|到岗|进场|上班时间|上半[天班]|clock[\s_-]*in|check[\s_-]*in|^in$/i],
   clockOut: [/下班(?!.*假)|签退|离岗|离场|下班时间|下半[天班]|clock[\s_-]*out|check[\s_-]*out|^out$/i],
+  clockInOut: [/打卡(?!.*假)|考勤时间|出勤时间|上下班|打卡记录|工时(?!单)|punch[\s_-]*time|attendance[\s_-]*time|^时间$|^time$/i],
   leave: [/请假|假别|假种|假勤|leave|absence/i],
   note: [/备注|说明|注释|remark|note|comment/i],
 };
@@ -206,7 +236,7 @@ const FIELD_PATTERNS = {
  */
 export function guessColumnMap(rows, savedMap = null, hasHeader = true) {
   const header = hasHeader && rows.length ? rows[0].map((c) => String(c ?? '').trim()) : [];
-  const map = { date: null, clockIn: null, clockOut: null, leave: null, note: null };
+  const map = { date: null, clockIn: null, clockOut: null, clockInOut: null, leave: null, note: null };
   const used = new Set();
 
   /* 1) 上次保存的表头映射 */
@@ -232,7 +262,8 @@ export function guessColumnMap(rows, savedMap = null, hasHeader = true) {
     }
   }
 
-  /* 3) 按内容猜剩余列：日期列看日期解析命中率；时间列取前两列命中的（上班在前） */
+  /* 3) 按内容猜剩余列：日期列看日期解析命中率；时间列取前两列命中的（上班在前）；
+        若上班/下班均未命中，优先找「单列含上下班两个时间」的列（如 '09:00-18:00'） */
   const body = (hasHeader ? rows.slice(1) : rows).slice(0, 20);
   const scoreCol = (idx, parseFn) => {
     let hit = 0;
@@ -251,6 +282,21 @@ export function guessColumnMap(rows, savedMap = null, hasHeader = true) {
       if (sc > bestScore) { bestScore = sc; best = i; }
     }
     if (best != null && bestScore > 0) { map.date = best; used.add(best); }
+  }
+  if (map.clockInOut == null && map.clockIn == null && map.clockOut == null) {
+    let best = null;
+    let bestScore = 0;
+    for (let i = 0; i < (rows[0]?.length || 0); i += 1) {
+      if (used.has(i)) continue;
+      /* 单列上下班的单元格整体解析不出单个时间，用 parseClockPair 计分；
+         仅当能拆出「上班 + 下班」两个时间才算命中，避免把单时间列误判为单列打卡 */
+      const sc = scoreCol(i, (v) => {
+        const pair = parseClockPair(v);
+        return pair && pair.clockIn && pair.clockOut ? pair : null;
+      });
+      if (sc > bestScore) { bestScore = sc; best = i; }
+    }
+    if (best != null && bestScore > 0) { map.clockInOut = best; used.add(best); }
   }
   const timeCols = [];
   for (let i = 0; i < (rows[0]?.length || 0); i += 1) {
@@ -308,10 +354,20 @@ export function buildImportRows(rows, mapping, opts = {}) {
     const reasons = [];
     const rawIn = cellOf('clockIn');
     const rawOut = cellOf('clockOut');
-    const clockIn = parseTimeCell(rawIn);
-    const clockOut = parseTimeCell(rawOut);
+    const rawPair = mapping.clockInOut != null ? cellOf('clockInOut') : null;
+    let clockIn = parseTimeCell(rawIn);
+    let clockOut = parseTimeCell(rawOut);
     if (rawIn != null && String(rawIn).trim() !== '' && !clockIn) reasons.push('badTime');
     if (rawOut != null && String(rawOut).trim() !== '' && !clockOut) reasons.push('badTime');
+    /* 单列上下班打卡：独立列缺失的部分从该列拆分补全 */
+    if (rawPair != null && String(rawPair).trim() !== '') {
+      const pair = parseClockPair(rawPair);
+      if (!pair) reasons.push('badTime');
+      else {
+        if (!clockIn && pair.clockIn) clockIn = parseTimeCell(pair.clockIn);
+        if (!clockOut && pair.clockOut) clockOut = parseTimeCell(pair.clockOut);
+      }
+    }
 
     const note = mapping.note != null ? String(cellOf('note') ?? '').trim() : '';
 

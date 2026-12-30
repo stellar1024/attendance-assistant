@@ -715,8 +715,9 @@ html[data-theme="dark"] .seg-btn.active { background: var(--card); box-shadow: 0
 .seg-sm { padding: 2px; border-radius: 10px; }
 .seg-sm .seg-btn { height: 28px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; }
 .seg-2 { display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.seg-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
-.seg-4 .seg-btn { padding: 0 6px; }
+/* 4 段控件：等分弹性排布，容器过窄（长英文文案 / 小屏）时自动换行为 2×2，避免文字重叠 */
+.seg-4 { display: flex; flex-wrap: wrap; gap: 2px; width: 100%; }
+.seg-4 .seg-btn { flex: 1 1 0; min-width: 64px; padding: 0 8px; white-space: normal; line-height: 1.25; }
 
 /* 星期切换 */
 .day-toggles { display: flex; flex-wrap: wrap; gap: 6px; }

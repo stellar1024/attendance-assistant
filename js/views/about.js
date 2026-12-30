@@ -26,8 +26,26 @@ const FEATURES = {
   ],
 };
 
+const HELP = {
+  zh: [
+    { q: '数据保存在哪里？会上传吗？', a: '所有考勤数据只保存在本机浏览器（IndexedDB），无需账号、不会上传；可在「设置 → 数据与备份」导出 JSON 备份。' },
+    { q: '如何批量导入考勤表？', a: '侧栏「快捷操作 → 表格导入」或考勤页的「表格导入」按钮，支持 CSV / Excel；上下班时间写在同一列（如 09:00-18:00）也能自动识别。' },
+    { q: '截图识别不准确怎么办？', a: '识别结果可在确认页逐条修正，也可以直接手动补录、或编辑任意一天的记录，右侧计算明细会实时更新。' },
+    { q: '提醒通知 / 一键锁屏怎么用？', a: '在「设置 → 通知服务」下载桌面启动器并保持运行：提醒会由系统通知送达，一键锁屏还能直接锁定电脑屏幕。' },
+    { q: '换设备或重装浏览器后数据会丢吗？', a: '数据只保存在本机，会的。请先在「数据与备份」导出 JSON，再到新设备导入；误操作也可以用自动快照回滚。' },
+  ],
+  en: [
+    { q: 'Where is my data stored? Is it uploaded?', a: 'Everything stays in your browser (IndexedDB) — no account, no upload. Export a JSON backup anytime in Settings → Data & backup.' },
+    { q: 'How do I import attendance in bulk?', a: 'Use "Table import" in the sidebar quick actions or on the Attendance page (CSV / Excel). Clock-in and clock-out times in a single column (e.g. 09:00-18:00) are recognized too.' },
+    { q: 'What if OCR recognition is inaccurate?', a: 'Fix any row on the review screen, or just add/edit a record manually — the calculation panel updates in real time.' },
+    { q: 'How do reminders and one-click lock work?', a: 'Download the desktop launcher in Settings → Notification service and keep it running: reminders arrive as system notifications, and one-click lock can lock your computer screen.' },
+    { q: 'Will I lose data when switching devices or reinstalling?', a: 'Data is local, so yes — export a JSON backup in Data & backup first, then import it on the new device. Automatic snapshots also let you roll back mistakes.' },
+  ],
+};
+
 const CHANGELOG = {
   zh: [
+    { v: '1.9.0', date: '2026-12', items: ['日期类型分段控件中英文自适应换行，编辑弹窗标题带日期', '关于页新增「使用帮助」，意见反馈与 GitHub 仓库移入首卡', '桌面启动器改为自包含 zip 包，解压后直接运行；界面语言卡片移至外观首位', '表格导入支持单列上下班打卡时间（如 09:00-18:00）'] },
     { v: '1.8.0', date: '2026-12', items: ['首页快捷按钮移至 hero 卡片左下角，按钮化样式更清晰', '侧栏快捷操作样式优化并新增表格导入入口', '关于页两列等高底部齐平，版本记录双列排布', '版本号展示在左上角应用名称后'] },
     { v: '1.7.1', date: '2026-12', items: ['首页改为左右两列独立流，hero 保持紧凑自然高度', '本月日历上提紧贴 hero（12px 间距），整体布局上移', '即将放假卡片压缩紧凑，两列底部齐平'] },
     { v: '1.7.0', date: '2026-12', items: ['首页布局重构：hero 与本月概览等高、顶部底部对齐', 'hero 与本月日历间距收紧，消除中间空洞', '右下卡组与本月日历底部齐平，无突出卡片'] },
@@ -40,6 +58,7 @@ const CHANGELOG = {
     { v: '1.0.0', date: '2026-11', items: ['首个版本：打卡、OCR 识别、规则化考勤、统计与效率工具'] },
   ],
   en: [
+    { v: '1.9.0', date: 'Dec 2026', items: ['Day-type segmented control adapts to both locales (short labels + wrapping); editor dialog title now shows the date', 'New Help & FAQ card on About; feedback & GitHub links moved into the hero card', 'Desktop launchers ship as self-contained zips — unzip and run; language card moved to the top of Appearance', 'Table import supports clock-in/out times in one column (e.g. 09:00-18:00)'] },
     { v: '1.8.0', date: 'Dec 2026', items: ['Home quick actions moved to the hero card bottom-left as button pills', 'Sidebar quick actions restyled with a new table-import entry', 'About page columns equal-height and bottom-flush; changelog in two columns', 'App version shown next to the name in the top-left brand'] },
     { v: '1.7.1', date: 'Dec 2026', items: ['Home switched to two independent columns; hero keeps its compact natural height', 'Calendar pulled up flush under the hero (12px gap); layout shifted upward', 'Holiday card compacted; both columns flush at the bottom'] },
     { v: '1.7.0', date: 'Dec 2026', items: ['Home layout rebuilt: hero and monthly overview equal-height, aligned top & bottom', 'Hero-to-calendar gap tightened, mid-page void removed', 'Bottom-right cards flush with the calendar bottom; no protruding cards'] },
@@ -101,6 +120,10 @@ export function renderAbout(ctx) {
             <div class="about-meta">
               <span class="about-chip">${escapeHtml(t('about.license'))}</span>
             </div>
+            <div class="about-actions about-hero-actions">
+              <a class="btn btn-primary" href="${issuesUrl}" target="_blank" rel="noopener noreferrer">${icon('send', 15)} ${escapeHtml(t('about.feedbackBtn'))}</a>
+              <a class="btn btn-soft" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${icon('link', 15)} ${escapeHtml(t('about.repo'))}</a>
+            </div>
           </div>
         </div>
       </section>
@@ -116,16 +139,18 @@ export function renderAbout(ctx) {
 
         <section class="card about-card">
           <div class="about-sec-head">
-            <h2 class="sc-title">${escapeHtml(t('about.feedbackTitle'))}</h2>
-            <p class="sc-sub">${escapeHtml(t('about.feedbackSub'))}</p>
+            <h2 class="sc-title">${escapeHtml(t('about.helpTitle'))}</h2>
+            <p class="sc-sub">${escapeHtml(t('about.helpSub'))}</p>
           </div>
-          <div class="about-feedback">
-            <div class="about-feedback-text">${escapeHtml(t('about.feedbackDesc'))}</div>
-            <a class="btn btn-primary" href="${issuesUrl}" target="_blank" rel="noopener noreferrer">${icon('send', 15)} ${escapeHtml(t('about.feedbackBtn'))}</a>
+          <div class="help-list">
+            ${HELP[locale].map((h) => `
+            <div class="help-item">
+              <div class="help-q">${icon('help', 14)}<span>${escapeHtml(h.q)}</span></div>
+              <div class="help-a">${escapeHtml(h.a)}</div>
+            </div>`).join('')}
           </div>
           <div class="about-actions">
             <button type="button" class="btn btn-soft" data-about-rules>${icon('help', 15)} ${escapeHtml(t('about.rulesBtn'))}</button>
-            <a class="btn btn-soft" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${icon('link', 15)} ${escapeHtml(t('about.repo'))}</a>
           </div>
         </section>
       </div>

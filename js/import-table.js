@@ -43,7 +43,7 @@ export function openImportTableModal(ctx) {
   let fileName = '';
   let rows = [];
   let hasHeader = true;
-  let mapping = { date: null, clockIn: null, clockOut: null, leave: null, note: null };
+  let mapping = { date: null, clockIn: null, clockOut: null, clockInOut: null, leave: null, note: null };
   let items = [];
   let rejected = [];
   let scanned = 0;
@@ -125,8 +125,8 @@ export function openImportTableModal(ctx) {
     const fieldLabel = (f) => (f ? t(`imp.col${f[0].toUpperCase()}${f.slice(1)}`) : t('imp.colSkip'));
     const optsFor = (idx) => ['', ...IMP_FIELDS].map((f) => {
       const sel = mapping.date === idx ? 'date' : mapping.clockIn === idx ? 'clockIn'
-        : mapping.clockOut === idx ? 'clockOut' : mapping.leave === idx ? 'leave'
-        : mapping.note === idx ? 'note' : '';
+        : mapping.clockOut === idx ? 'clockOut' : mapping.clockInOut === idx ? 'clockInOut'
+        : mapping.leave === idx ? 'leave' : mapping.note === idx ? 'note' : '';
       return `<option value="${f}" ${sel === f ? 'selected' : ''}>${escapeHtml(fieldLabel(f))}</option>`;
     }).join('');
     const head = rows[0] || [];
@@ -158,8 +158,8 @@ export function openImportTableModal(ctx) {
             <tbody>
               ${preview.map((r) => `<tr>${head.map((_, idx) => {
                 const f = mapping.date === idx ? 'date' : mapping.clockIn === idx ? 'clockIn'
-                  : mapping.clockOut === idx ? 'clockOut' : mapping.leave === idx ? 'leave'
-                  : mapping.note === idx ? 'note' : '';
+                  : mapping.clockOut === idx ? 'clockOut' : mapping.clockInOut === idx ? 'clockInOut'
+                  : mapping.leave === idx ? 'leave' : mapping.note === idx ? 'note' : '';
                 return `<td class="${f ? `imp-col-${f}` : ''}">${escapeHtml(String(r[idx] ?? ''))}</td>`;
               }).join('')}</tr>`).join('')}
             </tbody>
@@ -334,7 +334,8 @@ export function openImportTableModal(ctx) {
       const labelOf = (idx) => (idx != null ? String(rows[0][idx] ?? '').trim() : '');
       const importMap = {
         date: labelOf(mapping.date), clockIn: labelOf(mapping.clockIn),
-        clockOut: labelOf(mapping.clockOut), leave: labelOf(mapping.leave), note: labelOf(mapping.note),
+        clockOut: labelOf(mapping.clockOut), clockInOut: labelOf(mapping.clockInOut),
+        leave: labelOf(mapping.leave), note: labelOf(mapping.note),
       };
       await ctx.saveSettings({ ...ctx.settings, importMap }, { shell: false });
     }

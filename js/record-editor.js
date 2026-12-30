@@ -55,7 +55,7 @@ export function openRecordEditor(ctx, opts = {}) {
   const todayNow = ctx.now();
   const isToday = original.date === today && !existing;
 
-  const title = isNew || !existing ? (dateBase === today ? t('editor.titleToday') : t('editor.titleAdd')) : t('editor.titleEdit');
+  const title = `${isNew || !existing ? (dateBase === today ? t('editor.titleToday') : t('editor.titleAdd')) : t('editor.titleEdit')} · ${fmtDate(dateBase, 'short')}`;
 
   const bodyHtml = `
     <div class="record-editor">
@@ -68,7 +68,7 @@ export function openRecordEditor(ctx, opts = {}) {
           <div class="field">
             <span class="field-label">${t('editor.dayType')}</span>
             <div class="seg seg-4" data-type-seg role="group">
-              ${['auto', 'work', 'rest', 'leave'].map((ty) => `<button type="button" class="seg-btn ${selectedType === ty ? 'active' : ''}" data-type="${ty}">${escapeHtml(typeLabel(ty))}</button>`).join('')}
+              ${['auto', 'work', 'rest', 'leave'].map((ty) => `<button type="button" class="seg-btn ${selectedType === ty ? 'active' : ''}" data-type="${ty}">${escapeHtml(t(`typeShort.${ty}`))}</button>`).join('')}
             </div>
           </div>
         </div>
@@ -134,7 +134,7 @@ export function openRecordEditor(ctx, opts = {}) {
             <div class="field">
               <span class="field-label">${t('editor.leaveMode')}</span>
               <div class="seg seg-4" data-leave-mode-seg role="group">
-                ${['full', 'am', 'pm', 'custom'].map((m) => `<button type="button" class="seg-btn ${selectedLeaveMode === m ? 'active' : ''}" data-leave-mode="${m}">${escapeHtml(leaveModeLabel(m))}</button>`).join('')}
+                ${['full', 'am', 'pm', 'custom'].map((m) => `<button type="button" class="seg-btn ${selectedLeaveMode === m ? 'active' : ''}" data-leave-mode="${m}">${escapeHtml(t(`leaveModeShort.${m}`))}</button>`).join('')}
               </div>
             </div>
           </div>
