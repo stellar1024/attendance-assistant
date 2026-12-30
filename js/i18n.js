@@ -10,7 +10,7 @@ const dict = {
     'app.version': '版本 {v}',
 
     'nav.dashboard': '首页',
-    'nav.records': '考勤记录',
+    'nav.records': '考勤',
     'nav.analytics': '统计',
     'nav.tools': '工具',
     'nav.settings': '设置',
@@ -137,6 +137,7 @@ const dict = {
     'dash.editToday': '编辑今日记录',
     'dash.recognize': '识别截图',
     'dash.addRecord': '补录记录',
+    'dash.importTable': '表格导入',
     'dash.notClocked': '今天还没有打卡',
     'dash.clockedInAt': '已上班 · {time} 打卡',
     'dash.clockedOutDone': '今日已下班 · {time} 打卡',
@@ -984,7 +985,7 @@ const dict = {
     'app.version': 'Version {v}',
 
     'nav.dashboard': 'Home',
-    'nav.records': 'Records',
+    'nav.records': 'Attendance',
     'nav.analytics': 'Statistics',
     'nav.tools': 'Tools',
     'nav.settings': 'Settings',
@@ -1111,6 +1112,7 @@ const dict = {
     'dash.editToday': 'Edit today’s record',
     'dash.recognize': 'Scan screenshot',
     'dash.addRecord': 'Add entry',
+    'dash.importTable': 'Import table',
     'dash.notClocked': 'You haven’t clocked in yet',
     'dash.clockedInAt': 'Clocked in · {time}',
     'dash.clockedOutDone': 'Done for today · out at {time}',

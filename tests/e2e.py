@@ -211,6 +211,9 @@ async def run(url, args, data_dir=None):
         default_rules = await page.evaluate("() => { const w = window.__attendance.settings.work; return { be: w.breakEnabled, bs: w.breakStart, bend: w.breakEnd, b2e: w.break2Enabled, b2s: w.break2Start, b2end: w.break2End }; }")
         c.eq(default_rules, {'be': True, 'bs': '12:00', 'bend': '13:30', 'b2e': True, 'b2s': '17:30', 'b2end': '18:00'}, '默认两个休息时段均已开启（12:00–13:30、17:30–18:00）')
         c.ok(await page.locator('.cal-cell').count() >= 35, '本月日历渲染完整网格')
+        hero_links = await page.evaluate("[...document.querySelectorAll('.hero-quick .hero-link')].map(e => e.textContent.trim())")
+        c.eq(len(hero_links), 3, '首页 hero 快捷入口含 3 项（识别截图 / 补录记录 / 表格导入）')
+        c.ok('表格导入' in hero_links, '首页 hero 快捷入口含「表格导入」', hero_links)
 
         # 快捷入口位于侧栏「快捷操作」下方，工作台不再保留快捷入口卡片
         c.eq(await page.locator('#sidebar-links .sidebar-link-item').count(), 4, '侧栏快捷入口渲染默认 4 项')
@@ -268,7 +271,7 @@ async def run(url, args, data_dir=None):
         # 「关于」抽取为侧栏导航入口（设置下方），左下角不再保留弹窗入口
         c.eq(await page.locator('#sidebar-about').count(), 0, '左下角已移除旧「关于」弹窗入口')
         nav_hrefs = await page.evaluate("[...document.querySelectorAll('.nav-item')].map(a => a.getAttribute('href'))")
-        c.eq(len(nav_hrefs), 6, '侧栏共 6 个页签（首页/考勤记录/统计/工具/设置/关于）')
+        c.eq(len(nav_hrefs), 6, '侧栏共 6 个页签（首页/考勤/统计/工具/设置/关于）')
         c.ok(nav_hrefs == ['#/dashboard', '#/records', '#/analytics', '#/tools', '#/settings', '#/about'], '侧栏页签顺序正确', nav_hrefs)
         await page.click('.nav-item[href="#/about"]')
         await page.wait_for_selector('.view-about')
@@ -280,6 +283,8 @@ async def run(url, args, data_dir=None):
         c.eq(await page.locator('.feature-card').count(), 6, '关于页展示 6 个产品特性')
         c.ok(await page.locator('.changelog-item').count() >= 5, '关于页展示版本升级记录')
         c.eq(await page.locator('.about-feedback a').count(), 1, '关于页提供意见反馈入口')
+        c.eq(await page.locator('.about-row').count(), 1, '关于页特性与版本记录双栏排布')
+        c.eq(await page.locator('.about-hero-side').count(), 1, '关于页 hero 区右侧展示简介与隐私说明')
         await page.click('.view-about [data-about-rules]')
         await page.wait_for_selector('.calc-sheet-item')
         c.eq(await page.locator('.calc-sheet-item').count(), 8, '关于页内可打开 8 条计算口径')

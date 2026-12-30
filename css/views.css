@@ -35,7 +35,9 @@ html.no-view-anim .view { animation: none; }
 .dash-bottom {
   display: grid; grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr); gap: 18px; align-items: start;
 }
-.dash-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+/* 本月日历上移，与顶部 hero / 概览卡片更紧凑 */
+.view-dashboard { gap: 12px; }
+.dash-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 /* 「即将放假」卡片保持内容自然高度，不与左侧「本月日历」卡片强制等高，整体更紧凑 */
 .holidays-card { display: flex; flex-direction: column; }
 
@@ -153,7 +155,8 @@ html.no-view-anim .view { animation: none; }
 .overview-foot svg { flex: none; }
 
 /* 日历 */
-.calendar-card { padding-bottom: 16px; }
+.calendar-card { padding: 16px 22px 14px; }
+.calendar-card .card-head { margin-bottom: 12px; }
 .cal-nav { display: flex; align-items: center; gap: 2px; flex: none; }
 .cal-month-label { min-width: 92px; text-align: center; font-size: 13px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cal-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
@@ -810,10 +813,18 @@ html[data-theme="dark"] .logo-option-tag { color: var(--accent-2); }
 .about-line a { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
 
 /* 关于页（独立路由视图） */
-.view-about { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+.view-about { display: flex; flex-direction: column; gap: 14px; }
 .about-card { padding: 18px 20px; }
 .about-card .sc-title { margin-bottom: 4px; }
 .about-card .sc-sub { margin-bottom: 10px; }
+.about-hero-card .about-hero {
+  margin-bottom: 0; align-items: flex-start; gap: 20px;
+  padding: 0; border-radius: 0; background: none;
+}
+.about-hero-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.about-hero-side .about-desc { margin-bottom: 0; }
+.about-hero-side .about-meta { margin-top: 0; }
+.about-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 .about-mark-lg { display: inline-flex; }
 .about-name-lg { font-size: 20px; }
 .about-actions {
@@ -857,6 +868,8 @@ html[data-theme="dark"] .logo-option-tag { color: var(--accent-2); }
   .changelog-item { flex-direction: column; gap: 8px; }
   .changelog-head { flex-direction: row; align-items: baseline; gap: 10px; width: auto; }
   .about-feedback { flex-direction: column; align-items: flex-start; }
+  .about-row { grid-template-columns: 1fr; }
+  .about-hero-card .about-hero { flex-direction: column; gap: 14px; padding: 16px; }
 }
 
 /* 通知服务 */

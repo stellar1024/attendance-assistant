@@ -10,6 +10,7 @@ import {
 import { escapeHtml } from '../ui.js';
 import { openRecordEditor } from '../record-editor.js';
 import { openOcrModal } from '../ocr-modal.js';
+import { openImportTableModal } from '../import-table.js';
 
 
 function toneForBalance(balance) {
@@ -321,6 +322,8 @@ export function renderDashboard(ctx) {
               <button type="button" class="hero-link" data-act="ocr">${icon('scan', 15)} ${t('dash.recognize')}</button>
               <span class="hero-sep"></span>
               <button type="button" class="hero-link" data-act="add-any">${icon('plus', 15)} ${t('dash.addRecord')}</button>
+              <span class="hero-sep"></span>
+              <button type="button" class="hero-link" data-act="import-table">${icon('upload', 15)} ${t('dash.importTable')}</button>
             </div>
           </div>
           <div class="hero-side">
@@ -398,6 +401,7 @@ export function renderDashboard(ctx) {
     if (target.hasAttribute('data-edit-today')) { openToday(); return; }
     if (target.dataset.act === 'ocr') { openOcrModal(ctx); return; }
     if (target.dataset.act === 'add-any') { openRecordEditor(ctx, { date: today, isNew: true }); return; }
+    if (target.dataset.act === 'import-table') { openImportTableModal(ctx); return; }
     if (target.dataset.act === 'backup-now') { ctx.exportBackup(); ctx.ui.backupDismissed = true; ctx.refresh({ keepScroll: true }); return; }
     if (target.dataset.act === 'backup-later') { state.backupDismissed = true; target.closest('.backup-banner')?.remove(); return; }
     if (target.dataset.calPrev !== undefined) {

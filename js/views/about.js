@@ -28,6 +28,7 @@ const FEATURES = {
 
 const CHANGELOG = {
   zh: [
+    { v: '1.6.0', date: '2026-12', items: ['页签改名「考勤」，首页快捷入口新增表格导入', '关于页双栏布局消除右侧空白', '首页本月日历上移，与顶部卡片更紧凑'] },
     { v: '1.5.0', date: '2026-12', items: ['考勤记录还原为独立页签（日历 / 表格双视图）', '表格导入独立为单独入口，不再混入截图识别', '界面语言独立成卡片，关于页与首页布局更紧凑'] },
     { v: '1.4.0', date: '2026-12', items: ['考勤记录并入首页，侧栏精简为 5 个页签', '关于页新增特性、版本记录与意见反馈', '主体色跨页面联动完善'] },
     { v: '1.3.0', date: '2026-12', items: ['关于页迁入侧栏', '主体色 6 组预置配色、侧栏 3 种风格', '粒子连线降密度'] },
@@ -36,6 +37,7 @@ const CHANGELOG = {
     { v: '1.0.0', date: '2026-11', items: ['首个版本：打卡、OCR 识别、规则化考勤、统计与效率工具'] },
   ],
   en: [
+    { v: '1.6.0', date: 'Dec 2026', items: ['Tab renamed to "Attendance"; table import added to Home quick actions', 'About page two-column layout fills the width', 'Home calendar moved up for a tighter layout'] },
     { v: '1.5.0', date: 'Dec 2026', items: ['Records restored as its own tab (calendar / table views)', 'Table import as a standalone entry, separate from OCR', 'Language card standalone; tighter About & Home layouts'] },
     { v: '1.4.0', date: 'Dec 2026', items: ['Records merged into Home; 5-tab sidebar', 'About page: features, changelog & feedback', 'Accent color applied across pages'] },
     { v: '1.3.0', date: 'Dec 2026', items: ['About page moved into the sidebar', '6 accent presets & 3 sidebar styles', 'Sparser particle links'] },
@@ -77,7 +79,7 @@ export function renderAbout(ctx) {
 
   view.innerHTML = `
     <div class="view view-about">
-      <section class="card about-card">
+      <section class="card about-card about-hero-card">
         <div class="about-hero">
           <span class="about-mark about-mark-lg">${logoHtml}</span>
           <div class="about-hero-text">
@@ -85,29 +87,33 @@ export function renderAbout(ctx) {
             <div class="about-tag">${escapeHtml(t('about.lead'))}</div>
             <div class="about-version">${escapeHtml(t('app.version', { v: APP_VERSION }))}</div>
           </div>
-        </div>
-        <p class="about-desc">${escapeHtml(t('about.desc'))}</p>
-        <div class="about-note">${icon('shieldCheck', 16)}<span>${escapeHtml(t('about.privacy'))}</span></div>
-        <div class="about-meta">
-          <span class="about-chip">${escapeHtml(t('about.license'))}</span>
+          <div class="about-hero-side">
+            <p class="about-desc">${escapeHtml(t('about.desc'))}</p>
+            <div class="about-note">${icon('shieldCheck', 16)}<span>${escapeHtml(t('about.privacy'))}</span></div>
+            <div class="about-meta">
+              <span class="about-chip">${escapeHtml(t('about.license'))}</span>
+            </div>
+          </div>
         </div>
       </section>
 
-      <section class="card about-card">
-        <div class="about-sec-head">
-          <h2 class="sc-title">${escapeHtml(t('about.featuresTitle'))}</h2>
-          <p class="sc-sub">${escapeHtml(t('about.featuresSub'))}</p>
-        </div>
-        <div class="feature-grid">${featuresHtml}</div>
-      </section>
+      <div class="about-row">
+        <section class="card about-card">
+          <div class="about-sec-head">
+            <h2 class="sc-title">${escapeHtml(t('about.featuresTitle'))}</h2>
+            <p class="sc-sub">${escapeHtml(t('about.featuresSub'))}</p>
+          </div>
+          <div class="feature-grid">${featuresHtml}</div>
+        </section>
 
-      <section class="card about-card">
-        <div class="about-sec-head">
-          <h2 class="sc-title">${escapeHtml(t('about.changelogTitle'))}</h2>
-          <p class="sc-sub">${escapeHtml(t('about.changelogSub'))}</p>
-        </div>
-        <div class="changelog">${changelogHtml}</div>
-      </section>
+        <section class="card about-card">
+          <div class="about-sec-head">
+            <h2 class="sc-title">${escapeHtml(t('about.changelogTitle'))}</h2>
+            <p class="sc-sub">${escapeHtml(t('about.changelogSub'))}</p>
+          </div>
+          <div class="changelog">${changelogHtml}</div>
+        </section>
+      </div>
 
       <section class="card about-card">
         <div class="about-sec-head">
