@@ -916,6 +916,21 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(600)
         c.eq(await page.evaluate('window.__attendance.settings.work.overtimeThreshold'), 45, '修改加班起算阈值并保存')
 
+        # 加班口径三档：计入总工时开关 + 计薪倍率 seg（义务 / 1 / 1.5 / 2 / 3 倍）
+        c.eq(await page.locator('.ot-policy-row').count(), 3, '加班口径卡展示工作日 / 休息日 / 节假日三档')
+        c.eq(await page.locator('[data-ot-counted]').count(), 3, '三档各有计入总工时开关')
+        await page.click('[data-ot-rate="workday"] [data-ot-rate-val="1.5"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.work.workdayOtRate'), lambda v: v == 1.5), desc='workday rate 1.5')
+        c.ok(await page.locator('[data-ot-rate="workday"] [data-ot-rate-val="1.5"].active').count() == 1, '工作日计薪倍率切换为 1.5 倍')
+        await page.click('[data-ot-counted="rest"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.work.restOtCounted'), lambda v: v is False), desc='rest counted off')
+        c.eq(await page.evaluate('window.__attendance.settings.work.restOtCounted'), False, '休息日加班可关闭计入总工时（周末不计总工时）')
+        await page.click('[data-ot-rate="workday"] [data-ot-rate-val="0"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.work.workdayOtRate'), lambda v: v == 0), desc='workday rate 0')
+        c.eq(await page.evaluate('window.__attendance.settings.work.workdayOtRate'), 0, '工作日加班可设为义务（0 倍）')
+        await page.click('[data-ot-counted="rest"]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.settings.work.restOtCounted'), lambda v: v is True), desc='rest counted on')
+
         # 场景模板（C）：设置 → 规则顶部「套用模板」
         c.eq(await page.locator('[data-scene-open]').count(), 1, '规则页提供「套用模板」入口')
         await page.click('[data-scene-open]')
@@ -982,14 +997,20 @@ async def run(url, args, data_dir=None):
             try { return orig.apply(this, args); } catch { return undefined; }
           };
         }""")
-        await page.locator('[data-rule-field="start"]').scroll_into_view_if_needed()
-        await page.wait_for_timeout(200)
+        await page.evaluate("""() => {
+          const el = document.querySelector('[data-rule-field="start"]');
+          el.scrollIntoView({ block: 'center' });
+        }""")
+        await page.wait_for_timeout(250)
         start_box = await page.locator('[data-rule-field="start"]').bounding_box()
         await page.mouse.click(start_box['x'] + 10, start_box['y'] + start_box['height'] / 2)
         await page.wait_for_timeout(250)
         c.eq(await page.evaluate('window.__pickerCalls'), 1, '点击时间输入框左侧文字区域即可唤起时间选择器')
         await page.keyboard.press('Escape')
-        await page.locator('[data-rule-field="end"]').scroll_into_view_if_needed()
+        await page.evaluate("""() => {
+          document.querySelector('[data-rule-field="end"]').scrollIntoView({ block: 'center' });
+        }""")
+        await page.wait_for_timeout(200)
         await page.locator('[data-rule-field="end"]').focus()
         await page.keyboard.press('ArrowDown')
         await page.wait_for_timeout(200)
@@ -1576,7 +1597,8 @@ async def run(url, args, data_dir=None):
           rules: document.querySelectorAll('.report-rule').length,
         })""")
         c.eq(rep['rows'], calendar.monthrange(TODAY.year, TODAY.month)[1], '工时单逐日明细覆盖当月每一天')
-        c.eq(rep['sumCount'], 6, '工时单汇总展示 6 个指标')
+        c.eq(rep['sumCount'], 7, '工时单汇总展示 7 个指标')
+        c.ok('计薪工时' in rep['sums'], '工时单汇总含计薪工时', rep['sums'])
         c.eq(rep['sums'][:2], ['总工时', '平均工时'], '工时单汇总以总工时、平均工时置前')
         c.ok(rep['rules'] >= 10, '工时单包含规则摘要', rep)
         c.ok(MONTH_STR in rep['month'] or MONTH_STR in rep['month'].replace('年', '-').replace('月', ''), '工时单默认展示当月', rep['month'])

@@ -215,9 +215,18 @@ export function renderSettings(ctx) {
             </div>
             <p class="field-hint">${t('rules.standardHint')} ${escapeHtml(t('rules.overtimeThresholdHint', { n: Number(w.overtimeThreshold ?? 30) }))}</p>
 
-            <div class="setting-row">
-              <div class="setting-row-text"><div class="setting-label">${t('rules.overtimeCounts')}</div><div class="setting-desc" data-overtime-desc>${t(w.overtimeCountsInTotal ? 'rules.overtimeCountsOn' : 'rules.overtimeCountsOff')}</div></div>
-              <button type="button" class="switch ${w.overtimeCountsInTotal ? 'on' : ''}" role="switch" aria-checked="${w.overtimeCountsInTotal}" data-toggle="overtime" aria-label="${t('rules.overtimeCounts')}"><i></i></button>
+            <div class="setting-row column" data-ot-policy>
+              <div class="setting-row-text"><div class="setting-label">${t('rules.otPolicy')}</div><div class="setting-desc">${t('rules.otPolicyHint')}</div></div>
+              <div class="ot-policy">
+                ${[['workday', 'workdayOtCounted', 'workdayOtRate'], ['rest', 'restOtCounted', 'restOtRate'], ['holiday', 'holidayOtCounted', 'holidayOtRate']].map(([tier, ck, rk]) => `
+                  <div class="ot-policy-row">
+                    <span class="ot-policy-label">${t(`rules.otTier.${tier}`)}</span>
+                    <button type="button" class="switch ${w[ck] ? 'on' : ''}" role="switch" aria-checked="${Boolean(w[ck])}" data-ot-counted="${tier}" aria-label="${t('rules.otCounted')}"><i></i></button>
+                    <div class="seg ot-rate-seg" data-ot-rate="${tier}">
+                      ${[0, 1, 1.5, 2, 3].map((r) => `<button type="button" class="seg-btn ${Number(w[rk]) === r ? 'active' : ''}" data-ot-rate-val="${r}">${r === 0 ? t('rules.otRateUnpaid') : t('rules.otRateN', { n: r })}</button>`).join('')}
+                    </div>
+                  </div>`).join('')}
+              </div>
             </div>
 
             <div class="setting-row column">
@@ -332,16 +341,23 @@ export function renderSettings(ctx) {
     const break2Ot = c.querySelector('[data-toggle="break2ot"]')?.classList.contains('on');
     const days = Array.from(c.querySelectorAll('[data-workday].active')).map((b) => Number(b.dataset.workday)).sort((a, b) => a - b);
     if (!days.length) { fail(t('rules.invalidWorkdays')); return; }
-    const overtimeOn = c.querySelector('[data-toggle="overtime"]')?.classList.contains('on');
+    const otTier = (tier) => ({
+      counted: Boolean(c.querySelector(`[data-ot-counted="${tier}"]`)?.classList.contains('on')),
+      rate: Number(c.querySelector(`[data-ot-rate="${tier}"] .seg-btn.active`)?.dataset.otRateVal ?? 0),
+    });
+    const otW = otTier('workday');
+    const otR = otTier('rest');
+    const otH = otTier('holiday');
     const next = clone(ctx.settings);
     next.work = {
       ...next.work, start, end, flexEnd: flex, breakEnabled: Boolean(breakOn), breakStart: bs || next.work.breakStart, breakEnd: be || next.work.breakEnd,
       break2Enabled: Boolean(break2On), break2Start: b2s || next.work.break2Start, break2End: b2e || next.work.break2End, break2AfterOvertime: Boolean(break2Ot),
-      standardMinutes: Math.round(stdH * 60), overtimeCountsInTotal: Boolean(overtimeOn), overtimeThreshold: Math.round(threshold), workdays: days,
+      standardMinutes: Math.round(stdH * 60), overtimeThreshold: Math.round(threshold), workdays: days,
+      workdayOtCounted: otW.counted, workdayOtRate: otW.rate,
+      restOtCounted: otR.counted, restOtRate: otR.rate,
+      holidayOtCounted: otH.counted, holidayOtRate: otH.rate,
     };
     await ctx.saveSettings(next, { shell: false });
-    const desc = c.querySelector('[data-overtime-desc]');
-    if (desc) desc.textContent = t(overtimeOn ? 'rules.overtimeCountsOn' : 'rules.overtimeCountsOff');
     flashSaved(t('rules.saved'));
   }
 
@@ -501,9 +517,16 @@ export function renderSettings(ctx) {
       await applyWorkSettings();
       return;
     }
-    if (btn.dataset.toggle === 'overtime') {
+    if (btn.dataset.otCounted) {
       btn.classList.toggle('on');
       btn.setAttribute('aria-checked', String(btn.classList.contains('on')));
+      await applyWorkSettings();
+      return;
+    }
+    if (btn.hasAttribute('data-ot-rate-val')) {
+      const seg = btn.closest('[data-ot-rate]');
+      if (!seg) return;
+      seg.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
       await applyWorkSettings();
       return;
     }

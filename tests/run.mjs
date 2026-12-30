@@ -239,7 +239,7 @@ test('加班阈值：未达 30 分钟不计加班，达到阈值全额计入', (
 });
 
 test('加班计入总量 / 阈值可配置为首个分钟即算', () => {
-  const { engine } = makeEngine({ work: { overtimeCountsInTotal: true } });
+  const { engine } = makeEngine({ work: { workdayOtCounted: true } });
   const r = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '19:00' });
   eq(r.overtime, 60);
   eq(r.overtimeCounted, 60);
@@ -250,6 +250,48 @@ test('加班计入总量 / 阈值可配置为首个分钟即算', () => {
   const r0 = calc(e0, '2026-12-24', { clockIn: '09:00', clockOut: '18:20' });
   eq(r0.overtime, 20);
   eq(r0.status, 'overtime');
+});
+
+test('加班口径三档：义务加班记时长不计薪，周末 / 节假日按倍率计薪', () => {
+  const { engine } = makeEngine();
+  // 工作日 09:00–19:30（午休 1h）→ 实际 570，加班 90；默认义务（0 倍）：计薪 = 正常 480
+  const wd = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '19:30' });
+  eq(wd.overtime, 90);
+  eq(wd.payMinutes, 480);
+  // 工作日加班 1.5 倍：计薪 = 480 + 90 × 1.5 = 615
+  const { engine: e15 } = makeEngine({ work: { workdayOtRate: 1.5 } });
+  eq(calc(e15, '2026-12-24', { clockIn: '09:00', clockOut: '19:30' }).payMinutes, 615);
+  // 周六 09:00–12:00 → 180 分钟全算加班；默认双倍：计薪 = 360
+  const sat = calc(engine, '2026-12-26', { clockIn: '09:00', clockOut: '12:00' });
+  eq(sat.overtime, 180);
+  eq(sat.payMinutes, 360);
+  // 周末不计总工时：计入 0，计薪仍按倍率
+  const { engine: eNo } = makeEngine({ work: { restOtCounted: false } });
+  const satNo = calc(eNo, '2026-12-26', { clockIn: '09:00', clockOut: '12:00' });
+  eq(satNo.counted, 0);
+  eq(satNo.overtime, 180);
+  eq(satNo.payMinutes, 360);
+  // 法定节假日（2026-01-01 元旦）默认 3 倍：180 × 3 = 540
+  const hol = calc(engine, '2026-01-01', { clockIn: '09:00', clockOut: '12:00' });
+  eq(hol.meta.kind, 'holiday');
+  eq(hol.payMinutes, 540);
+  // 义务口径（倍率 0）：记时长不计薪
+  const { engine: e0 } = makeEngine({ work: { restOtRate: 0 } });
+  eq(calc(e0, '2026-12-26', { clockIn: '09:00', clockOut: '12:00' }).payMinutes, 0);
+});
+
+test('加班口径迁移：旧版全局开关迁移为三档同值，非法倍率回退默认', () => {
+  const n1 = normalizeSettings({ work: { overtimeCountsInTotal: true } });
+  eq([n1.work.workdayOtCounted, n1.work.restOtCounted, n1.work.holidayOtCounted], [true, true, true]);
+  const n2 = normalizeSettings({ work: { overtimeCountsInTotal: false } });
+  eq([n2.work.workdayOtCounted, n2.work.restOtCounted, n2.work.holidayOtCounted], [false, false, false]);
+  // 新字段显式给值时不迁移
+  const n3 = normalizeSettings({ work: { overtimeCountsInTotal: true, workdayOtCounted: false, restOtCounted: true, holidayOtCounted: false } });
+  eq([n3.work.workdayOtCounted, n3.work.restOtCounted, n3.work.holidayOtCounted], [false, true, false]);
+  // 倍率默认 0 / 2 / 3
+  eq([n2.work.workdayOtRate, n2.work.restOtRate, n2.work.holidayOtRate], [0, 2, 3]);
+  const n4 = normalizeSettings({ work: { workdayOtRate: 7, restOtRate: 1.5, holidayOtRate: 3 } });
+  eq([n4.work.workdayOtRate, n4.work.restOtRate, n4.work.holidayOtRate], [0, 1.5, 3]);
 });
 
 test('第二休息时段：扣除两个休息时段，且可关闭「休息时段2后算加班」', () => {
@@ -367,18 +409,18 @@ test('单条记录的休息时段覆盖：09:00–18:30 休 12:30–13:30 记 8h
 
 test('周末 / 法定节假日 / 调休工作日', () => {
   const { engine } = makeEngine();
-  // 周六加班：全部工时算加班，默认不计入总量
+  // 周六加班：全部工时算加班，默认按休息日档计入总工时
   const sat = calc(engine, '2026-12-26', { clockIn: '10:00', clockOut: '18:00' });
   eq(sat.meta.kind, 'weekend');
   eq(sat.scheduled, false);
   eq(sat.expected, 0);
   eq(sat.worked, 420);
   eq(sat.overtime, 420);
-  eq(sat.counted, 0);
+  eq(sat.counted, 420);
   eq(sat.status, 'overtime');
-  // 周末有加班并计入总量
-  const { engine: e2 } = makeEngine({ work: { overtimeCountsInTotal: true } });
-  eq(calc(e2, '2026-12-26', { clockIn: '10:00', clockOut: '18:00' }).counted, 420);
+  // 项目规定「周末加班不计入总工时」：关闭休息日档计入开关
+  const { engine: e2 } = makeEngine({ work: { restOtCounted: false } });
+  eq(calc(e2, '2026-12-26', { clockIn: '10:00', clockOut: '18:00' }).counted, 0);
   // 周末无记录 → 休息
   eq(calc(engine, '2026-12-26', {}).status, 'rest');
   // 法定节假日：2026-01-01 元旦（周四）
@@ -1103,12 +1145,16 @@ test('表格导入映射字段集合固定', () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.13.0');
+  eq(APP_VERSION, '1.14.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
     break2Enabled: true, break2Start: '17:30', break2End: '18:00', break2AfterOvertime: true,
-    standardMinutes: 480, overtimeCountsInTotal: false, overtimeThreshold: 30, workdays: [1, 2, 3, 4, 5],
+    standardMinutes: 480, overtimeCountsInTotal: false, overtimeThreshold: 30,
+    workdayOtCounted: false, workdayOtRate: 0,
+    restOtCounted: true, restOtRate: 2,
+    holidayOtCounted: true, holidayOtRate: 3,
+    workdays: [1, 2, 3, 4, 5],
   });
   eq(s.payday, { day: 15, adjust: 'previous' });
   eq(s.locale, 'zh');

@@ -82,7 +82,10 @@ export function renderReport(ctx) {
     [t('rules.break2Enabled'), break2Text],
     [t('rules.standard'), `${(w.standardMinutes / 60).toFixed(w.standardMinutes % 60 ? 1 : 0)} ${t('common.hours')}`],
     [t('rules.overtimeThreshold'), `${w.overtimeThreshold} ${t('common.minutes')}`],
-    [t('rules.overtimeCounts'), t(settings.work.overtimeCountsInTotal ? 'common.enabled' : 'common.disabled')],
+    ...[['workday', 'workdayOtRate', 'workdayOtCounted'], ['rest', 'restOtRate', 'restOtCounted'], ['holiday', 'holidayOtRate', 'holidayOtCounted']].map(([tier, rk, ck]) => [
+      t(`rules.otTier.${tier}`),
+      `${Number(w[rk]) === 0 ? t('rules.otRateUnpaid') : t('rules.otRateN', { n: w[rk] })} · ${t(w[ck] ? 'rules.otCountedShortIn' : 'rules.otCountedShortOut')}`,
+    ]),
     [t('rules.workdays'), workdayText],
     [t('rules.paydayDay'), t('report.paydayValue', { n: settings.payday?.day })],
     [t('data.trackingStart'), settings.trackingStartDate || '—'],
@@ -102,6 +105,7 @@ export function renderReport(ctx) {
     [t('dash.kpiBalance'), fmtSigned(summary.balance)],
     [t('dash.kpiAttendance'), `${summary.attendanceDays} ${t('common.days')}`],
     [t('dash.kpiOvertime'), fmtDuration(summary.overtime)],
+    [t('report.payMinutes'), fmtDuration(summary.payMinutes || 0)],
   ];
   const sumsHtml = sumItems.map(([k, v]) => `
     <div class="report-sum">

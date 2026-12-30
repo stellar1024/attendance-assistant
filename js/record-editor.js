@@ -237,9 +237,17 @@ export function openRecordEditor(ctx, opts = {}) {
     const kindText = c.type === 'rest' ? t('type.rest') : c.type === 'work' && !c.meta.scheduled ? t('dayKind.workday') : dayKindLabel(c.meta.kind);
     const tone = STATUS_META[c.status]?.tone || 'gray';
     const balanceCls = c.balance > 0 ? 'pos' : c.balance < 0 ? 'neg' : '';
+    /* 当日加班档位：工作日 / 休息日 / 法定节假日 → 计入总工时 + 计薪倍率 */
+    const wSet = settings.work;
+    const otPol = c.scheduled
+      ? { counted: Boolean(wSet.workdayOtCounted ?? wSet.overtimeCountsInTotal), rate: Number(wSet.workdayOtRate ?? 0) }
+      : c.meta.kind === 'holiday'
+        ? { counted: Boolean(wSet.holidayOtCounted ?? wSet.overtimeCountsInTotal), rate: Number(wSet.holidayOtRate ?? 3) }
+        : { counted: Boolean(wSet.restOtCounted ?? wSet.overtimeCountsInTotal), rate: Number(wSet.restOtRate ?? 2) };
+    const rateText = otPol.rate === 0 ? t('rules.otRateUnpaid') : t('rules.otRateN', { n: otPol.rate });
     const otSub = c.scheduled && c.rawOvertime > 0 && c.overtime === 0
       ? t('editor.otBelowThreshold', { n: settings.work.overtimeThreshold ?? 30 })
-      : (settings.work.overtimeCountsInTotal ? t('editor.overtimeCounted') : t('editor.overtimeNotCounted'));
+      : `${t(otPol.counted ? 'editor.overtimeCounted' : 'editor.overtimeNotCounted')} · ${rateText}`;
 
     const flags = [];
     if (c.late > 0) flags.push(`<span class="chip chip-amber">${t('editor.late', { d: fmtDuration(c.late) })}</span>`);
@@ -270,11 +278,15 @@ export function openRecordEditor(ctx, opts = {}) {
         </div>
         <div class="calc-row calc-row-stack">
           <div class="calc-row-main"><span class="calc-k">${t('editor.counted')}</span><span class="calc-v">${fmtDuration(c.counted)}</span></div>
-          <div class="calc-formula">${t(settings.work.overtimeCountsInTotal ? 'editor.countedOn' : 'editor.countedOff')}</div>
+          <div class="calc-formula">${t(otPol.counted ? 'editor.countedOn' : 'editor.countedOff')}</div>
         </div>
         <div class="calc-row calc-row-stack">
           <div class="calc-row-main"><span class="calc-k">${t('editor.overtime')}</span><span class="calc-v">${fmtDuration(c.overtime)}</span></div>
           <div class="calc-formula">${escapeHtml(otSub)}</div>
+        </div>
+        <div class="calc-row calc-row-stack">
+          <div class="calc-row-main"><span class="calc-k">${t('report.payMinutes')}</span><span class="calc-v">${fmtDuration(c.payMinutes || 0)}</span></div>
+          <div class="calc-formula">${escapeHtml(t(c.scheduled ? 'editor.payFormulaWorkday' : 'editor.payFormulaRest', { rate: rateText }))}</div>
         </div>
         <div class="calc-row calc-row-balance ${balanceCls}">
           <span class="calc-k">${t('editor.balance')}</span>

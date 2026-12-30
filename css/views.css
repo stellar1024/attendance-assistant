@@ -618,6 +618,16 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
 .sc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; padding: 18px 22px 0; }
 /* 仅有标题行的卡片（如计算口径）：补足底部内边距，避免贴边不协调 */
 .settings-card > .sc-head:last-child { padding-bottom: 20px; }
+/* 加班口径：三档行（档位名 + 计入开关 + 计薪倍率 seg） */
+.ot-policy { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.ot-policy-row { display: grid; grid-template-columns: 108px auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.ot-policy-label { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.ot-rate-seg { flex-wrap: wrap; }
+.ot-rate-seg .seg-btn { flex: 1 1 auto; min-width: 52px; }
+@media (max-width: 560px) {
+  .ot-policy-row { grid-template-columns: 1fr auto; }
+  .ot-policy-row .ot-rate-seg { grid-column: 1 / -1; }
+}
 .sc-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .sc-title { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
 .sc-sub { max-width: 640px; margin-top: 3px; font-size: 12.5px; color: var(--ink-3); line-height: 1.55; }

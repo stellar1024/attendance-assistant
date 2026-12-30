@@ -6,8 +6,10 @@
  * 2. 实际工时 = 在岗时长 − 休息时段 − 与请假时段重叠的部分（按分钟计，同一分钟只扣一次）。
  * 3. 应出勤 = 标准工时 − 当日已批准的请假分钟数（仅工作日生效，最低为 0）。
  * 4. 加班：工作日 = max(0, 实际工时 − 应出勤)；休息日 / 节假日 = 全部实际工时。
- * 5. 差额 = 计入工时 − 应出勤。若「加班计入总量」开启，计入工时 = 实际工时；
- *    否则工作日计入 = min(实际工时, 应出勤)，非工作日计入 = 0。
+ * 5. 差额 = 计入工时 − 应出勤。加班口径按「工作日 / 休息日 / 法定节假日」三档独立配置：
+ *    各档可分别决定加班是否计入总工时（否则工作日计入 = min(实际, 应出勤)，非工作日计入 = 0）
+ *    以及计薪倍率。计薪工时 = 工作日正常在岗（1 倍）+ 加班分钟 × 档位倍率；
+ *    休息日 / 节假日整段工时按倍率计薪。义务加班倍率为 0（记时长不计薪）。
  * 6. 迟到：上班打卡晚于「弹性截止」。若请假覆盖弹性截止时刻，截止时刻顺延至请假结束。
  * 7. 早退：下班打卡早于「下班时间」。若请假覆盖下班时间，参照点提前至该请假开始时刻。
  * 8. 结算口径：过去日期 + 今日已完成下班打卡（或全天请假 / 今日为休息日）才计入「已结算」；
@@ -173,7 +175,15 @@ export function createEngine(settings) {
   const defaultBreak2 = break2Enabled ? [break2Start, break2End] : null;
   const break2AfterOvertime = w.break2AfterOvertime !== false;
   const workdays = new Set((w.workdays || [1, 2, 3, 4, 5]).map(Number));
-  const overtimeCounts = Boolean(w.overtimeCountsInTotal);
+  /* 加班口径三档（工作日 / 休息日 / 法定节假日）：各自「计入总工时」+「计薪倍率」；
+     旧版全局开关 overtimeCountsInTotal 作为三档的兜底默认。 */
+  const otRateOf = (v, dflt) => { const n = Number(v); return [0, 1, 1.5, 2, 3].includes(n) ? n : dflt; };
+  const legacyOtCount = Boolean(w.overtimeCountsInTotal);
+  const otPolicy = {
+    workday: { counted: Boolean(w.workdayOtCounted ?? legacyOtCount), rate: otRateOf(w.workdayOtRate, 0) },
+    rest: { counted: Boolean(w.restOtCounted ?? legacyOtCount), rate: otRateOf(w.restOtRate, 2) },
+    holiday: { counted: Boolean(w.holidayOtCounted ?? legacyOtCount), rate: otRateOf(w.holidayOtRate, 3) },
+  };
   const overtimeThreshold = Math.max(0, Math.round(Number(w.overtimeThreshold ?? 30) || 0));
   const trackingStart = isValidDateStr(settings.trackingStartDate) ? settings.trackingStartDate : '0000-01-01';
 
@@ -390,7 +400,7 @@ export function createEngine(settings) {
         date, meta, record: null, type: 'auto', leaveType: null, leaveMode: null,
         tracked: false, scheduled: false, standard: 0, expected: 0, expectedFull: 0,
         leaveMinutes: 0, leaveApplied: 0, breakMinutes: 0, leaveDeducted: 0, presence: 0, rawWorked: 0,
-        worked: 0, counted: 0, rawOvertime: 0, overtime: 0, overtimeCounted: 0, balance: 0,
+        worked: 0, counted: 0, rawOvertime: 0, overtime: 0, overtimeCounted: 0, payMinutes: 0, balance: 0,
         late: 0, early: 0, settled: false, inProgress: false,
         status: isHoliday ? 'holiday' : 'rest', statusGroup: 'rest',
         flags: { late: false, early: false, missing: false, absent: false, short: false, overtime: false, abnormal: false },
@@ -442,6 +452,9 @@ export function createEngine(settings) {
     let rawOvertime = 0;
     let overtime = 0;
     let counted = 0;
+    let payMinutes = 0;
+    /* 档位：调休上班 / 工作日 → workday；法定节假日 → holiday；周末等 → rest */
+    const dayPolicy = scheduled ? otPolicy.workday : (meta.kind === 'holiday' ? otPolicy.holiday : otPolicy.rest);
     if (validPunchOrder) {
       if (scheduled) {
         // 休息时段2之后上班是否算加班：开关关闭时，加班基数只统计到休息时段2开始之前
@@ -456,12 +469,16 @@ export function createEngine(settings) {
         rawOvertime = Math.max(0, otWorked - expected);
         // 工作日加班满起算阈值才计入加班；休息日 / 法定节假日的全部实际工时都算加班
         overtime = rawOvertime > 0 && rawOvertime >= overtimeThreshold ? rawOvertime : 0;
-        if (overtimeCounts) counted = overtime > 0 ? worked : Math.min(worked, expected);
+        if (dayPolicy.counted) counted = overtime > 0 ? worked : Math.min(worked, expected);
         else counted = expected > 0 ? Math.min(worked, expected) : 0;
+        /* 计薪工时 = 正常在岗（1 倍）+ 工作日加班 × 倍率（义务加班倍率为 0，记时长不计薪） */
+        payMinutes = Math.min(worked, expected) + Math.round(overtime * dayPolicy.rate);
       } else {
         rawOvertime = worked;
         overtime = worked;
-        counted = overtimeCounts ? worked : 0;
+        counted = dayPolicy.counted ? worked : 0;
+        /* 休息日 / 节假日整段工时按档位倍率计薪（如周末双倍、节假日 3 倍；不计薪时为 0） */
+        payMinutes = Math.round(worked * dayPolicy.rate);
       }
     }
     const balance = settled ? counted - expected : 0;
@@ -548,7 +565,8 @@ export function createEngine(settings) {
       counted,
       rawOvertime,
       overtime,
-      overtimeCounted: overtimeCounts ? overtime : 0,
+      overtimeCounted: dayPolicy.counted ? overtime : 0,
+      payMinutes,
       balance,
       late,
       early,
@@ -605,6 +623,8 @@ export function createEngine(settings) {
     let counted = 0;
     let expected = 0;
     let overtime = 0;
+    let overtimeCounted = 0;
+    let payMinutes = 0;
     let breakMinutes = 0;
     let expectedFull = 0;
     let expectedToDate = 0;
@@ -649,6 +669,8 @@ export function createEngine(settings) {
           counted += d.counted;
           expected += d.expected;
           overtime += d.overtime;
+          overtimeCounted += d.overtimeCounted || 0;
+          payMinutes += d.payMinutes || 0;
           breakMinutes += d.breakMinutes;
           if (d.scheduled && d.expected > 0) settledWorkdays += 1;
         }
@@ -700,7 +722,8 @@ export function createEngine(settings) {
       balance: counted - expected,
       overtime,
       rawOvertime: days.reduce((sum, d) => sum + (d.date <= today && d.settled ? d.rawOvertime || 0 : 0), 0),
-      overtimeCounted: overtimeCounts ? overtime : 0,
+      overtimeCounted,
+      payMinutes,
       expectedFull,
       expectedToDate,
       countedToDate,
@@ -822,7 +845,7 @@ export function createEngine(settings) {
     defaultBreak2,
     break2AfterOvertime,
     workdays,
-    overtimeCounts,
+    otPolicy,
     getPeriodFor,
     getDayMeta,
     getLeaveMinutes,

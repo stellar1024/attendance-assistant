@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.13.0';
+export const APP_VERSION = '1.14.0';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -34,6 +34,9 @@ export const SCENE_TEMPLATES = [
       standardMinutes: 480,
       overtimeThreshold: 30,
       overtimeCountsInTotal: false,
+      workdayOtCounted: false, workdayOtRate: 0,
+      restOtCounted: false, restOtRate: 2,
+      holidayOtCounted: false, holidayOtRate: 3,
       workdays: [1, 2, 3, 4, 5],
     },
   },
@@ -49,6 +52,9 @@ export const SCENE_TEMPLATES = [
       standardMinutes: 480,
       overtimeThreshold: 30,
       overtimeCountsInTotal: false,
+      workdayOtCounted: false, workdayOtRate: 0,
+      restOtCounted: false, restOtRate: 2,
+      holidayOtCounted: false, holidayOtRate: 3,
       workdays: [1, 2, 3, 4, 5],
     },
   },
@@ -64,6 +70,9 @@ export const SCENE_TEMPLATES = [
       standardMinutes: 600,
       overtimeThreshold: 60,
       overtimeCountsInTotal: false,
+      workdayOtCounted: false, workdayOtRate: 0,
+      restOtCounted: false, restOtRate: 2,
+      holidayOtCounted: false, holidayOtRate: 3,
       workdays: [1, 2, 3, 4, 5, 6],
     },
   },
@@ -79,6 +88,9 @@ export const SCENE_TEMPLATES = [
       standardMinutes: 240,
       overtimeThreshold: 0,
       overtimeCountsInTotal: true,
+      workdayOtCounted: true, workdayOtRate: 1,
+      restOtCounted: true, restOtRate: 1,
+      holidayOtCounted: true, holidayOtRate: 1,
       workdays: [1, 2, 3, 4, 5, 6],
     },
   },
@@ -234,6 +246,13 @@ export function createDefaultSettings() {
       standardMinutes: 480,
       overtimeCountsInTotal: false,
       overtimeThreshold: 30,
+      /* 加班口径三档：计入总工时 + 计薪倍率（0=义务不计薪 / 1 / 1.5 / 2 / 3 倍） */
+      workdayOtCounted: false,
+      workdayOtRate: 0,
+      restOtCounted: true,
+      restOtRate: 2,
+      holidayOtCounted: true,
+      holidayOtRate: 3,
       workdays: [1, 2, 3, 4, 5],
     },
     payday: { day: 15, adjust: 'previous' },
@@ -274,6 +293,19 @@ export function normalizeSettings(input = {}) {
     : [1, 2, 3, 4, 5];
   merged.work.standardMinutes = clampNumber(merged.work.standardMinutes, 30, 1440, 480);
   merged.work.overtimeThreshold = clampNumber(merged.work.overtimeThreshold ?? 30, 0, 240, 30);
+  /* 加班口径三档迁移：旧备份仅有全局开关 overtimeCountsInTotal 时，三档同值迁移 */
+  const srcWork = s.work || {};
+  const legacyOtCount = Boolean(srcWork.overtimeCountsInTotal ?? merged.work.overtimeCountsInTotal);
+  if (!('workdayOtCounted' in srcWork)) merged.work.workdayOtCounted = legacyOtCount;
+  if (!('restOtCounted' in srcWork)) merged.work.restOtCounted = legacyOtCount;
+  if (!('holidayOtCounted' in srcWork)) merged.work.holidayOtCounted = legacyOtCount;
+  merged.work.workdayOtCounted = Boolean(merged.work.workdayOtCounted);
+  merged.work.restOtCounted = Boolean(merged.work.restOtCounted);
+  merged.work.holidayOtCounted = Boolean(merged.work.holidayOtCounted);
+  const otRate = (v, dflt) => { const n = Number(v); return [0, 1, 1.5, 2, 3].includes(n) ? n : dflt; };
+  merged.work.workdayOtRate = otRate(merged.work.workdayOtRate, 0);
+  merged.work.restOtRate = otRate(merged.work.restOtRate, 2);
+  merged.work.holidayOtRate = otRate(merged.work.holidayOtRate, 3);
   merged.work.start = validTime(merged.work.start) ? merged.work.start : '08:00';
   merged.work.end = validTime(merged.work.end) ? merged.work.end : '17:30';
   merged.work.flexEnd = validTime(merged.work.flexEnd) ? merged.work.flexEnd : '09:00';

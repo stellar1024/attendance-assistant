@@ -506,6 +506,9 @@ html[data-sidebar-style="card"] .sidebar-link-empty { border-radius: 12px; }
 .sidebar-version { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .sidebar-scrim { display: none; }
 
+/* 滚动定位留出顶栏高度：锚点 / scrollIntoView 不把内容藏到 sticky 顶栏下 */
+html { scroll-padding-top: calc(var(--topbar-h, 60px) + 16px); }
+
 /* 顶栏 */
 .topbar {
   position: sticky; top: 0; z-index: 40;

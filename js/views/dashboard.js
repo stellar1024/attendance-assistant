@@ -167,7 +167,15 @@ export function renderDashboard(ctx) {
         <div class="kpi-tile">
           <div class="kpi-top"><span class="kpi-label">${t('dash.kpiOvertime')}</span><span class="kpi-ic tone-amber">${icon('bolt', 17)}</span></div>
           <div class="kpi-value">${fmtDuration(summary.overtime)}</div>
-          <div class="kpi-sub">${escapeHtml(t('dash.kpiOvertimeSub', { n: summary.overtimeDays }))} · ${escapeHtml(t(settings.work.overtimeCountsInTotal ? 'dash.kpiOvertimeOn' : 'dash.kpiOvertimeOff'))}</div>
+          <div class="kpi-sub">${escapeHtml(t('dash.kpiOvertimeSub', { n: summary.overtimeDays }))} · ${escapeHtml(t((() => {
+            const w = settings.work;
+            const flags = [
+              Boolean(w.workdayOtCounted ?? w.overtimeCountsInTotal),
+              Boolean(w.restOtCounted ?? w.overtimeCountsInTotal),
+              Boolean(w.holidayOtCounted ?? w.overtimeCountsInTotal),
+            ];
+            return flags.every(Boolean) ? 'dash.kpiOvertimeOn' : flags.every((x) => !x) ? 'dash.kpiOvertimeOff' : 'dash.kpiOvertimeMixed';
+          })()))}</div>
         </div>
       </div>
       <div class="overview-foot">
