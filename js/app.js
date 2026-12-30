@@ -41,6 +41,7 @@ import { renderSettings } from './views/settings.js';
 import { renderAbout } from './views/about.js';
 import { renderReport } from './report.js';
 import { initParticles } from './particles.js';
+import { captureInstallPrompt } from './install.js';
 
 const ROUTES = ['dashboard', 'records', 'analytics', 'tools', 'settings', 'about', 'report'];
 const SETTINGS_TABS = ['rules', 'appearance', 'links', 'data', 'notify'];
@@ -1280,6 +1281,7 @@ function cacheEls() {
 
 async function boot() {
   cacheEls();
+  captureInstallPrompt();
   qsa('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon || 'info', Number(el.dataset.iconSize) || 18); });
 
   let data;

@@ -909,6 +909,27 @@ html[data-theme="dark"] .logo-option-tag { color: var(--accent-2); }
 .help-q { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; font-weight: 650; color: var(--ink); line-height: 1.45; }
 .help-q svg { flex: none; margin-top: 2px; color: var(--accent); }
 .help-a { margin-top: 4px; padding-left: 21px; font-size: 12px; color: var(--ink-3); line-height: 1.6; }
+/* 安装到设备 / 分享 */
+.install-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 8px; }
+.install-col {
+  display: flex; flex-direction: column; gap: 8px; padding: 13px 15px;
+  border-radius: 14px; background: var(--card-2); border: 1px solid var(--line);
+}
+.install-col-title { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; color: var(--ink); }
+.install-col-title svg { color: var(--accent); }
+.install-steps { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.install-steps li {
+  position: relative; padding-left: 24px; font-size: 12.5px; color: var(--ink-2); line-height: 1.55; counter-increment: step;
+}
+.install-steps li::before {
+  content: counter(step); position: absolute; left: 0; top: 1px;
+  width: 17px; height: 17px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+  font-size: 10.5px; font-weight: 700; display: grid; place-items: center;
+}
+html[data-theme="dark"] .install-steps li::before { color: var(--accent-2); }
+.install-share-desc { margin: 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.6; }
+.install-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px; }
+.install-actions .field-hint { margin: 0; }
 /* hero 卡内入口按钮组沉底 */
 .about-hero-actions { margin-top: auto; padding-top: 12px; border-top: 0; }
 /* 反馈卡内按钮组沉底，与左侧特性卡底部齐平 */
@@ -920,6 +941,7 @@ html[data-theme="dark"] .logo-option-tag { color: var(--accent-2); }
   .changelog-item.no-line:nth-child(n+2) { border-top: 1px solid var(--line); padding-top: 12px; }
   .changelog-head { flex-direction: row; align-items: baseline; gap: 10px; width: auto; }
   .about-row { grid-template-columns: 1fr; }
+  .install-grid { grid-template-columns: 1fr; }
   .about-hero-card .about-hero { flex-direction: column; gap: 14px; padding: 16px; }
 }
 

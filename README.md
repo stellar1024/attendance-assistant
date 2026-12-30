@@ -104,7 +104,24 @@ open launchers/macos/AttendanceAssistant.command       # 或双击
 
 - **在线**：访问 <https://stellar1024.github.io/attendance-assistant/>。此时没有本机服务，计时与提醒退化为页面内浏览器通知（页面需保持打开）；首次访问后会缓存全部资源，可离线使用。
 - **本地静态**：直接用浏览器打开 `index.html` 也能完整使用（同样退化为浏览器通知）。建议通过本机服务访问，以便支持 Service Worker 离线与系统通知。
-- **安装为应用**：在 Chrome / Edge 地址栏点击「安装」，或 Safari「添加到程序坞 / 主屏幕」。
+- **安装为应用**：在 Chrome / Edge 地址栏点击「安装」，或 Safari「添加到程序坞 / 主屏幕」。应用内「关于 → 安装到设备」有分平台步骤与一键安装按钮。
+
+## 分享给同事与安装到设备
+
+三种途径按成本从低到高，可同时使用：
+
+| 途径 | 适合场景 | 操作 |
+| --- | --- | --- |
+| **发链接** | 最快上手，即开即用 | 把 <https://stellar1024.github.io/attendance-assistant/> 发给对方；「关于 → 安装到设备」可一键复制链接 |
+| **PWA 安装** | 当成日常应用，桌面图标 + 离线 | Chrome / Edge 点「一键安装」；iPhone 用 Safari「分享 → 添加到主屏幕」；安卓 Chrome「添加到主屏幕」 |
+| **桌面安装包** | 不想开浏览器、给同事发安装文件 | [GitHub Releases](https://github.com/stellar1024/attendance-assistant/releases) 下载 macOS `.dmg`（Intel + Apple Silicon 通用）或 Windows `.exe`，双击即用、离线运行 |
+
+桌面安装包用 [Pake](https://github.com/tw93/Pake)（Tauri）把本应用打包为独立程序，与网页版同一套代码、同一套本地数据逻辑：
+
+- **macOS**：首次打开若提示"无法验证开发者"，右键 `.app` →「打开」即可（未做 Apple 公证，属预期行为）。
+- **Windows**：SmartScreen 提示时点「更多信息 → 仍要运行」（未做代码签名）。
+- 安装包内置全部离线资源（含 OCR），断网可用；数据仍只存本机。
+- 重新打包：`bash scripts/package-desktop.sh`（需 Node 20+ 与 Rust）；或推送 `desktop-v*` 标签 / 在 GitHub Actions 手动触发 `package-desktop` 工作流，自动产出 macOS / Windows 产物并附加到 Release。
 
 ## 计算口径（8 条）
 
@@ -209,6 +226,7 @@ attendance-assistant/
 │   ├── snapshots.js            # 本地快照策略（自动触发、份数/体积淘汰，纯函数）
 │   ├── record-editor.js        # 记录编辑弹窗（打卡、请假时段、计算明细）
 │   ├── runtime.js              # 番茄钟 / 倒计时状态机与本地持久化
+│   ├── install.js              # PWA 安装引导（beforeinstallprompt）与分享链接复制（纯函数可测）
 │   ├── notify.js               # 本机服务检测、任务构建与同步、浏览器通知兜底、系统锁屏请求
 │   ├── particles.js            # 全页粒子动效背景（邻近连线、鼠标排斥与指针连线、主题自适应）
 │   ├── db.js                   # IndexedDB 封装、备份载荷与校验、快照存储、文件夹备份
@@ -219,7 +237,8 @@ attendance-assistant/
 │   └── views/                  # dashboard / records / analytics / tools / settings / about
 ├── vendor/                     # 本地化的 ECharts 5.6、Tesseract.js 6（含语言包）与 SheetJS (XLSX)
 ├── icons/                      # PWA 图标（192/512/maskable/apple-touch/favicon.ico）与 icon.svg
-├── scripts/generate-icons.py   # 用 Pillow 重新生成全部图标
+├── scripts/                    # generate-icons.py（图标重建）、build-launchers.sh、build-desktop-dist.mjs、package-desktop.sh（Pake 桌面打包）
+├── .github/workflows/          # package-desktop.yml：macOS / Windows 安装包 CI（手动触发或 desktop-v* 标签）
 ├── server/local-service.mjs    # 零依赖本机服务：静态托管 + 调度 + 系统通知 + 系统锁屏 + API
 ├── launchers/
 │   ├── windows/                # AttendanceAssistant.bat、CreateDesktopShortcut.ps1

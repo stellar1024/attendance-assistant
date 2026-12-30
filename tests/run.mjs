@@ -44,6 +44,9 @@ import {
   classifyTimeHeader, stripImportTitleRows,
 } from '../js/import-parse.js';
 import * as rt from '../js/runtime.js';
+import {
+  detectInstallPlatform, getInstallState, onInstallStateChange, triggerInstall, captureInstallPrompt, isStandalone,
+} from '../js/install.js';
 import { buildBackupPayload, validateBackup } from '../js/db.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -1141,11 +1144,36 @@ test('表格导入映射字段集合固定', () => {
   eq(IMP_FIELDS, ['date', 'clockIn', 'clockOut', 'clockInOut', 'leave', 'note']);
 });
 
+section('安装引导与分享');
 
+test('平台判定：iOS / 安卓 / 桌面', () => {
+  eq(detectInstallPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'), 'ios');
+  eq(detectInstallPlatform('Mozilla/5.0 (iPad; CPU OS 16_0 like Mac OS X)'), 'ios');
+  eq(detectInstallPlatform('Mozilla/5.0 (iPod touch; CPU iPhone OS 15_0 like Mac OS X)'), 'ios');
+  eq(detectInstallPlatform('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36'), 'android');
+  eq(detectInstallPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120'), 'desktop');
+  eq(detectInstallPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15'), 'desktop');
+  eq(detectInstallPlatform(''), 'desktop');
+  eq(detectInstallPlatform(undefined), 'desktop');
+});
+
+test('安装状态在无浏览器环境安全降级', async () => {
+  captureInstallPrompt();
+  const st = getInstallState();
+  eq(st.canPrompt, false);
+  ok(st.installed === true || st.installed === false, 'installed 为布尔值');
+  eq(isStandalone(), false);
+  const off = onInstallStateChange(() => {});
+  eq(typeof off, 'function');
+  off();
+  const res = await triggerInstall();
+  eq(res.ok, false);
+  eq(res.reason, 'unavailable');
+});
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.14.0');
+  eq(APP_VERSION, '1.15.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
