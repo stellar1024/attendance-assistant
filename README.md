@@ -275,6 +275,8 @@ python3 tests/e2e.py --url http://127.0.0.1:47821/   # 对已启动的服务运�
 | 移动端首页 | 移动端工具 |
 | ![英文首页](docs/screenshots/24-english-dashboard.png) | ![数据与备份](docs/screenshots/13-settings-data.png) |
 | 英文界面 | 设置 · 数据与备份 |
+| ![关于页](docs/screenshots/32-about.png) | ![外观与品牌](docs/screenshots/12-settings-appearance.png) |
+| 关于页（特性 / 版本记录 / 意见反馈） | 设置 · 主体色与侧栏风格 |
 
 更多截图（深色统计、年度视图、外观与语言、演示数据表格、移动端抽屉 / 表格 / 统计 / 设置、英文设置）见 [`docs/screenshots/`](docs/screenshots/)。
 
