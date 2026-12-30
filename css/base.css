@@ -398,6 +398,32 @@ html[data-sidebar-style="compact"] .brand-tag { display: none; }
 html[data-sidebar-style="compact"] .quick-btn { height: 32px; gap: 8px; font-size: 12.5px; border-radius: 8px; }
 .quick-btn.tool-quick .quick-ic { background: var(--card-3); color: var(--ink-2); }
 .quick-btn.tool-quick:hover .quick-ic { background: var(--accent); color: var(--card); }
+/* 快捷计时按钮：运行中 / 暂停时原位变身，右侧显示实时倒计时 */
+.quick-btn .qt-time {
+  margin-left: auto; display: none;
+  font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--accent);
+}
+.quick-btn.timer-on .qt-time { display: inline; }
+.quick-btn.timer-on { border-color: var(--accent); background: var(--accent-soft); }
+.quick-btn.timer-on .quick-ic { background: var(--accent); color: var(--card); }
+.quick-btn.timer-on.timer-paused { border-style: dashed; }
+/* 浮动计时胶囊：手机 / 窄屏侧栏收起时的常驻倒计时入口 */
+.timer-pill {
+  position: fixed; right: 18px; bottom: 18px; z-index: 60;
+  display: none; align-items: center; gap: 7px;
+  height: 40px; padding: 0 14px;
+  border-radius: 999px; border: 1px solid var(--border);
+  background: var(--card); box-shadow: var(--shadow-md);
+  font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums;
+  color: var(--foreground); cursor: pointer;
+}
+.timer-pill .pill-ic { display: inline-flex; color: var(--accent); }
+.timer-pill .pill-time { color: var(--accent); min-width: 42px; text-align: left; }
+.timer-pill.timer-paused { border-style: dashed; }
+.timer-pill:active { transform: scale(0.97); }
+@media (max-width: 1024px) {
+  .timer-pill.show { display: inline-flex; }
+}
 html[data-sidebar-style="compact"] .quick-ic { width: 22px; height: 22px; border-radius: 7px; }
 html[data-sidebar-style="compact"] .nav-group-label { margin: 14px 9px 5px; }
 html[data-sidebar-style="compact"] .privacy-card { padding: 9px 10px; border-radius: 11px; }

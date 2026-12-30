@@ -230,7 +230,8 @@ async def run(url, args, data_dir=None):
         c.ok('倒计时' in quick_items, '侧栏快捷操作含「倒计时」', quick_items)
         c.ok('番茄钟' in quick_items, '侧栏快捷操作含「番茄钟」', quick_items)
         c.ok('上下班提醒' in quick_items, '侧栏快捷操作含「上下班提醒」', quick_items)
-        c.eq(await page.locator('.sidebar-quick [data-tool-jump]').count(), 3, '倒计时 / 番茄钟 / 提醒为工具跳转按钮')
+        c.eq(await page.locator('.sidebar-quick [data-timer-quick]').count(), 2, '倒计时 / 番茄钟为点击即开始的计时按钮')
+        c.eq(await page.locator('.sidebar-quick [data-tool-jump]').count(), 1, '上下班提醒为工具跳转按钮')
         # 副标题完整显示不截断
         tag_fit = await page.evaluate("""() => {
           const el = document.querySelector('.brand-tag');
@@ -630,23 +631,60 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(500)
         c.ok(await page.locator('.service-banner.online').count() == 1 and '运行中' in await page.inner_text('.service-banner'), '工具页显示本机提醒服务在线')
 
-        # 快捷操作跳转：倒计时 / 番茄钟 / 提醒 → 工具页定位对应卡片
+        # 快捷操作「倒计时 / 番茄钟」点击即开始，按钮原位变身实时倒计时（再点暂停 / 继续）
         await page.click('a[data-nav-link="dashboard"]')
         await page.wait_for_selector('.view-dashboard')
-        await page.click('#quick-countdown')
-        await wait_until(lambda: Then(lambda: page.evaluate('location.hash'), lambda h: h == '#/tools'), desc='tool jump hash')
-        await wait_until(lambda: Then(lambda: page.locator('.tool-card[data-tool="countdown"]').count(), lambda n: n == 1), desc='countdown card')
-        c.ok(True, '快捷操作「倒计时」跳转工具页定位倒计时卡片')
-        flash = await page.evaluate("""() => {
-          const cards = [...document.querySelectorAll('.tool-card')];
-          return cards.some((c) => c.classList.contains('tool-flash') || c.dataset.tool === 'countdown');
-        }""")
-        c.ok(flash, '跳转后倒计时卡片可见并高亮', flash)
         await page.click('#quick-pomodoro')
-        await wait_until(lambda: Then(lambda: page.locator('.tool-card[data-tool="pomodoro"]').count(), lambda n: n == 1), desc='pomodoro card')
-        c.eq(await page.evaluate('location.hash'), '#/tools', '快捷操作「番茄钟」直达工具页')
+        await page.wait_for_timeout(300)
+        c.eq(await page.evaluate('location.hash'), '#/dashboard', '点击「番茄钟」不跳转、就地开始')
+        pomo_state = await page.evaluate("""() => {
+          const rt = window.__attendance.runtime;
+          const btn = document.getElementById('quick-pomodoro');
+          return { status: rt.pomodoro.status, on: btn.classList.contains('timer-on'), time: btn.querySelector('.qt-time').textContent };
+        }""")
+        c.ok(pomo_state['status'] == 'running' and pomo_state['on'] and pomo_state['time'] != '', '「番茄钟」点击即开始并原位显示倒计时', pomo_state)
+        await page.click('#quick-pomodoro')
+        await page.wait_for_timeout(250)
+        pomo_paused = await page.evaluate("""() => {
+          const rt = window.__attendance.runtime;
+          const btn = document.getElementById('quick-pomodoro');
+          return { status: rt.pomodoro.status, paused: btn.classList.contains('timer-paused') };
+        }""")
+        c.ok(pomo_paused['status'] == 'paused' and pomo_paused['paused'], '再点「番茄钟」原位暂停', pomo_paused)
+        await page.click('#quick-pomodoro')
+        await page.wait_for_timeout(250)
+        c.eq(await page.evaluate('window.__attendance.runtime.pomodoro.status'), 'running', '再点「番茄钟」继续')
+        # 倒计时启动后接管侧栏展示（最近启动优先），番茄钟仍后台运行
+        await page.click('#quick-countdown')
+        await page.wait_for_timeout(300)
+        cd_state = await page.evaluate("""() => {
+          const rt = window.__attendance.runtime;
+          const btn = document.getElementById('quick-countdown');
+          const pomo = document.getElementById('quick-pomodoro');
+          return { cd: rt.countdown.status, pomo: rt.pomodoro.status, on: btn.classList.contains('timer-on'), pomoOn: pomo.classList.contains('timer-on') };
+        }""")
+        c.ok(cd_state['cd'] == 'running' and cd_state['pomo'] == 'running', '倒计时与番茄钟可并存运行', cd_state)
+        c.ok(cd_state['on'] and not cd_state['pomoOn'], '侧栏只展示最近启动的倒计时', cd_state)
+        # 工具页与侧栏共享同一计时状态
+        await page.click('a[data-nav-link="tools"]')
+        await page.wait_for_selector('.view-tools')
+        sync_state = await page.evaluate("""() => {
+          const rt = window.__attendance.runtime;
+          return { cd: rt.countdown.status, pomo: rt.pomodoro.status };
+        }""")
+        c.ok(sync_state['cd'] == 'running' and sync_state['pomo'] == 'running', '工具页与侧栏共享同一计时状态', sync_state)
+        # 清理计时后，快捷操作「上下班提醒」→ 工具页定位对应卡片
+        await page.evaluate("""() => {
+          const rt = window.__attendance.runtime;
+          rt.pomodoro.status = 'idle'; rt.pomodoro.endAt = null;
+          rt.countdown.status = 'idle'; rt.countdown.endAt = null; rt.countdown.remainingMs = 0;
+          rt.lastStarted = null;
+        }""")
+        await page.click('a[data-nav-link="dashboard"]')
+        await page.wait_for_selector('.view-dashboard')
         await page.click('#quick-reminders')
         await wait_until(lambda: Then(lambda: page.locator('.tool-card[data-tool="reminders"]').count(), lambda n: n == 1), desc='reminders card')
+        c.eq(await page.evaluate('location.hash'), '#/tools', '快捷操作「上下班提醒」直达工具页')
         c.ok(await page.locator('.tool-card[data-tool="reminders"]').count() == 1, '快捷操作「上下班提醒」直达提醒卡片')
 
         async def tools_layout():
@@ -1674,6 +1712,33 @@ async def run(url, args, data_dir=None):
         await mpage.click('#sidebar-scrim', position={'x': 370, 'y': 400})
         await mpage.wait_for_timeout(400)
         c.ok(not await mpage.evaluate("document.querySelector('#sidebar').classList.contains('open')"), '点击遮罩关闭抽屉导航')
+
+        # 移动端浮动计时胶囊：抽屉内点击「番茄钟」即开始，收起抽屉后胶囊常驻显示
+        await mpage.click('#menu-btn')
+        await mpage.wait_for_timeout(450)
+        await mpage.click('#quick-pomodoro')
+        await mpage.wait_for_timeout(350)
+        c.eq(await mpage.evaluate('window.__attendance.runtime.pomodoro.status'), 'running', '移动端快捷按钮点击即开始')
+        await mpage.click('#sidebar-scrim', position={'x': 370, 'y': 400})
+        await mpage.wait_for_timeout(450)
+        pill_state = await mpage.evaluate("""() => {
+          const pill = document.getElementById('timer-pill');
+          const r = pill.getBoundingClientRect();
+          return { show: pill.classList.contains('show'), visible: r.width > 0 && r.height > 0, time: pill.querySelector('[data-timer-pill-time]').textContent };
+        }""")
+        c.ok(pill_state['show'] and pill_state['visible'] and pill_state['time'] != '', '手机端浮动胶囊实时显示倒计时', pill_state)
+        await mpage.click('#timer-pill')
+        await mpage.wait_for_timeout(250)
+        c.eq(await mpage.evaluate('window.__attendance.runtime.pomodoro.status'), 'paused', '点按胶囊暂停计时')
+        await mpage.click('#timer-pill')
+        await mpage.wait_for_timeout(250)
+        c.eq(await mpage.evaluate('window.__attendance.runtime.pomodoro.status'), 'running', '再点按胶囊继续')
+        await mpage.evaluate("""() => {
+          const rt = window.__attendance.runtime;
+          rt.pomodoro.status = 'idle'; rt.pomodoro.endAt = null; rt.lastStarted = null;
+        }""")
+        await wait_until(lambda: Then(lambda: mpage.evaluate("document.getElementById('timer-pill').classList.contains('show')"), lambda v: v is False), desc='pill hidden after reset')
+        c.ok(True, '计时结束后胶囊自动隐藏')
 
         await mpage.goto(f'{url}#/records')
         await mpage.wait_for_selector('.view-records')

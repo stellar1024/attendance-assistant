@@ -26,7 +26,7 @@ import { spawn, execFile } from 'node:child_process';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 const APP_ID = 'attendance-assistant';
 const HOST = '127.0.0.1';
 

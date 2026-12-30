@@ -1103,7 +1103,7 @@ test('表格导入映射字段集合固定', () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.12.0');
+  eq(APP_VERSION, '1.13.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -1720,6 +1720,58 @@ test('运行时持久化：保存后重载一致，损坏数据可自愈', () =>
   eq(fixed.focusDone.count, 0);
   eq(fixed.focusDone.date, '2026-12-28');
 
+  delete globalThis.localStorage;
+});
+
+test('lastStarted / activeTimerOf：侧栏展示最近启动的计时器', () => {
+  const T0 = at(0);
+  const r = rt.defaultRuntime(T0);
+  eq(r.lastStarted, null);
+  eq(rt.activeTimerOf(r), null);
+
+  // 启动番茄钟 → lastStarted=pomodoro，活动计时为 pomodoro
+  rt.startOrResumePomodoro(r, T0);
+  eq(r.lastStarted, 'pomodoro');
+  eq(rt.activeTimerOf(r), 'pomodoro');
+
+  // 倒计时随后启动 → 接管展示，番茄钟仍后台运行
+  rt.setCountdownConfig(r, { durationMs: 60000, label: '' });
+  rt.startOrResumeCountdown(r, T0);
+  eq(r.lastStarted, 'countdown');
+  eq(rt.activeTimerOf(r), 'countdown');
+
+  // 暂停倒计时仍算活动（暂停优先于番茄钟运行）
+  rt.pauseCountdown(r, at(1000));
+  eq(r.countdown.status, 'paused');
+  eq(rt.activeTimerOf(r), 'countdown');
+
+  // 重置倒计时 → 回落到番茄钟
+  rt.resetCountdown(r);
+  eq(rt.activeTimerOf(r), 'pomodoro');
+
+  // 暂停番茄钟仍活动；重置后无活动计时
+  rt.pausePomodoro(r, at(2000));
+  eq(rt.activeTimerOf(r), 'pomodoro');
+  rt.resetPomodoro(r);
+  eq(rt.activeTimerOf(r), null);
+
+  // 只有倒计时运行时，lastStarted 不影响回落选择
+  r.lastStarted = null;
+  rt.startOrResumeCountdown(r, at(3000));
+  eq(rt.activeTimerOf(r), 'countdown');
+
+  // lastStarted 非法值被纠正
+  const bad = rt.defaultRuntime(T0);
+  bad.lastStarted = 'bogus';
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  store.set(rt.RUNTIME_KEY, JSON.stringify({ lastStarted: 'bogus' }));
+  const fixed = rt.loadRuntime(T0).runtime;
+  eq(fixed.lastStarted, null);
   delete globalThis.localStorage;
 });
 

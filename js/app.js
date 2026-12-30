@@ -27,6 +27,8 @@ import { createDemoData } from './demo.js';
 import * as notify from './notify.js';
 import {
   loadRuntime, saveRuntime, defaultRuntime, tickRuntime, playChime, RUNTIME_KEY,
+  startOrResumePomodoro, pausePomodoro, startOrResumeCountdown, pauseCountdown,
+  activeTimerOf, fmtClock, primeAudio,
 } from './runtime.js';
 import { openRecordEditor } from './record-editor.js';
 import { openOcrModal } from './ocr-modal.js';
@@ -642,7 +644,15 @@ function bindShell() {
   });
 
   els.quickOcr.addEventListener('click', () => { closeSidebar(); openOcrModal(ctx); });
-  /* 快捷操作：倒计时 / 番茄钟 / 提醒 → 工具页定位对应卡片 */
+  /* 快捷操作：倒计时 / 番茄钟 → 点击即开始，按钮原位变身实时倒计时（再点暂停 / 继续） */
+  document.querySelectorAll('[data-timer-quick]').forEach((btn) => {
+    btn.addEventListener('click', () => toggleTimerQuick(btn.getAttribute('data-timer-quick')));
+  });
+  document.getElementById('timer-pill')?.addEventListener('click', () => {
+    const key = document.getElementById('timer-pill').dataset.timerKey;
+    if (key) toggleTimerQuick(key);
+  });
+  /* 快捷操作：上下班提醒 → 工具页定位对应卡片 */
   document.querySelectorAll('[data-tool-jump]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const tool = btn.getAttribute('data-tool-jump');
@@ -785,6 +795,70 @@ function startServiceLoop() {
 }
 
 /* ========================================================================== */
+/*                         侧栏迷你计时 / 浮动胶囊                               */
+/* ========================================================================== */
+
+/** 快捷按钮点击：开始 / 暂停 / 继续（侧栏原位变身，无需进入工具页） */
+function toggleTimerQuick(key) {
+  if (!state.runtime || (key !== 'pomodoro' && key !== 'countdown')) return;
+  const rt = state.runtime;
+  try { primeAudio(); } catch { /* ignore */ }
+  const timer = key === 'pomodoro' ? rt.pomodoro : rt.countdown;
+  if (timer.status === 'running') {
+    if (key === 'pomodoro') pausePomodoro(rt); else pauseCountdown(rt);
+  } else if (key === 'pomodoro') {
+    startOrResumePomodoro(rt);
+  } else {
+    startOrResumeCountdown(rt);
+  }
+  saveRuntime(rt);
+  renderTimerQuickUI();
+  /* 让已打开的工具页即时同步状态 */
+  window.dispatchEvent(new CustomEvent('aa:tick', { detail: { now: Date.now() } }));
+}
+
+/** 侧栏快捷按钮与浮动胶囊的实时渲染（由 aa:tick 每 500ms 驱动） */
+function renderTimerQuickUI() {
+  const rt = state.runtime;
+  const active = activeTimerOf(rt);
+  qsa('[data-timer-quick]').forEach((btn) => {
+    const key = btn.getAttribute('data-timer-quick');
+    const timer = key === 'pomodoro' ? rt?.pomodoro : rt?.countdown;
+    const isActive = active === key && timer;
+    const icEl = btn.querySelector('.quick-ic');
+    const timeEl = btn.querySelector('.qt-time');
+    btn.classList.toggle('timer-on', Boolean(isActive));
+    btn.classList.toggle('timer-paused', Boolean(isActive && timer.status === 'paused'));
+    if (isActive) {
+      if (icEl) icEl.innerHTML = icon(timer.status === 'running' ? 'pause' : 'play', 17);
+      if (timeEl) timeEl.textContent = fmtClock(timer.remainingMs || 0);
+      btn.title = t(timer.status === 'running' ? 'tools.pause' : 'tools.resume');
+    } else {
+      if (icEl) icEl.innerHTML = icon(key === 'pomodoro' ? 'timer' : 'clock', 17);
+      if (timeEl) timeEl.textContent = '';
+      btn.title = t('tools.start');
+    }
+  });
+  const pill = document.getElementById('timer-pill');
+  if (pill) {
+    if (active) {
+      const timer = active === 'pomodoro' ? rt.pomodoro : rt.countdown;
+      pill.classList.add('show');
+      pill.dataset.timerKey = active;
+      pill.classList.toggle('timer-paused', timer.status === 'paused');
+      const pIc = pill.querySelector('.pill-ic');
+      const pTime = pill.querySelector('[data-timer-pill-time]');
+      if (pIc) pIc.innerHTML = icon(timer.status === 'running' ? 'pause' : 'play', 15);
+      if (pTime) pTime.textContent = fmtClock(timer.remainingMs || 0);
+      pill.title = t(timer.status === 'running' ? 'tools.pause' : 'tools.resume');
+    } else {
+      pill.classList.remove('show');
+      delete pill.dataset.timerKey;
+    }
+  }
+}
+
+/* ========================================================================== */
 /*                              计时器 / 提醒调度                               */
 /* ========================================================================== */
 
@@ -844,6 +918,7 @@ function tickAll() {
   }
 
   window.dispatchEvent(new CustomEvent('aa:tick', { detail: { now: now.getTime() } }));
+  renderTimerQuickUI();
 }
 
 function startRuntimeLoop() {
@@ -1279,6 +1354,7 @@ window.__attendance = {
   get records() { return state.records.length; },
   get recordList() { return state.records; },
   get settings() { return state.settings; },
+  get runtime() { return state.runtime; },
   fmtDuration: (mins) => fmtDuration(mins),
   createSnapshot: (reason) => ctx.createSnapshot(reason),
   listSnapshots: () => listSnapshots(),

@@ -13,6 +13,8 @@ export function defaultRuntime(now = new Date()) {
     pomodoro: newPomodoro('focus'),
     countdown: { status: 'idle', endAt: null, remainingMs: 0, totalMs: 0, durationMs: 10 * 60000, label: '' },
     focusDone: { date: todayStr(now), count: 0 },
+    /* 侧栏迷你计时展示用：最近一次启动的计时器（'pomodoro' | 'countdown' | null） */
+    lastStarted: null,
   };
 }
 
@@ -26,6 +28,7 @@ export function loadRuntime(now = new Date()) {
         pomodoro: { ...rt.pomodoro, ...(parsed.pomodoro || {}) },
         countdown: { ...rt.countdown, ...(parsed.countdown || {}) },
         focusDone: { ...rt.focusDone, ...(parsed.focusDone || {}) },
+        lastStarted: parsed.lastStarted ?? null,
       };
     }
   } catch { /* ignore corrupted runtime */ }
@@ -49,6 +52,7 @@ function validateRuntime(rt) {
   if (typeof rt.countdown.label !== 'string') rt.countdown.label = '';
   if (!Number.isFinite(rt.focusDone.count) || rt.focusDone.count < 0) rt.focusDone.count = 0;
   if (!rt.focusDone.date) rt.focusDone.date = todayStr();
+  if (rt.lastStarted !== 'pomodoro' && rt.lastStarted !== 'countdown') rt.lastStarted = null;
 }
 
 export function saveRuntime(rt) {
@@ -113,6 +117,7 @@ export function startOrResumePomodoro(rt, now = new Date()) {
   if (p.status === 'paused') {
     p.endAt = now.getTime() + Math.max(0, p.remainingMs);
     p.status = 'running';
+    rt.lastStarted = 'pomodoro';
     return;
   }
   const total = pomodoroModeMs(p.mode);
@@ -120,6 +125,7 @@ export function startOrResumePomodoro(rt, now = new Date()) {
   p.remainingMs = total;
   p.endAt = now.getTime() + total;
   p.status = 'running';
+  rt.lastStarted = 'pomodoro';
 }
 
 export function pausePomodoro(rt, now = new Date()) {
@@ -160,6 +166,7 @@ export function startOrResumeCountdown(rt, now = new Date()) {
     const remaining = Math.max(1, c.remainingMs);
     c.endAt = now.getTime() + remaining;
     c.status = 'running';
+    rt.lastStarted = 'countdown';
     return;
   }
   const dur = Math.max(1, c.durationMs);
@@ -167,6 +174,7 @@ export function startOrResumeCountdown(rt, now = new Date()) {
   c.remainingMs = dur;
   c.endAt = now.getTime() + dur;
   c.status = 'running';
+  rt.lastStarted = 'countdown';
 }
 
 export function pauseCountdown(rt, now = new Date()) {
@@ -183,6 +191,21 @@ export function resetCountdown(rt) {
   c.endAt = null;
   c.remainingMs = 0;
   c.totalMs = 0;
+}
+
+/**
+ * 侧栏 / 胶囊应展示的活动计时器：最近启动的优先，其次任一运行中或暂停的。
+ * 返回 'pomodoro' | 'countdown' | null。
+ */
+export function activeTimerOf(rt) {
+  if (!rt) return null;
+  const act = (s) => s === 'running' || s === 'paused';
+  const p = act(rt.pomodoro?.status);
+  const c = act(rt.countdown?.status);
+  if (!p && !c) return null;
+  if (rt.lastStarted === 'pomodoro' && p) return 'pomodoro';
+  if (rt.lastStarted === 'countdown' && c) return 'countdown';
+  return p ? 'pomodoro' : 'countdown';
 }
 
 /* ----------------------------- 格式化与声音 ----------------------------- */

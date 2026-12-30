@@ -87,13 +87,15 @@
           <span class="quick-ic" data-icon="lock" data-icon-size="17"></span>
           <span data-i18n="nav.quickLock">一键锁屏</span>
         </button>
-        <button type="button" class="quick-btn tool-quick" id="quick-countdown" data-tool-jump="countdown">
+        <button type="button" class="quick-btn tool-quick" id="quick-countdown" data-timer-quick="countdown" title="倒计时">
           <span class="quick-ic" data-icon="clock" data-icon-size="17"></span>
-          <span data-i18n="tools.countdown">倒计时</span>
+          <span class="qt-label" data-i18n="tools.countdown">倒计时</span>
+          <span class="qt-time"></span>
         </button>
-        <button type="button" class="quick-btn tool-quick" id="quick-pomodoro" data-tool-jump="pomodoro">
+        <button type="button" class="quick-btn tool-quick" id="quick-pomodoro" data-timer-quick="pomodoro" title="番茄钟">
           <span class="quick-ic" data-icon="timer" data-icon-size="17"></span>
-          <span data-i18n="tools.pomodoro">番茄钟</span>
+          <span class="qt-label" data-i18n="tools.pomodoro">番茄钟</span>
+          <span class="qt-time"></span>
         </button>
         <button type="button" class="quick-btn tool-quick" id="quick-reminders" data-tool-jump="reminders">
           <span class="quick-ic" data-icon="bell" data-icon-size="17"></span>
@@ -155,6 +157,10 @@
   </div>
 
   <div id="modal-root"></div>
+  <button type="button" class="timer-pill" id="timer-pill" aria-label="计时器">
+    <span class="pill-ic"></span>
+    <span class="pill-time" data-timer-pill-time></span>
+  </button>
   <div id="toast-root" aria-live="polite" aria-atomic="false"></div>
   <div id="lock-root"></div>
 
