@@ -1278,12 +1278,18 @@ async def run(url, args, data_dir=None):
         c.ok(await page.locator('.hero-card').count() == 1, '演示数据工作台渲染 Hero 卡片')
         c.ok(await page.locator('.calendar-card .cal-cell.tone-green, .calendar-card .cal-cell.tone-blue').count() > 3, '演示数据日历呈现多状态配色')
         align = await page.evaluate("""() => {
-          const cal = document.querySelector('.calendar-card').getBoundingClientRect();
-          const hol = document.querySelector('.holidays-card').getBoundingClientRect();
-          const pay = document.querySelector('.payday-card').getBoundingClientRect();
-          return { calBottom: Math.round(cal.bottom), holBottom: Math.round(hol.bottom), payBottom: Math.round(pay.bottom), gap: Math.round(hol.top - pay.bottom) };
+          const r = (s) => { const el = document.querySelector(s); const b = el.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height) }; };
+          const hero = r('.hero-card'), ov = r('.overview-card'), cal = r('.calendar-card'), hol = r('.holidays-card'), pay = r('.payday-card');
+          return {
+            heroOvDiff: Math.abs(hero.h - ov.h), heroTopDiff: Math.abs(hero.top - ov.top),
+            heroCalGap: cal.top - hero.bottom,
+            calHolDiff: Math.abs(cal.bottom - hol.bottom),
+            holBelowPay: hol.bottom > pay.bottom, payGap: hol.top - pay.bottom,
+          };
         }""")
-        c.ok(align['holBottom'] < align['calBottom'] and align['gap'] >= 10, '「即将放假」卡片保持自然高度，不强制与「本月日历」卡片等高', align)
+        c.ok(align['heroOvDiff'] <= 2 and align['heroTopDiff'] <= 2, 'hero 与本月概览等高且顶部对齐，无突出卡片', align)
+        c.ok(0 <= align['heroCalGap'] <= 16, 'hero 与本月日历间距紧凑（≤16px）', align)
+        c.ok(align['calHolDiff'] <= 2 and align['holBelowPay'] and align['payGap'] >= 10, '「即将放假」卡片底部与「本月日历」卡片底部对齐', align)
         await page.click('#theme-btn')
         await wait_until(lambda: Then(lambda: page.evaluate("document.documentElement.dataset.theme"), lambda v: v == 'dark'), desc='dark')
         await page.wait_for_timeout(900)

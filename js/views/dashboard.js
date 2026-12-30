@@ -305,18 +305,22 @@ export function renderDashboard(ctx) {
       <div class="dash-top">
         <section class="hero-card">
           <div class="hero-copy">
-            <div class="hero-eyebrow"><i class="pulse-dot"></i><span>${t('dash.todayCard')} · ${fmtDate(today, 'monthDay')} ${weekdayTxt}</span></div>
-            <h1 class="hero-greeting">${escapeHtml(greetingText)}</h1>
-            <div class="hero-clock-row">
-              <div class="hero-clock" data-today-clock>${curHm}</div>
-              <div class="hero-status">
-                <span class="hero-status-main" data-today-status>${escapeHtml(statusLine)}</span>
-                <span class="hero-status-sub">${escapeHtml(t('dash.subtitle'))}</span>
+            <div class="hero-head">
+              <div class="hero-eyebrow"><i class="pulse-dot"></i><span>${t('dash.todayCard')} · ${fmtDate(today, 'monthDay')} ${weekdayTxt}</span></div>
+              <h1 class="hero-greeting">${escapeHtml(greetingText)}</h1>
+              <div class="hero-clock-row">
+                <div class="hero-clock" data-today-clock>${curHm}</div>
+                <div class="hero-status">
+                  <span class="hero-status-main" data-today-status>${escapeHtml(statusLine)}</span>
+                  <span class="hero-status-sub">${escapeHtml(t('dash.subtitle'))}</span>
+                </div>
               </div>
             </div>
-            <div class="hero-cta">
-              ${primaryBtn}
-              ${ghostEdit}
+            <div class="hero-foot">
+              <div class="hero-cta">
+                ${primaryBtn}
+                ${ghostEdit}
+              </div>
             </div>
             <div class="hero-quick">
               <button type="button" class="hero-link" data-act="ocr">${icon('scan', 15)} ${t('dash.recognize')}</button>
