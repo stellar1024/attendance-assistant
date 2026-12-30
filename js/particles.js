@@ -13,8 +13,8 @@ export function initParticles() {
 
   const reduceQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   /* 连线只在邻近且未超过每颗粒子连线上限时绘制，避免出现过于密集的线网 */
-  const LINK_DIST = 118;
-  const LINK_MAX_PER = 3;
+  const LINK_DIST = 140;
+  const LINK_MAX_PER = 4;
   const MOUSE_RADIUS = 180;
   const MOUSE_FORCE = 1.7;
 
@@ -141,7 +141,7 @@ export function initParticles() {
       p.phase += p.pulseSpeed * dt;
     }
 
-    /* 粒子之间的连线：达到最小间距才连，且每颗粒子最多连 LINK_MAX_PER 条 */
+    /* 粒子之间的连线：间距超过 LINK_DIST 不连，每颗粒子最多连 LINK_MAX_PER 条 */
     ctx.lineWidth = 1;
     const linkCount = new Array(particles.length).fill(0);
     for (let i = 0; i < particles.length; i += 1) {
