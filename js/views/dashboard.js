@@ -325,9 +325,7 @@ export function renderDashboard(ctx) {
             </div>
             <div class="hero-quick">
               <button type="button" class="hero-link" data-act="ocr">${icon('scan', 15)} ${t('dash.recognize')}</button>
-              <span class="hero-sep"></span>
               <button type="button" class="hero-link" data-act="add-any">${icon('plus', 15)} ${t('dash.addRecord')}</button>
-              <span class="hero-sep"></span>
               <button type="button" class="hero-link" data-act="import-table">${icon('upload', 15)} ${t('dash.importTable')}</button>
             </div>
           </div>

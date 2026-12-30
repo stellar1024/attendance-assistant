@@ -30,6 +30,7 @@ import {
 } from './runtime.js';
 import { openRecordEditor } from './record-editor.js';
 import { openOcrModal } from './ocr-modal.js';
+import { openImportTableModal } from './import-table.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderRecords } from './views/records.js';
 import { renderAnalytics } from './views/analytics.js';
@@ -164,6 +165,7 @@ function applyShell() {
     rounded: 12,
   });
   if (els.brandLogo) els.brandLogo.innerHTML = logoHtml;
+  if (els.brandVersion) els.brandVersion.textContent = `v${APP_VERSION}`;
   renderSidebarLinks();
   applyFavicon();
 
@@ -641,6 +643,7 @@ function bindShell() {
     const today = todayStr(ctx.now());
     openRecordEditor(ctx, { date: today, record: ctx.recordsByDate.get(today) || null, isNew: !ctx.recordsByDate.get(today) });
   });
+  els.quickImport.addEventListener('click', () => { closeSidebar(); openImportTableModal(ctx); });
   els.sidebarLinksManage?.addEventListener('click', () => { closeSidebar(); ctx.navigate('#/settings/links'); });
   els.sidebarLinks?.addEventListener('click', (e) => { if (e.target.closest('a')) closeSidebar(); });
 
@@ -1151,8 +1154,10 @@ function cacheEls() {
   els.nav = document.getElementById('nav');
   els.menuBtn = document.getElementById('menu-btn');
   els.brandLogo = document.getElementById('brand-logo');
+  els.brandVersion = document.getElementById('brand-version');
   els.quickOcr = document.getElementById('quick-ocr');
   els.quickAdd = document.getElementById('quick-add');
+  els.quickImport = document.getElementById('quick-import');
   els.sidebarLinks = document.getElementById('sidebar-links');
   els.sidebarLinksManage = document.getElementById('sidebar-links-manage');
   els.pageTitle = document.getElementById('page-title');

@@ -214,6 +214,19 @@ async def run(url, args, data_dir=None):
         hero_links = await page.evaluate("[...document.querySelectorAll('.hero-quick .hero-link')].map(e => e.textContent.trim())")
         c.eq(len(hero_links), 3, '首页 hero 快捷入口含 3 项（识别截图 / 补录记录 / 表格导入）')
         c.ok('表格导入' in hero_links, '首页 hero 快捷入口含「表格导入」', hero_links)
+        # 三个快捷按钮固定在 hero 卡片左下角
+        hero_pin = await page.evaluate("""() => {
+          const hero = document.querySelector('.hero-card').getBoundingClientRect();
+          const q = document.querySelector('.hero-quick').getBoundingClientRect();
+          return { bottomGap: Math.round(hero.bottom - q.bottom), leftGap: Math.round(q.left - hero.left), w: Math.round(q.width) };
+        }""")
+        c.ok(0 <= hero_pin['bottomGap'] <= 30 and 0 <= hero_pin['leftGap'] <= 36, '识别截图 / 补录记录 / 表格导入固定在 hero 卡片左下角', hero_pin)
+        # 侧栏快捷操作含表格导入（3 项）
+        quick_items = await page.evaluate("[...document.querySelectorAll('.sidebar-quick .quick-btn')].map(e => e.textContent.trim())")
+        c.eq(len(quick_items), 3, '侧栏快捷操作含 3 项')
+        c.ok('表格导入' in quick_items, '侧栏快捷操作含「表格导入」', quick_items)
+        brand_ver = await page.evaluate("document.getElementById('brand-version') && document.getElementById('brand-version').textContent")
+        c.eq(brand_ver, f"v{await page.evaluate('window.__attendance.version')}", '版本号显示在左上角应用名称后')
 
         # 快捷入口位于侧栏「快捷操作」下方，工作台不再保留快捷入口卡片
         c.eq(await page.locator('#sidebar-links .sidebar-link-item').count(), 4, '侧栏快捷入口渲染默认 4 项')
@@ -283,8 +296,14 @@ async def run(url, args, data_dir=None):
         c.eq(await page.locator('.feature-card').count(), 6, '关于页展示 6 个产品特性')
         c.ok(await page.locator('.changelog-item').count() >= 5, '关于页展示版本升级记录')
         c.eq(await page.locator('.about-feedback a').count(), 1, '关于页提供意见反馈入口')
-        c.eq(await page.locator('.about-row').count(), 1, '关于页特性与版本记录双栏排布')
+        c.eq(await page.locator('.about-row').count(), 1, '关于页特性与反馈双栏排布')
         c.eq(await page.locator('.about-hero-side').count(), 1, '关于页 hero 区右侧展示简介与隐私说明')
+        about_align = await page.evaluate("""() => {
+          const cards = [...document.querySelectorAll('.about-row .about-card')].map(e => { const b = e.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom) }; });
+          return { n: cards.length, diff: cards.length == 2 ? Math.abs(cards[0].bottom - cards[1].bottom) : 999, topDiff: cards.length == 2 ? Math.abs(cards[0].top - cards[1].top) : 999 };
+        }""")
+        c.ok(about_align['n'] == 2 and about_align['diff'] <= 8 and about_align['topDiff'] <= 2, '关于页两列等高、顶部与底部对齐', about_align)
+        c.eq(await page.evaluate("getComputedStyle(document.querySelector('.changelog')).gridTemplateColumns.split(' ').length"), 2, '版本升级记录双列排布')
         await page.click('.view-about [data-about-rules]')
         await page.wait_for_selector('.calc-sheet-item')
         c.eq(await page.locator('.calc-sheet-item').count(), 8, '关于页内可打开 8 条计算口径')
@@ -1330,6 +1349,10 @@ async def run(url, args, data_dir=None):
         await page.click('[data-report-back]')
         await page.wait_for_selector('.view-dashboard')
         c.ok(True, '工时单返回工作台正常')
+        # 报表段在浅色下截图后切回深色：后续记录表格 / 统计截图沿用 -dark 命名，
+        # 末尾再切回浅色（light again）供离线段使用
+        await page.click('#theme-btn')
+        await wait_until(lambda: Then(lambda: page.evaluate("document.documentElement.dataset.theme"), lambda v: v == 'dark'), desc='dark after report')
 
         await page.goto(f'{url}#/records/table')
         await page.wait_for_selector('.view-records')

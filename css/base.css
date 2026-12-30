@@ -364,7 +364,13 @@ html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="
 }
 .brand-mark.custom img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.brand-name-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; }
+.brand-version {
+  font-size: 10px; font-weight: 650; letter-spacing: 0.02em; color: var(--ink-3);
+  background: var(--card-3); border-radius: 6px; padding: 1px 6px; white-space: nowrap; flex: none;
+  font-variant-numeric: tabular-nums;
+}
 .brand-tag { font-size: 10.5px; letter-spacing: -0.005em; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sidebar .sidebar-close { display: none; }
 
@@ -385,7 +391,8 @@ html[data-theme="dark"] .nav-item.active { background: var(--card-2); box-shadow
 html[data-sidebar-style="compact"] .sidebar { padding: 14px 10px 12px; }
 html[data-sidebar-style="compact"] .sidebar-head { padding-bottom: 12px; }
 html[data-sidebar-style="compact"] .brand-tag { display: none; }
-html[data-sidebar-style="compact"] .quick-btn { height: 30px; gap: 9px; font-size: 12.5px; border-radius: 8px; }
+html[data-sidebar-style="compact"] .quick-btn { height: 32px; gap: 8px; font-size: 12.5px; border-radius: 8px; }
+html[data-sidebar-style="compact"] .quick-ic { width: 22px; height: 22px; border-radius: 7px; }
 html[data-sidebar-style="compact"] .nav-group-label { margin: 14px 9px 5px; }
 html[data-sidebar-style="compact"] .privacy-card { padding: 9px 10px; border-radius: 11px; }
 html[data-sidebar-style="compact"] .sidebar-foot { padding: 8px 6px 0; }
@@ -394,8 +401,10 @@ html[data-sidebar-style="card"] .nav-item.active { background: var(--accent-soft
 html[data-sidebar-style="card"] .nav-item.active .nav-ic { color: var(--accent); }
 html[data-sidebar-style="card"] .nav-item.active::before { display: none; }
 html[data-theme="dark"][data-sidebar-style="card"] .nav-item.active { background: var(--accent-soft-2); box-shadow: none; }
-html[data-sidebar-style="card"] .quick-btn { height: 40px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-sm); }
+html[data-sidebar-style="card"] .quick-btn { height: 42px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-sm); }
 html[data-sidebar-style="card"] .quick-btn:hover { background: var(--card-2); }
+html[data-sidebar-style="card"] .quick-ic { background: var(--card-2); }
+html[data-sidebar-style="card"] .quick-btn:hover .quick-ic { background: var(--accent); color: var(--card); }
 html[data-sidebar-style="card"] .sidebar-links { gap: 4px; }
 html[data-sidebar-style="card"] .sidebar-link-item { border-radius: 12px; min-height: 36px; }
 html[data-sidebar-style="card"] .sidebar-link-empty { border-radius: 12px; }
@@ -406,15 +415,20 @@ html[data-sidebar-style="card"] .sidebar-link-empty { border-radius: 12px; }
   margin: 20px 11px 7px; font-size: 11px; font-weight: 650; letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--ink-3);
 }
-.sidebar-quick { display: flex; flex-direction: column; gap: 2px; }
+.sidebar-quick { display: flex; flex-direction: column; gap: 4px; }
 .quick-btn {
-  display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 11px; border-radius: 10px;
-  color: var(--ink-2); font-size: 13.5px; font-weight: 500; text-align: left;
+  display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 11px;
+  color: var(--ink-2); font-size: 13px; font-weight: 550; text-align: left;
   transition: background 0.15s ease, color 0.15s ease;
 }
 .quick-btn:hover { background: var(--card-3); color: var(--ink); }
-.quick-ic { display: inline-flex; color: var(--ink-3); }
-.quick-btn:hover .quick-ic { color: var(--accent); }
+.quick-ic {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 26px; height: 26px; border-radius: 8px;
+  background: var(--accent-soft); color: var(--accent);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.quick-btn:hover .quick-ic { background: var(--accent); color: var(--card); }
 
 .nav-group-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-right: 4px; }
 .nav-group-add {

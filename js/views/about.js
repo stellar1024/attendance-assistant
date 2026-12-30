@@ -28,6 +28,7 @@ const FEATURES = {
 
 const CHANGELOG = {
   zh: [
+    { v: '1.8.0', date: '2026-12', items: ['首页快捷按钮移至 hero 卡片左下角，按钮化样式更清晰', '侧栏快捷操作样式优化并新增表格导入入口', '关于页两列等高底部齐平，版本记录双列排布', '版本号展示在左上角应用名称后'] },
     { v: '1.7.1', date: '2026-12', items: ['首页改为左右两列独立流，hero 保持紧凑自然高度', '本月日历上提紧贴 hero（12px 间距），整体布局上移', '即将放假卡片压缩紧凑，两列底部齐平'] },
     { v: '1.7.0', date: '2026-12', items: ['首页布局重构：hero 与本月概览等高、顶部底部对齐', 'hero 与本月日历间距收紧，消除中间空洞', '右下卡组与本月日历底部齐平，无突出卡片'] },
     { v: '1.6.0', date: '2026-12', items: ['页签改名「考勤」，首页快捷入口新增表格导入', '关于页双栏布局消除右侧空白', '首页本月日历上移，与顶部卡片更紧凑'] },
@@ -39,6 +40,7 @@ const CHANGELOG = {
     { v: '1.0.0', date: '2026-11', items: ['首个版本：打卡、OCR 识别、规则化考勤、统计与效率工具'] },
   ],
   en: [
+    { v: '1.8.0', date: 'Dec 2026', items: ['Home quick actions moved to the hero card bottom-left as button pills', 'Sidebar quick actions restyled with a new table-import entry', 'About page columns equal-height and bottom-flush; changelog in two columns', 'App version shown next to the name in the top-left brand'] },
     { v: '1.7.1', date: 'Dec 2026', items: ['Home switched to two independent columns; hero keeps its compact natural height', 'Calendar pulled up flush under the hero (12px gap); layout shifted upward', 'Holiday card compacted; both columns flush at the bottom'] },
     { v: '1.7.0', date: 'Dec 2026', items: ['Home layout rebuilt: hero and monthly overview equal-height, aligned top & bottom', 'Hero-to-calendar gap tightened, mid-page void removed', 'Bottom-right cards flush with the calendar bottom; no protruding cards'] },
     { v: '1.6.0', date: 'Dec 2026', items: ['Tab renamed to "Attendance"; table import added to Home quick actions', 'About page two-column layout fills the width', 'Home calendar moved up for a tighter layout'] },
@@ -70,8 +72,10 @@ export function renderAbout(ctx) {
       </div>
     </div>`).join('');
 
-  const changelogHtml = CHANGELOG[locale].map((c) => `
-    <div class="changelog-item">
+  // 双列纵向流：先读完左列再右列（grid-auto-flow: column），行数按条目数均分
+  const changelogRows = Math.ceil(CHANGELOG[locale].length / 2);
+  const changelogHtml = CHANGELOG[locale].map((c, i) => `
+    <div class="changelog-item${i === 0 || i === changelogRows ? ' no-line' : ''}">
       <div class="changelog-head">
         <span class="changelog-version">v${escapeHtml(c.v)}</span>
         <span class="changelog-date">${escapeHtml(c.date)}</span>
@@ -112,26 +116,26 @@ export function renderAbout(ctx) {
 
         <section class="card about-card">
           <div class="about-sec-head">
-            <h2 class="sc-title">${escapeHtml(t('about.changelogTitle'))}</h2>
-            <p class="sc-sub">${escapeHtml(t('about.changelogSub'))}</p>
+            <h2 class="sc-title">${escapeHtml(t('about.feedbackTitle'))}</h2>
+            <p class="sc-sub">${escapeHtml(t('about.feedbackSub'))}</p>
           </div>
-          <div class="changelog">${changelogHtml}</div>
+          <div class="about-feedback">
+            <div class="about-feedback-text">${escapeHtml(t('about.feedbackDesc'))}</div>
+            <a class="btn btn-primary" href="${issuesUrl}" target="_blank" rel="noopener noreferrer">${icon('send', 15)} ${escapeHtml(t('about.feedbackBtn'))}</a>
+          </div>
+          <div class="about-actions">
+            <button type="button" class="btn btn-soft" data-about-rules>${icon('help', 15)} ${escapeHtml(t('about.rulesBtn'))}</button>
+            <a class="btn btn-soft" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${icon('link', 15)} ${escapeHtml(t('about.repo'))}</a>
+          </div>
         </section>
       </div>
 
       <section class="card about-card">
         <div class="about-sec-head">
-          <h2 class="sc-title">${escapeHtml(t('about.feedbackTitle'))}</h2>
-          <p class="sc-sub">${escapeHtml(t('about.feedbackSub'))}</p>
+          <h2 class="sc-title">${escapeHtml(t('about.changelogTitle'))}</h2>
+          <p class="sc-sub">${escapeHtml(t('about.changelogSub'))}</p>
         </div>
-        <div class="about-feedback">
-          <div class="about-feedback-text">${escapeHtml(t('about.feedbackDesc'))}</div>
-          <a class="btn btn-primary" href="${issuesUrl}" target="_blank" rel="noopener noreferrer">${icon('send', 15)} ${escapeHtml(t('about.feedbackBtn'))}</a>
-        </div>
-        <div class="about-actions">
-          <button type="button" class="btn btn-soft" data-about-rules>${icon('help', 15)} ${escapeHtml(t('about.rulesBtn'))}</button>
-          <a class="btn btn-soft" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${icon('link', 15)} ${escapeHtml(t('about.repo'))}</a>
-        </div>
+        <div class="changelog" style="grid-template-rows: repeat(${changelogRows}, auto);">${changelogHtml}</div>
       </section>
     </div>`;
 
