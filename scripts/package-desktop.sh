@@ -17,6 +17,30 @@ if ! command -v pake >/dev/null 2>&1; then
   npm install -g pake-cli
 fi
 
+# 补丁 Pake 模板能力：允许前端动态设置窗口标题（跟随界面语言）。
+# pake 默认能力集不含 core:window:allow-set-title，前端只能改 document.title。
+PKG_ROOT="$(npm root -g)/pake-cli"
+CAP_FILE="$PKG_ROOT/src-tauri/capabilities/default.json"
+if [ -f "$CAP_FILE" ] && ! grep -q 'core:window:allow-set-title' "$CAP_FILE"; then
+  echo "[package-desktop] patching pake capability: core:window:allow-set-title"
+  node -e "
+    const fs = require('fs');
+    const p = process.argv[1];
+    const cap = JSON.parse(fs.readFileSync(p, 'utf8'));
+    if (!cap.permissions.includes('core:window:allow-set-title')) {
+      cap.permissions.push('core:window:allow-set-title');
+      fs.writeFileSync(p, JSON.stringify(cap, null, 2) + '\n');
+    }
+  " "$CAP_FILE"
+fi
+
+# 按平台选择图标：macOS 用多尺寸 .icns（含 1024 Retina），Windows 用多尺寸 .ico
+case "$(uname -s)" in
+  Darwin) APP_ICON="$ROOT/icons/app.icns" ;;
+  MINGW*|MSYS*|CYGWIN*) APP_ICON="$ROOT/icons/app.ico" ;;
+  *) APP_ICON="$ROOT/icons/icon-512.png" ;;
+esac
+
 mkdir -p "$OUT"
 # 相对路径先解析为绝对路径，避免 cd 进 OUT 后再引用 "$OUT" 找不到目录（Windows runner 上曾因此失败）
 OUT="$(cd "$OUT" && pwd)"
@@ -25,7 +49,7 @@ cd "$OUT"
 ARGS=( "$ROOT/dist-desktop"
   --name "AttendanceAssistant"
   --title "考勤统计助手"
-  --icon "$ROOT/icons/icon-512.png"
+  --icon "$APP_ICON"
   --width 1180
   --height 800
   --min-width 920

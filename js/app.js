@@ -180,7 +180,7 @@ function applyShell() {
   });
   const title = t(`nav.${navName}`);
   if (els.pageTitle) els.pageTitle.textContent = title;
-  document.title = navName === 'dashboard' ? `${t('app.name')} · ${t('app.tagline')}` : `${title} · ${t('app.name')}`;
+  notify.syncDesktopTitle(navName === 'dashboard' ? `${t('app.name')} · ${t('app.tagline')}` : `${title} · ${t('app.name')}`);
 }
 
 function applyServiceUi() {
@@ -1282,6 +1282,7 @@ function cacheEls() {
 async function boot() {
   cacheEls();
   captureInstallPrompt();
+  notify.initDesktopNotify(); /* 桌面壳：缓存系统通知权限（异步刷新即可） */
   qsa('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon || 'info', Number(el.dataset.iconSize) || 18); });
 
   let data;

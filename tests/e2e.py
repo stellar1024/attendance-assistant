@@ -230,6 +230,12 @@ async def run(url, args, data_dir=None):
         c.ok('倒计时' in quick_items, '侧栏快捷操作含「倒计时」', quick_items)
         c.ok('番茄钟' in quick_items, '侧栏快捷操作含「番茄钟」', quick_items)
         c.ok('上下班提醒' in quick_items, '侧栏快捷操作含「上下班提醒」', quick_items)
+        # 快捷按钮风格统一：所有图标徽章同底同色
+        quick_chip_bg = await page.evaluate("""() => {
+          const bgs = [...document.querySelectorAll('.sidebar-quick .quick-ic')].map(e => getComputedStyle(e).backgroundColor);
+          return { n: bgs.length, uniq: [...new Set(bgs)] };
+        }""")
+        c.ok(quick_chip_bg['n'] == 7 and len(quick_chip_bg['uniq']) == 1, '快捷操作 7 个按钮图标徽章风格统一', quick_chip_bg)
         c.eq(await page.locator('.sidebar-quick [data-timer-quick]').count(), 2, '倒计时 / 番茄钟为点击即开始的计时按钮')
         c.eq(await page.locator('.sidebar-quick [data-tool-jump]').count(), 1, '上下班提醒为工具跳转按钮')
         # 副标题完整显示不截断
@@ -326,6 +332,16 @@ async def run(url, args, data_dir=None):
         c.ok('安装到设备' in await page.inner_text('.view-about'), '安装卡标题「安装到设备」')
         c.eq(await page.locator('.install-steps li').count(), 3, '安装步骤 3 条')
         c.eq(await page.locator('.install-actions a[href*="/releases"]').count(), 1, '桌面安装包链接指向 GitHub Releases')
+        # 两子卡片底部提示：文案完整渲染、图标与文字同行
+        install_cols = await page.evaluate("""() => [...document.querySelectorAll('.install-col')].map((c) => {
+          const hint = c.querySelector('.field-hint');
+          const r = hint ? hint.getBoundingClientRect() : null;
+          return { hint: hint ? hint.innerText.trim() : null, hintLines: r ? Math.round(r.height / 20) : 0,
+                   shareDesc: (c.querySelector('.install-share-desc')||{}).innerText || null };
+        })""")
+        c.ok(all(col['hint'] for col in install_cols), '两子卡片左下角均有提示文案', install_cols)
+        c.ok(all(col['hintLines'] <= 1 for col in install_cols), '提示文案单行展示不折行', install_cols)
+        c.ok(install_cols[1]['shareDesc'], '分享子卡片描述文案渲染', install_cols)
         await wait_until(lambda: Then(lambda: page.locator('.toast').count(), lambda n: n == 0), desc='toasts cleared')
         await page.click('[data-act="copy-link"]')
         await wait_until(lambda: Then(lambda: page.locator('.toast.show .toast-msg').count(), lambda n: n >= 1), desc='copy link toast')
@@ -1183,6 +1199,9 @@ async def run(url, args, data_dir=None):
             await page.click('.download-row a[download$="AttendanceAssistant-windows.zip"]')
         dl = await dl_info.value
         c.eq(dl.suggested_filename, 'AttendanceAssistant-windows.zip', '点击 Windows 启动器触发下载并保留文件名')
+        # 通知服务页不再展示底部名称 / 版本 / GitHub 入口
+        c.eq(await page.locator('.settings-stack .about-line').count(), 0, '通知服务页无底部名称版本行')
+        c.eq(await page.locator('.settings-stack a[href*="github.com"]').count(), 0, '通知服务页无 GitHub 跳转入口')
 
         # ------------------------------------------------------------------
         print('\n[8] 数据与备份：导出、清空、恢复、CSV、演示数据')
@@ -1458,6 +1477,38 @@ async def run(url, args, data_dir=None):
         x3 = by_date.get(fdate(32, 0))
         c.eq(x3['type'], 'leave', 'XLSX 请假列生成请假记录')
 
+        # XLSX 打卡流水：日期+时刻在同列的日期时间单元格（序列号），同日两行配对
+        wb_s = openpyxl.Workbook()
+        ws_s = wb_s.active
+        ws_s.append(['序号', '姓名', '上下班时间'])
+        for i, (dd, hh, mm) in enumerate([(45, 8, 2), (45, 17, 31), (46, 7, 58), (46, 17, 29)], start=1):
+            ws_s.append([i, '知夏', dt.datetime.combine(base + dt.timedelta(days=dd), dt.time(hh, mm))])
+        stamp_xlsx = os.path.join(tempfile.gettempdir(), 'aa-e2e-stamp.xlsx')
+        wb_s.save(stamp_xlsx)
+        await page.click('a[data-nav-link="settings"]')
+        await page.click('.settings-tab[data-tab="data"]')
+        await page.wait_for_selector('[data-data-act="import-table"]')
+        await page.click('[data-data-act="import-table"]')
+        await page.wait_for_selector('.import-modal')
+        await page.set_input_files('#imp-file-input', stamp_xlsx)
+        await page.wait_for_selector('[data-imp-col]')
+        colmap_s = await page.evaluate("""() => [...document.querySelectorAll('[data-imp-col]')].map((s) => s.value)""")
+        c.ok(colmap_s[2] == 'clockInOut' and colmap_s[0] == '', 'XLSX 打卡流水列自动识别为单列打卡', colmap_s)
+        # 原始数据预览：日期时间显示为可读格式而非序列号数字
+        raw_txt = await page.inner_text('.imp-raw-table')
+        c.ok('08:02' in raw_txt and '17:31' in raw_txt, '原始数据预览显示可读时刻', raw_txt[:80].replace('\n', ' '))
+        c.ok(not re.search(r'\b4[0-9]{4}\.', raw_txt), '原始数据预览不显示 Excel 序列号', raw_txt[:80].replace('\n', ' '))
+        await page.click('[data-imp-next]')
+        await page.wait_for_selector('.imp-table')
+        await page.click('[data-imp-commit]')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 33), desc='stamp xlsx imported')
+        recs = await page.evaluate('window.__attendance.recordList')
+        by_date = {r['date']: r for r in recs}
+        s1 = by_date.get(fdate(45, 0))
+        s2 = by_date.get(fdate(46, 0))
+        c.ok([s1['clockIn'], s1['clockOut']] == ['08:02', '17:31'], '序列号流水同日两行配对为上班/下班', s1)
+        c.ok([s2['clockIn'], s2['clockOut']] == ['07:58', '17:29'], '第二日流水配对正确', s2)
+
         # 单列上下班打卡时间兼容（如 09:00-18:00 写在同一列）
         csv3 = os.path.join(tempfile.gettempdir(), 'aa-e2e-import3.csv')
         with open(csv3, 'w', encoding='utf-8-sig') as f:
@@ -1481,7 +1532,7 @@ async def run(url, args, data_dir=None):
         })""")
         c.ok(pair_rows == [['09:00', '18:30'], ['08:55', '19:05']], '单列打卡拆分为上班 / 下班时间', pair_rows)
         await page.click('[data-imp-commit]')
-        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 33), desc='pair imported')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 35), desc='pair imported')
         recs = await page.evaluate('window.__attendance.recordList')
         by_date = {r['date']: r for r in recs}
         c.ok([by_date[fdate(33, 0)]['clockIn'], by_date[fdate(33, 0)]['clockOut']] == ['09:00', '18:30'], '单列打卡记录写入正确')
@@ -1510,7 +1561,7 @@ async def run(url, args, data_dir=None):
         })""")
         c.ok(title_rows == [['09:00', '18:20'], ['08:50', '19:00']], '标题行与括号注记不影响单列拆分', title_rows)
         await page.click('[data-imp-commit]')
-        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 35), desc='title-row pair imported')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 37), desc='title-row pair imported')
         recs = await page.evaluate('window.__attendance.recordList')
         by_date = {r['date']: r for r in recs}
         c.ok([by_date[fdate(35, 0)]['clockIn'], by_date[fdate(35, 0)]['clockOut']] == ['09:00', '18:20'], '标题行表格导入记录正确')
@@ -1543,7 +1594,7 @@ async def run(url, args, data_dir=None):
         c.ok(len(stamp_rows_ui) == 3 and stamp_rows_ui[0] == [fdate(40, 0), '08:02', '17:31'], '打卡流水：日期取自时间戳、同日两行配对为上班/下班', stamp_rows_ui)
         c.ok(stamp_rows_ui[1] == [fdate(41, 0), '08:03', '17:32'] and stamp_rows_ui[2] == [fdate(42, 0), '08:04', '17:33'], '打卡流水：三天流水逐日配对正确', stamp_rows_ui)
         await page.click('[data-imp-commit]')
-        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 38), desc='stamp log imported')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 40), desc='stamp log imported')
         recs_s = await page.evaluate('window.__attendance.recordList')
         by_date_s = {r['date']: r for r in recs_s}
         c.ok([by_date_s[fdate(40, 0)]['clockIn'], by_date_s[fdate(40, 0)]['clockOut']] == ['08:02', '17:31'], '打卡流水写入记录：同日合并为完整上下班', by_date_s.get(fdate(40, 0)))
@@ -1796,6 +1847,18 @@ async def run(url, args, data_dir=None):
         overflow = await mpage.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
         c.ok(overflow <= 1, '移动端表格视图在卡片内横向滚动', f'overflow={overflow}')
         await shot(mpage, '26-mobile-records-table.png')
+
+        # 节假日调休列表：手机端不限高内滚，整页自然滚动不卡手势
+        await mpage.goto(f'{url}#/settings/rules')
+        await mpage.wait_for_selector('.settings-tab[data-tab="rules"].active')
+        await mpage.wait_for_timeout(500)
+        holi = await mpage.evaluate("""() => {
+          const el = document.querySelector('.holiday-manage-list');
+          if (!el) return null;
+          const s = getComputedStyle(el);
+          return { maxH: s.maxHeight, overflow: s.overflowY };
+        }""")
+        c.ok(holi is not None and holi['maxH'] == 'none' and holi['overflow'] == 'visible', '手机端节假日列表不限高内滚（整页滚动）', holi)
 
         await mpage.goto(f'{url}#/analytics')
         await mpage.wait_for_selector('.view-analytics')

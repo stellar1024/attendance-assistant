@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { t, leaveModeLabel, leaveTypeLabel } from './i18n.js';
 import { isValidDateStr, todayStr } from './calc.js';
 import {
-  parseDelimited, parseTimeCell,
+  parseDelimited, parseTimeCell, formatCellDisplay,
   guessColumnMap, detectHeader, buildImportRows, resolveConflicts, IMP_FIELDS,
 } from './import-parse.js';
 
@@ -160,7 +160,7 @@ export function openImportTableModal(ctx) {
                 const f = mapping.date === idx ? 'date' : mapping.clockIn === idx ? 'clockIn'
                   : mapping.clockOut === idx ? 'clockOut' : mapping.clockInOut === idx ? 'clockInOut'
                   : mapping.leave === idx ? 'leave' : mapping.note === idx ? 'note' : '';
-                return `<td class="${f ? `imp-col-${f}` : ''}">${escapeHtml(String(r[idx] ?? ''))}</td>`;
+                return `<td class="${f ? `imp-col-${f}` : ''}">${escapeHtml(formatCellDisplay(r[idx]))}</td>`;
               }).join('')}</tr>`).join('')}
             </tbody>
           </table>

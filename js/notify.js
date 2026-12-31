@@ -1,7 +1,8 @@
 /**
  * 通知协调器：
+ * - 桌面安装包（Pake / Tauri 壳）内：直接发系统通知，无需另装本机服务
  * - 本机服务在线时，由 Node 本地服务在后台准点触发系统通知（页面关闭也不丢）
- * - 本机服务离线时，退化为页面内的浏览器通知（页面需保持打开）
+ * - 其余场景退化为页面内的浏览器通知（页面需保持打开）
  */
 import { t, reminderLabel } from './i18n.js';
 import { timeToMinutes } from './calc.js';
@@ -10,6 +11,75 @@ import { DEFAULT_SERVICE_PORT } from './defaults.js';
 const listeners = new Set();
 let state = { connected: false, checkedAt: 0, platform: '', version: '', url: '' };
 const lastBrowserReminder = new Map();
+
+/* --------------------------- 桌面壳系统通知 --------------------------- */
+
+/** 桌面壳（Pake / Tauri）原生桥；浏览器环境无此对象 */
+function deskInvoke() {
+  try {
+    return window.__PAKE_NATIVE__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke || null;
+  } catch {
+    return null;
+  }
+}
+
+export function inDesktopShell() {
+  return typeof window !== 'undefined' && typeof deskInvoke() === 'function';
+}
+
+let deskPerm = null; // 'granted' | 'denied' | 'prompt' | 'unsupported' | null（未知）
+
+/** 刷新桌面壳通知权限缓存；返回权限态字符串 */
+export async function initDesktopNotify() {
+  if (!inDesktopShell()) { deskPerm = 'unsupported'; return deskPerm; }
+  try {
+    const granted = await deskInvoke()('plugin:notification|is_permission_granted');
+    deskPerm = granted === true ? 'granted' : granted === false ? 'denied' : 'prompt';
+  } catch {
+    deskPerm = 'unsupported';
+  }
+  return deskPerm;
+}
+
+export function desktopPermission() {
+  return deskPerm || 'prompt';
+}
+
+export async function requestDesktopPermission() {
+  if (!inDesktopShell()) return 'unsupported';
+  try {
+    const res = await deskInvoke()('plugin:notification|request_permission');
+    deskPerm = res === 'granted' ? 'granted' : res === 'denied' ? 'denied' : 'prompt';
+  } catch {
+    deskPerm = 'unsupported';
+  }
+  return deskPerm;
+}
+
+async function showDesktopNotification(title, body) {
+  try {
+    await deskInvoke()('plugin:notification|notify', { options: { title, body } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 同步窗口标题（含界面语言切换后的应用名）：
+ * 先写 document.title（macOS 标签页标题跟随），再尝试桌面壳 set_title（原生标题栏）。
+ */
+export function syncDesktopTitle(title) {
+  try {
+    if (typeof document !== 'undefined') document.title = title;
+  } catch { /* node 测试环境忽略 */ }
+  if (!inDesktopShell()) return;
+  try {
+    const label = window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
+    const args = label ? { label, title } : { title };
+    deskInvoke()('plugin:window|set_title', args).catch(() => { /* 权限缺失时静默 */ });
+  } catch { /* 忽略 */ }
+}
 
 export function onServiceChange(fn) {
   listeners.add(fn);
@@ -129,6 +199,10 @@ export function buildJobs(settings, runtime) {
 }
 
 export async function sendTestNotification(settings) {
+  /* 桌面壳：无需本机服务，直接发系统通知 */
+  if (inDesktopShell()) {
+    return showBrowserNotification(t('notify.testTitle'), t('notify.testBody'));
+  }
   const url = resolveServiceUrl(settings);
   try {
     const res = await fetchWithTimeout(`${url}/api/notify`, {
@@ -166,11 +240,13 @@ export async function requestSystemLock(settings) {
 /* ------------------------- 浏览器通知（兜底） ------------------------- */
 
 export function browserPermission() {
+  if (inDesktopShell()) return desktopPermission();
   if (typeof Notification === 'undefined') return 'unsupported';
   return Notification.permission;
 }
 
 export async function requestBrowserPermission() {
+  if (inDesktopShell()) return requestDesktopPermission();
   if (typeof Notification === 'undefined') return 'unsupported';
   try {
     return await Notification.requestPermission();
@@ -180,6 +256,11 @@ export async function requestBrowserPermission() {
 }
 
 export async function showBrowserNotification(title, body, tag = 'attendance') {
+  /* 桌面壳优先：直接发系统通知（WKWebView 无网页通知，必须走原生通道） */
+  if (inDesktopShell()) {
+    if (desktopPermission() !== 'granted') return false;
+    return showDesktopNotification(title, body);
+  }
   if (browserPermission() !== 'granted') return false;
   const opts = {
     body,

@@ -19,8 +19,7 @@ import {
   validateBackup, storageEstimate,
   listSnapshots, deleteSnapshot,
 } from '../db.js';
-import { browserPermission, requestBrowserPermission, resolveServiceUrl, onServiceChange } from '../notify.js';
-import { REPO_URL, APP_VERSION } from '../defaults.js';
+import { browserPermission, requestBrowserPermission, resolveServiceUrl, onServiceChange, inDesktopShell } from '../notify.js';
 import { openImportTableModal } from '../import-table.js';
 
 const TABS = [
@@ -33,6 +32,18 @@ const TABS = [
 
 
 function notifyStatusRowHtml(svc, url) {
+  if (inDesktopShell()) {
+    return `<div class="svc-status-row online" data-notify-status-row>
+      <span class="svc-status-dot"></span>
+      <div class="svc-status-text">
+        <div class="svc-status-title">${t('notify.status')}：${t('notify.desktopOn')}</div>
+        <div class="svc-status-sub">${escapeHtml(t('notify.desktopOnDesc'))}</div>
+      </div>
+      <div class="svc-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-notify-act="test">${icon('send', 15)} ${t('notify.test')}</button>
+      </div>
+    </div>`;
+  }
   return `<div class="svc-status-row ${svc.connected ? 'online' : 'offline'}" data-notify-status-row>
     <span class="svc-status-dot"></span>
     <div class="svc-status-text">
@@ -1315,6 +1326,7 @@ export function renderSettings(ctx) {
         <section class="card settings-card">
           <div class="sc-head"><div><h2 class="sc-title">${t('notify.howTitle')}</h2></div></div>
           <div class="sc-body">
+            ${inDesktopShell() ? `<p class="field-hint">${icon('info', 13)} ${t('notify.desktopBuiltin')}</p>` : ''}
             <ol class="how-list">
               <li><span class="how-num">1</span><div>${t('notify.step1')}</div></li>
               <li><span class="how-num">2</span><div>${t('notify.step2')}</div></li>
@@ -1327,8 +1339,6 @@ export function renderSettings(ctx) {
             <p class="field-hint">${icon('info', 13)} ${t('notify.downloadNote')} ${t('notify.security')}</p>
           </div>
         </section>
-
-        <div class="about-line">${t('app.name')} · ${escapeHtml(t('app.version', { v: APP_VERSION }))} · <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub ${icon('arrowUpRight', 12)}</a></div>
       </div>`;
   }
 
@@ -1343,6 +1353,7 @@ export function renderSettings(ctx) {
     const url = resolveServiceUrl(ctx.settings);
     const row = ctx.container.querySelector('[data-notify-status-row]');
     if (!row) return;
+    if (inDesktopShell()) return; /* 桌面壳状态行固定为「已集成」，无需随服务状态刷新 */
     row.classList.toggle('online', svc.connected);
     row.classList.toggle('offline', !svc.connected);
     const title = row.querySelector('.svc-status-title');

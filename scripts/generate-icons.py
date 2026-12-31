@@ -73,9 +73,48 @@ def save(img, name):
     print('wrote', path, img.size)
 
 
+def png_bytes(img):
+    import io
+    buf = io.BytesIO()
+    img.save(buf, 'PNG', optimize=True)
+    return buf.getvalue()
+
+
+def write_ico(path, sized_imgs):
+    """多尺寸 ICO（PNG 压缩条目，Vista+）：每个尺寸按几何重绘，小尺寸不发虚。"""
+    import struct
+    entries = [(s, png_bytes(im)) for s, im in sized_imgs]
+    out = struct.pack('<HHH', 0, 1, len(entries))
+    offset = 6 + 16 * len(entries)
+    for s, data in entries:
+        out += struct.pack('<BBBBHHII', s if s < 256 else 0, s if s < 256 else 0,
+                           0, 0, 1, 32, len(data), offset)
+        offset += len(data)
+    for _, data in entries:
+        out += data
+    with open(path, 'wb') as f:
+        f.write(out)
+    print('wrote', path)
+
+
+def write_icns(path, sized_imgs):
+    """多尺寸 ICNS（PNG 块）：含 1024（Retina 512@2x），Dock 图标清晰不失真。"""
+    import struct
+    chunk_types = {16: b'icp4', 32: b'icp5', 64: b'icp6', 128: b'ic07',
+                   256: b'ic08', 512: b'ic09', 1024: b'ic10'}
+    body = b''
+    for s, im in sized_imgs:
+        data = png_bytes(im)
+        body += chunk_types[s] + struct.pack('>I', len(data) + 8) + data
+    with open(path, 'wb') as f:
+        f.write(b'icns' + struct.pack('>I', len(body) + 8) + body)
+    print('wrote', path)
+
+
 if __name__ == '__main__':
     save(render(192, 'rounded'), 'icon-192.png')
     save(render(512, 'rounded'), 'icon-512.png')
+    save(render(1024, 'rounded'), 'icon-1024.png')
     save(render(512, 'maskable'), 'icon-maskable-512.png')
     save(render(180, 'maskable'), 'apple-touch-icon.png')
     save(render(32, 'rounded'), 'favicon-32.png')
@@ -83,6 +122,12 @@ if __name__ == '__main__':
     save(render(144, 'rounded'), 'icon-144.png')
     render(256, 'rounded').save(os.path.join(OUT, 'favicon.ico'), sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     print('wrote favicon.ico')
+
+    # 桌面安装包图标：逐尺寸几何重绘（细线在任意尺寸都锐利）
+    ico_sizes = [16, 24, 32, 48, 64, 128, 256]
+    icns_sizes = [16, 32, 64, 128, 256, 512, 1024]
+    write_ico(os.path.join(OUT, 'app.ico'), [(s, render(s, 'rounded')) for s in ico_sizes])
+    write_icns(os.path.join(OUT, 'app.icns'), [(s, render(s, 'rounded')) for s in icns_sizes])
 
     svg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="18" fill="#173F37"/>

@@ -132,6 +132,11 @@ export function parseTimeCell(value) {
     if (Number.isInteger(value) && value >= 100 && value <= 2359 && value % 100 < 60) {
       return hhmm(Math.floor(value / 100), value % 100);
     }
+    /* Excel 日期时间序列号（带小数，如 46357.335）→ 取小数部分的时刻 */
+    if (value >= 10000 && value <= 80000 && !Number.isInteger(value)) {
+      const mins = Math.round((value - Math.floor(value)) * 1440);
+      if (mins > 0 && mins < 1440) return hhmm(Math.floor(mins / 60), mins % 60);
+    }
     return null;
   }
   let s = String(value).trim().replace(/[ 　]/g, ' ');
@@ -212,6 +217,11 @@ export function parseLeaveCell(value) {
  */
 export function parseClockPair(value) {
   if (value == null) return null;
+  /* 日期时间对象 / Excel 日期时间序列号：单点打卡（同日多行按最早 / 最晚配对） */
+  if (value instanceof Date || typeof value === 'number') {
+    const t = parseTimeCell(value);
+    return t ? { clockIn: t, clockOut: '' } : null;
+  }
   let s = String(value).trim();
   if (!s) return null;
   /* 去掉括号注记（如「09:00-18:00（三）」）与星期标注（如「周三」） */
@@ -240,6 +250,22 @@ export function parseClockPair(value) {
  */
 export function parseStampDate(value) {
   if (value == null) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    /* XLSX 序列号转换产物（UTC 零点整）视为纯日期，不算时间戳 */
+    const utcMidnight = value.getUTCHours() === 0 && value.getUTCMinutes() === 0
+      && value.getUTCSeconds() === 0 && value.getUTCMilliseconds() === 0;
+    if (utcMidnight) return null;
+    if (value.getHours() === 0 && value.getMinutes() === 0) return null;
+    return ymd(value.getFullYear(), value.getMonth() + 1, value.getDate());
+  }
+  if (typeof value === 'number') {
+    /* Excel 日期时间序列号：整数为纯日期（零点）不算时间戳，小数部分为时刻 */
+    if (!Number.isFinite(value) || value < 10000 || value > 80000) return null;
+    if (Number.isInteger(value)) return null;
+    const mins = Math.round((value - Math.floor(value)) * 1440);
+    if (mins <= 0 || mins >= 1440) return null;
+    return excelSerialToDate(Math.floor(value));
+  }
   let s = String(value).trim();
   if (!s) return null;
   s = s.replace(/[（(][^）)]*[）)]/g, ' ').replace(/(?:星期|周|礼拜)[一二三四五六日天]/g, ' ').trim();
@@ -248,6 +274,36 @@ export function parseStampDate(value) {
   const time = parseTimeCell(m[2]);
   if (!time || time === '00:00') return null;
   return parseDateCell(m[1]);
+}
+
+/**
+ * 原始数据预览展示格式化：Date 对象 / Excel 日期时间序列号 → 人读字符串，
+ * 其余原样转字符串（序号 / 文本不动）。
+ */
+export function formatCellDisplay(value) {
+  if (value == null) return '';
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const utcMidnight = value.getUTCHours() === 0 && value.getUTCMinutes() === 0
+      && value.getUTCSeconds() === 0 && value.getUTCMilliseconds() === 0;
+    if (utcMidnight) return `${value.getUTCFullYear()}-${pad2(value.getUTCMonth() + 1)}-${pad2(value.getUTCDate())}`;
+    return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())} ${pad2(value.getHours())}:${pad2(value.getMinutes())}`;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (value >= 10000 && value <= 80000) {
+      const date = excelSerialToDate(Math.floor(value));
+      if (date) {
+        if (Number.isInteger(value)) return date;
+        const mins = Math.round((value - Math.floor(value)) * 1440);
+        if (mins > 0 && mins < 1440) return `${date} ${pad2(Math.floor(mins / 60))}:${pad2(mins % 60)}`;
+        return date;
+      }
+    }
+    if (value > 0 && value < 1) {
+      const mins = Math.round(value * 1440);
+      return `${pad2(Math.floor(mins / 60))}:${pad2(mins % 60)}`;
+    }
+  }
+  return String(value);
 }
 
 /* ------------------------------ 列映射 ------------------------------ */

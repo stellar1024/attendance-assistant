@@ -25,7 +25,7 @@
 
   <div class="app-shell" id="app">
     <!-- 侧栏 -->
-    <aside class="sidebar" id="sidebar" aria-label="主导航">
+    <aside class="sidebar" id="sidebar" aria-label="主导航" data-i18n-attr="aria-label:a11y.nav">
       <div class="sidebar-head">
         <a class="brand" href="#/dashboard" data-nav-link="dashboard">
           <span class="brand-logo" id="brand-logo"></span>
@@ -42,7 +42,7 @@
         </button>
       </div>
 
-      <nav class="nav" id="nav" aria-label="主导航">
+      <nav class="nav" id="nav" aria-label="主导航" data-i18n-attr="aria-label:a11y.nav">
         <a class="nav-item" href="#/dashboard" data-nav-link="dashboard">
           <span class="nav-ic" data-icon="dashboard" data-icon-size="18"></span>
           <span class="nav-label" data-i18n="nav.dashboard">首页</span>
@@ -87,12 +87,12 @@
           <span class="quick-ic" data-icon="lock" data-icon-size="17"></span>
           <span data-i18n="nav.quickLock">一键锁屏</span>
         </button>
-        <button type="button" class="quick-btn tool-quick" id="quick-countdown" data-timer-quick="countdown" title="倒计时">
+        <button type="button" class="quick-btn tool-quick" id="quick-countdown" data-timer-quick="countdown" data-i18n-attr="title:tools.countdown">
           <span class="quick-ic" data-icon="clock" data-icon-size="17"></span>
           <span class="qt-label" data-i18n="tools.countdown">倒计时</span>
           <span class="qt-time"></span>
         </button>
-        <button type="button" class="quick-btn tool-quick" id="quick-pomodoro" data-timer-quick="pomodoro" title="番茄钟">
+        <button type="button" class="quick-btn tool-quick" id="quick-pomodoro" data-timer-quick="pomodoro" data-i18n-attr="title:tools.pomodoro">
           <span class="quick-ic" data-icon="timer" data-icon-size="17"></span>
           <span class="qt-label" data-i18n="tools.pomodoro">番茄钟</span>
           <span class="qt-time"></span>
@@ -157,7 +157,7 @@
   </div>
 
   <div id="modal-root"></div>
-  <button type="button" class="timer-pill" id="timer-pill" aria-label="计时器">
+  <button type="button" class="timer-pill" id="timer-pill" aria-label="计时器" data-i18n-attr="aria-label:a11y.timer">
     <span class="pill-ic"></span>
     <span class="pill-time" data-timer-pill-time></span>
   </button>

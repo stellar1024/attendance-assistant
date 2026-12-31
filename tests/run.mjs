@@ -39,7 +39,7 @@ import {
 import { setLocale, getLocale, t, fmtDuration, fmtHourValue, setDurationDecimal, setDurationPrecision, getDurationPrecision } from '../js/i18n.js';
 import { parseOcrText, parseOcrRecords, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
 import {
-  parseDelimited, parseDateCell, parseTimeCell, parseLeaveCell, parseClockPair, parseStampDate,
+  parseDelimited, parseDateCell, parseTimeCell, parseLeaveCell, parseClockPair, parseStampDate, formatCellDisplay,
   guessColumnMap, detectHeader, buildImportRows, toRecord, resolveConflicts, IMP_FIELDS,
   classifyTimeHeader, stripImportTitleRows,
 } from '../js/import-parse.js';
@@ -898,6 +898,54 @@ test('parseStampDate：日期+时刻打卡流水时间戳提取日期', () => {
   eq(parseStampDate(null), null);
 });
 
+test('Excel 日期时间序列号：时间戳 / 时间 / 预览格式化', () => {
+  /* 2026-12-01 08:02 / 17:31 的序列号（小数部分为时刻） */
+  const s1 = 46357.33472222222;
+  const s2 = 46357.72986111111;
+  /* 时间戳列：带小数 → 取日期；整数（零点整）为纯日期不算时间戳 */
+  eq(parseStampDate(s1), '2026-12-01');
+  eq(parseStampDate(s2), '2026-12-01');
+  eq(parseStampDate(46357), null);
+  /* 时间列：序列号取小数部分的时刻 */
+  eq(parseTimeCell(s1), '08:02');
+  eq(parseTimeCell(s2), '17:31');
+  eq(parseTimeCell(0.3347222222222222), '08:02');
+  /* 单列打卡：单点时间返回上班占位 */
+  eq(parseClockPair(s1), { clockIn: '08:02', clockOut: '' });
+  /* Date 对象（cellDates）同语义 */
+  eq(parseStampDate(new Date(Date.UTC(2026, 11, 1, 8, 2))), '2026-12-01');
+  eq(parseStampDate(new Date(Date.UTC(2026, 11, 1, 0, 0, 0))), null);
+  /* 原始数据预览：序列号与 Date 展示为可读日期时间，文本与序号原样 */
+  eq(formatCellDisplay(s1), '2026-12-01 08:02');
+  eq(formatCellDisplay(46357), '2026-12-01');
+  eq(formatCellDisplay(0.5), '12:00');
+  eq(formatCellDisplay(new Date(Date.UTC(2026, 11, 1, 0, 0, 0))), '2026-12-01');
+  eq(formatCellDisplay(new Date(2026, 11, 1, 8, 2)), '2026-12-01 08:02');
+  eq(formatCellDisplay('2026/12/01 08:02'), '2026/12/01 08:02');
+  eq(formatCellDisplay(3), '3');
+  eq(formatCellDisplay(null), '');
+});
+
+test('打卡流水导入：Excel 序列号日期+时刻单列、同日两行配对', () => {
+  /* XLSX 打卡流水（cellDates:false）：日期与时间合并在一列的数值序列号 */
+  const rows = [
+    ['序号', '姓名', '上下班时间'],
+    [1, '知夏', 46357.33472222222],
+    [2, '知夏', 46357.72986111111],
+    [3, '知夏', 46358.33194444444],
+    [4, '知夏', 46358.728472222225],
+    [5, '知夏', 46359.34027777778],
+  ];
+  eq(guessColumnMap(rows, null, true), { date: null, clockIn: null, clockOut: null, clockInOut: 2, leave: null, note: null });
+  const res = buildImportRows(rows, guessColumnMap(rows, null, true), { today: '2026-12-31', hasHeader: true });
+  eq(res.rejected.length, 0);
+  eq(res.items.length, 3);
+  eq([res.items[0].date, res.items[0].clockIn, res.items[0].clockOut, res.items[0].status], ['2026-12-01', '08:02', '17:31', 'ok']);
+  eq([res.items[1].date, res.items[1].clockIn, res.items[1].clockOut, res.items[1].status], ['2026-12-02', '07:58', '17:29', 'ok']);
+  /* 仅上午一行 → 缺下班待核对 */
+  eq([res.items[2].date, res.items[2].clockIn, res.items[2].status], ['2026-12-03', '08:10', 'pending']);
+});
+
 test('打卡流水导入：日期+时刻单列、同日多行配对（无日期列）', () => {
   /* 真实样例形态：序号 / 姓名 / 上下班时间（每行一个时间戳，一天两行） */
   const rows = [
@@ -1173,7 +1221,7 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.15.0');
+  eq(APP_VERSION, '1.16.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',

@@ -87,6 +87,7 @@ const INSTALL = {
 
 const CHANGELOG = {
   zh: [
+    { v: '1.16.0', date: '2026-12', items: ['表格导入：原始数据预览的日期 / 时间显示为可读格式，不再呈现 Excel 序列号数字', '表格导入：同日两行、日期与时刻合并一列（含 Excel 日期时间单元格）的打卡流水可正确识别并按最早 / 最晚配对', '桌面安装包：图标逐尺寸精绘更清晰（含 Retina 1024），应用名称跟随界面语言切换', '桌面安装包内置系统通知与提醒调度（无需再安装本机服务），设置页通知服务展示「已集成」状态', '通知服务页移除底部名称 / 版本 / GitHub 入口；快捷操作按钮风格统一；节假日调休列表手机端改为整页滚动不再卡住', '关于页安装卡两子卡片提示补齐且单行展示；全量排查界面国际化（含辅助功能标签）'] },
     { v: '1.15.0', date: '2026-12', items: ['新增「安装到设备」：Chrome / Edge 一键安装为应用，iPhone / 安卓给出添加到主屏幕步骤，安装后离线可用', '一键复制分享链接，发给同事即开即用；提供 macOS / Windows 桌面安装包下载（GitHub Releases，Pake 打包，双击即用）', '使用帮助补充安装与分享说明'] },
     { v: '1.14.0', date: '2026-12', items: ['加班口径按「工作日 / 休息日 / 法定节假日」三档独立配置：各自决定是否计入总工时，并可设计薪倍率（义务 0 / 1 / 1.5 / 2 / 3 倍）', '义务加班记时长不计薪（0 倍）；周末双倍、节假日 3 倍等口径直接配置，「周末不计总工时」一键切换', '新增「计薪工时」= 正常在岗 + 加班 × 倍率，工时单汇总与计算明细同步展示', '滚动定位预留顶栏高度，锚点跳转不再把内容藏到顶栏下'] },
     { v: '1.13.0', date: '2026-12', items: ['侧栏「倒计时 / 番茄钟」点击即开始，按钮原位变身实时倒计时，再点暂停 / 继续，无需进入工具页', '侧栏只展示最近启动的计时器；多个计时可并存运行，工具页与侧栏共享同一状态', '手机 / 窄屏新增浮动计时胶囊，收起侧栏也能看到实时倒计时，点按暂停 / 继续'] },
@@ -106,6 +107,7 @@ const CHANGELOG = {
     { v: '1.0.0', date: '2026-11', items: ['首个版本：打卡、OCR 识别、规则化考勤、统计与效率工具'] },
   ],
   en: [
+    { v: '1.16.0', date: 'Dec 2026', items: ['Table import: raw data preview now shows readable dates/times instead of Excel serial numbers', 'Table import: punch-log rows with date+time in one column (including Excel datetime cells) are detected and paired earliest/latest per day', 'Desktop installers: sharper icons rendered per size (incl. Retina 1024); app name follows the interface language', 'Desktop app ships with built-in system notifications and reminder scheduling (no separate local service); Settings → Notification shows the integrated status', 'Notification page no longer shows the footer name/version/GitHub link; quick-action buttons unified; holiday/makeup list scrolls with the page on mobile instead of trapping gestures', 'Install card sub-cards show both hints on one line; full i18n sweep including accessibility labels'] },
     { v: '1.15.0', date: 'Dec 2026', items: ['New "Install to device": one-click install in Chrome / Edge, step-by-step Add-to-Home-Screen guidance for iPhone / Android; installed app works offline', 'One-click copy share link — send it to colleagues and it just works; macOS / Windows desktop installers available on GitHub Releases (packaged with Pake, double-click to run)', 'Help & FAQ now covers installing and sharing'] },
     { v: '1.14.0', date: 'Dec 2026', items: ['Overtime policy split into three tiers (workday / rest day / holiday): each decides whether overtime counts toward total hours and its pay rate (unpaid 0x / 1x / 1.5x / 2x / 3x)', 'Voluntary overtime records hours without pay (0x); double-pay weekends and 3x holidays are one config away, and "weekend not counted in totals" is a single switch', 'New "Paid hours" = regular on-clock hours + overtime x rate, shown in timesheet totals and the calculation breakdown', 'Scroll targeting now reserves the topbar height so anchors never hide content under it'] },
     { v: '1.13.0', date: 'Dec 2026', items: ['Sidebar "Countdown / Pomodoro" start on click — the button morphs into a live countdown with tap-to-pause/resume, no need to open Tools', 'Sidebar shows only the most recently started timer; multiple timers can run side by side, Tools page and sidebar stay in sync', 'New floating timer pill on mobile / narrow screens — live countdown stays visible with the sidebar collapsed; tap to pause/resume'] },
@@ -162,12 +164,21 @@ export function renderAbout(ctx) {
   /* 安装到设备：按平台展示步骤与一键安装按钮 */
   const platform = detectInstallPlatform(typeof navigator !== 'undefined' ? navigator.userAgent : '');
   const step = INSTALL[locale][platform] || INSTALL[locale].desktop;
+  const shareDesc = INSTALL[locale].shareDesc;
+  const desktopNote = INSTALL[locale].desktopNote;
   const installState = getInstallState();
-  const installActionHtml = installState.installed
-    ? `<span class="about-chip">${icon('check', 14)} ${escapeHtml(t('about.installDone'))}</span>`
-    : installState.canPrompt
-      ? `<button type="button" class="btn btn-primary" data-act="install-pwa">${icon('download', 15)} ${escapeHtml(t('about.installBtn'))}</button>`
-      : `<p class="field-hint">${icon('info', 13)} ${escapeHtml(t('about.installUnsupported'))}</p>`;
+  const installActionInner = (st) => {
+    const action = st.installed
+      ? `<span class="about-chip">${icon('check', 14)} ${escapeHtml(t('about.installDone'))}</span>`
+      : st.canPrompt
+        ? `<button type="button" class="btn btn-primary" data-act="install-pwa">${icon('download', 15)} ${escapeHtml(t('about.installBtn'))}</button>`
+        : '';
+    /* 提示与右侧卡一致放在按钮行下方，占满整列宽度保证单行 */
+    const hint = (!st.installed && !st.canPrompt)
+      ? `<p class="field-hint">${icon('info', 13)} ${escapeHtml(t('about.installUnsupported'))}</p>`
+      : '';
+    return `<div class="install-actions">${action}</div>${hint}`;
+  };
 
   const installHtml = `
       <section class="card about-card">
@@ -179,16 +190,16 @@ export function renderAbout(ctx) {
           <div class="install-col">
             <div class="install-col-title">${icon(platform === 'desktop' ? 'monitor' : 'smartphone', 15)} ${escapeHtml(step.title)}</div>
             <ol class="install-steps">${step.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ol>
-            <div class="install-actions" data-install-action>${installActionHtml}</div>
+            <div data-install-action>${installActionInner(installState)}</div>
           </div>
           <div class="install-col">
             <div class="install-col-title">${icon('link', 15)} ${escapeHtml(t('about.shareTitle'))}</div>
-            <p class="install-share-desc">${escapeHtml(step.shareDesc)}</p>
+            <p class="install-share-desc">${escapeHtml(shareDesc)}</p>
             <div class="install-actions">
               <button type="button" class="btn btn-soft" data-act="copy-link">${icon('copy', 15)} ${escapeHtml(t('about.copyLink'))}</button>
               <a class="btn btn-soft" href="${escapeHtml(releasesUrl)}" target="_blank" rel="noopener noreferrer">${icon('download', 15)} ${escapeHtml(t('about.desktopBtn'))}</a>
             </div>
-            <p class="field-hint">${icon('info', 13)} ${escapeHtml(step.desktopNote)}</p>
+            <p class="field-hint">${icon('info', 13)} ${escapeHtml(desktopNote)}</p>
           </div>
         </div>
       </section>`;
@@ -271,11 +282,7 @@ export function renderAbout(ctx) {
   const offInstall = onInstallStateChange((st) => {
     const box = view.querySelector('[data-install-action]');
     if (!box) return;
-    box.innerHTML = st.installed
-      ? `<span class="about-chip">${icon('check', 14)} ${escapeHtml(t('about.installDone'))}</span>`
-      : st.canPrompt
-        ? `<button type="button" class="btn btn-primary" data-act="install-pwa">${icon('download', 15)} ${escapeHtml(t('about.installBtn'))}</button>`
-        : `<p class="field-hint">${icon('info', 13)} ${escapeHtml(t('about.installUnsupported'))}</p>`;
+    box.innerHTML = installActionInner(st);
   });
 
   return () => {
