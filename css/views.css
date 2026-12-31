@@ -681,6 +681,7 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
 
 /* 外观 */
 .theme-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.theme-cards.theme-cards-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .theme-card {
   display: flex; flex-direction: column; gap: 9px; padding: 8px; text-align: left;
   border-radius: 15px; border: 1.5px solid var(--line); background: var(--card);
@@ -691,17 +692,13 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
 .theme-preview { display: flex; height: 86px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .tp-light { background: #f4f5f7; }
 .tp-dark { background: #101114; }
-.tp-system { background: linear-gradient(105deg, #f4f5f7 0 50%, #101114 50% 100%); }
 .tp-side { width: 24%; background: var(--brand); flex: none; }
 .tp-main { flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 10px 8px; background: rgba(255, 255, 255, 0.78); }
 .tp-dark .tp-main { background: rgba(255, 255, 255, 0.05); }
-.tp-system .tp-main { background: linear-gradient(90deg, rgba(255, 255, 255, 0.78) 0 56%, rgba(255, 255, 255, 0.06) 56% 100%); }
 .tp-line { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--brand) 24%, transparent); }
 .tp-dark .tp-line { background: rgba(255, 255, 255, 0.2); }
-.tp-system .tp-line { background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 24%, transparent) 0 40%, rgba(255, 255, 255, 0.2) 40% 100%); }
 .tp-block { display: block; height: 24px; border-radius: 6px; background: var(--accent-soft-2); }
 .tp-dark .tp-block { background: color-mix(in srgb, var(--accent) 52%, white); }
-.tp-system .tp-block { background: linear-gradient(90deg, var(--accent-soft-2) 0 30%, color-mix(in srgb, var(--accent) 52%, white) 30% 100%); }
 .w40 { width: 40%; }
 .w60 { width: 60%; }
 .w80 { width: 80%; }
@@ -906,6 +903,13 @@ html[data-theme="dark"] .logo-option-tag { color: var(--accent-2); }
   content: ""; position: absolute; left: 2px; top: 8px; width: 5px; height: 5px; border-radius: 50%;
   background: var(--accent-2); opacity: 0.7;
 }
+.changelog-more { display: flex; justify-content: center; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+/* 完整版本记录页（#/about/changelog）：单列时间线 */
+.view-changelog { max-width: 900px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.changelog-toolbar { display: flex; align-items: center; gap: 10px; }
+.changelog.changelog-full { display: flex; flex-direction: column; }
+.changelog-full .changelog-item { padding: 14px 0; }
+.changelog-full .changelog-item.no-line { border-top: 0; padding-top: 4px; }
 /* 使用帮助 FAQ */
 .help-list { display: flex; flex-direction: column; }
 .help-item { padding: 11px 0; border-top: 1px solid var(--line); }
@@ -996,11 +1000,10 @@ html[data-theme="dark"] .how-num { color: var(--accent-2); }
 /* ==========================================================================
    记录编辑弹窗
    ========================================================================== */
-/* 弹窗宽度随内容自适应（日期类型等分段控件保持单行所需宽度），再由视口钳制 */
+/* 编辑弹窗统一固定宽度（与请假弹窗一致，保证日期类型分段与时间选择浮层完整显示） */
 .modal.record-editor-modal {
-  width: max-content;
-  min-width: min(680px, calc(100vw - 24px));
-  max-width: min(1000px, calc(100vw - 24px));
+  width: min(960px, calc(100vw - 24px));
+  max-width: min(960px, calc(100vw - 24px));
 }
 .record-editor { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.9fr); gap: 20px; align-items: start; padding-top: 4px; }
 .record-form { display: flex; flex-direction: column; gap: 13px; min-width: 0; }

@@ -1,5 +1,5 @@
 /**
- * 月度工时单：可打印 / 存为 PDF 的可审计报表。
+ * 月度工时单：可打印 / 一键导出 PDF 的可审计报表。
  * 数据与工作台同源（engine.summarizePeriod / calcRecord），保证口径一致；
  * 渲染为独立视图 #/report/YYYY-MM，打印样式见 css/report.css。
  */
@@ -11,6 +11,144 @@ import {
 import { monthRange, todayStr } from './calc.js';
 import { escapeHtml, toast } from './ui.js';
 import { APP_VERSION } from './defaults.js';
+
+/* --------------------------- PDF 导出（本地依赖懒加载） --------------------------- */
+const scriptCache = new Map();
+
+function loadScriptOnce(src) {
+  if (scriptCache.has(src)) return scriptCache.get(src);
+  const p = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error(`load failed: ${src}`));
+    document.head.appendChild(s);
+  });
+  scriptCache.set(src, p);
+  return p;
+}
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+
+/** 文件名时间戳：YYYYMMDD-HHmm（本地时间） */
+function pdfStamp(d) {
+  return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+}
+
+/** 电子印章：低调的圆形电子章（SVG 内联，随报表一起进入 PDF 与打印） */
+function sealSvg(locale) {
+  const en = locale === 'en';
+  const top = t('report.sealTop');
+  const bottom = t('report.sealBottom');
+  const topSize = en ? 6.1 : 10;
+  const topSpacing = en ? 0.25 : 0.8;
+  const bottomSize = en ? 6.4 : 8.6;
+  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <defs><path id="report-seal-arc" d="M 17 39 A 36 36 0 0 1 83 39"/></defs>
+    <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="2.4"/>
+    <circle cx="50" cy="50" r="40.5" fill="none" stroke="currentColor" stroke-width="1"/>
+    <text font-size="${topSize}" font-weight="700" fill="currentColor" letter-spacing="${topSpacing}">
+      <textPath href="#report-seal-arc" startOffset="50%" text-anchor="middle">${escapeHtml(top)}</textPath>
+    </text>
+    <polygon fill="currentColor" points="50,44.5 51.82,49.49 57.13,49.68 52.95,52.96 54.41,58.07 50,55.1 45.59,58.07 47.05,52.96 42.87,49.68 48.18,49.49"/>
+    <text x="50" y="80" text-anchor="middle" font-size="${bottomSize}" font-weight="650" fill="currentColor" letter-spacing="${en ? 0.6 : 0.9}">${escapeHtml(bottom)}</text>
+  </svg>`;
+}
+
+/**
+ * 一键导出 PDF：html2canvas 截取报表 DOM → jsPDF 按 A4 分页写入并直接下载。
+ * 不经过系统打印对话框；导出期间临时切到浅色桌面版式（html.pdf-export），
+ * 分页时尽量落在表格行 / 区块边界，避免把一行拆到两页。
+ */
+async function exportReportPdf({ pageEl, name, monthKey, now }) {
+  await loadScriptOnce('./vendor/html2canvas.min.js');
+  await loadScriptOnce('./vendor/jspdf.umd.min.js');
+  const html2canvas = window.html2canvas;
+  const JsPDF = window.jspdf && window.jspdf.jsPDF;
+  if (!html2canvas || !JsPDF) throw new Error('pdf libs unavailable');
+
+  const root = document.documentElement;
+  const prevTheme = root.dataset.theme;
+  root.dataset.theme = 'light';
+  root.classList.add('pdf-export');
+  let canvas;
+  let relBreaks = [];
+  let pageWidth = 0;
+  try {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const pageRect = pageEl.getBoundingClientRect();
+    pageWidth = pageRect.width;
+    const seen = new Set();
+    for (const el of pageEl.querySelectorAll('.report-head, .report-section, .report-table tbody tr, .report-foot')) {
+      const r = el.getBoundingClientRect();
+      for (const v of [r.top - pageRect.top, r.bottom - pageRect.top]) {
+        const key = Math.round(v);
+        if (key > 0 && !seen.has(key)) { seen.add(key); relBreaks.push(v); }
+      }
+    }
+    relBreaks.sort((a, b) => a - b);
+    canvas = await html2canvas(pageEl, {
+      scale: 2,
+      backgroundColor: '#ffffff',
+      logging: false,
+      useCORS: true,
+    });
+  } finally {
+    root.classList.remove('pdf-export');
+    if (prevTheme) root.dataset.theme = prevTheme;
+  }
+
+  const pdf = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+  pdf.setProperties({
+    title: `${t('report.title')} · ${name} · ${monthKey}`,
+    subject: t('report.sub'),
+    author: name,
+    creator: `Attendance Assistant v${APP_VERSION}`,
+  });
+
+  const pageW = 210;
+  const pageH = 297;
+  const margin = 10;
+  const contentW = pageW - margin * 2;
+  const contentH = pageH - margin * 2;
+  const pxPerMm = canvas.width / contentW;
+  const pagePx = Math.floor(contentH * pxPerMm);
+  const k = pageWidth ? canvas.width / pageWidth : 1;
+  const breaks = relBreaks.map((v) => v * k).filter((b) => b > 0 && b < canvas.height);
+
+  let y = 0;
+  let first = true;
+  while (y < canvas.height - 1) {
+    let end = Math.min(canvas.height, y + pagePx);
+    if (end < canvas.height) {
+      const minBreak = y + pagePx * 0.45;
+      let best = 0;
+      for (const b of breaks) {
+        if (b <= end && b > minBreak && b > best) best = b;
+      }
+      if (best > y) end = best;
+    }
+    const h = end - y;
+    if (h <= 0) break;
+    const slice = document.createElement('canvas');
+    slice.width = canvas.width;
+    slice.height = h;
+    const sctx = slice.getContext('2d');
+    sctx.fillStyle = '#ffffff';
+    sctx.fillRect(0, 0, slice.width, h);
+    sctx.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+    const img = slice.toDataURL('image/jpeg', 0.92);
+    if (!first) pdf.addPage();
+    pdf.addImage(img, 'JPEG', margin, margin, contentW, h / pxPerMm);
+    first = false;
+    y = end;
+  }
+
+  const safeName = String(name || '').replace(/[\\/:*?"<>|\s]+/g, '') || 'user';
+  const fileName = t('report.pdfFileName', { name: safeName, month: monthKey, stamp: pdfStamp(now) });
+  pdf.save(fileName);
+  return fileName;
+}
 
 function parseMonthParam(sub) {
   const m = /^(\d{4})-(\d{2})$/.exec(String(sub || '').split('?')[0]);
@@ -165,8 +303,8 @@ export function renderReport(ctx) {
           <button type="button" class="icon-btn" data-report-month="${next}" aria-label="${t('cal.next')}">${icon('chevronRight', 17)}</button>
         </div>
         <span class="flex-spacer"></span>
-        <button type="button" class="btn btn-soft btn-sm" data-report-print>${icon('printer', 15)} ${t('report.print')}</button>
-        <button type="button" class="btn btn-primary btn-sm" data-report-pdf>${icon('file', 15)} ${t('report.pdf')}</button>
+        <button type="button" class="btn btn-soft btn-sm" data-report-print title="${escapeHtml(t('report.printHint'))}">${icon('printer', 15)} ${t('report.print')}</button>
+        <button type="button" class="btn btn-primary btn-sm" data-report-pdf title="${escapeHtml(t('report.pdfHint'))}">${icon('file', 15)} ${t('report.pdf')}</button>
       </div>
 
       <article class="report-page" data-report-page>
@@ -204,8 +342,11 @@ export function renderReport(ctx) {
         </section>
 
         <footer class="report-foot">
-          <p>${escapeHtml(t('report.footnote'))}</p>
-          <p class="report-foot-meta">${escapeHtml(t('app.name'))} · v${APP_VERSION} · ${escapeHtml(generatedAt)}</p>
+          <div class="report-foot-text">
+            <p>${escapeHtml(t('report.footnote'))}</p>
+            <p class="report-foot-meta">${escapeHtml(t('app.name'))} · v${APP_VERSION} · ${escapeHtml(generatedAt)}</p>
+          </div>
+          <div class="report-seal" role="img" aria-label="${escapeHtml(t('report.sealAria'))}">${sealSvg(ctx.locale)}</div>
         </footer>
       </article>
     </div>`;
@@ -217,11 +358,24 @@ export function renderReport(ctx) {
       ctx.navigate(from === 'settings' ? '#/settings/data' : '#/dashboard');
       return;
     }
-    if (target.hasAttribute('data-report-print') || target.hasAttribute('data-report-pdf')) {
-      const pdf = target.hasAttribute('data-report-pdf');
-      if (pdf) toast(t('report.pdfHint'), 'info');
-      else toast(t('report.printHint'), 'info');
+    if (target.hasAttribute('data-report-print')) {
+      toast(t('report.printHint'), 'info');
       window.print();
+      return;
+    }
+    if (target.hasAttribute('data-report-pdf')) {
+      if (target.disabled) return;
+      const pageEl = view.querySelector('[data-report-page]');
+      if (!pageEl) return;
+      target.disabled = true;
+      toast(t('report.pdfGenerating'), 'info');
+      exportReportPdf({ pageEl, name, monthKey: month.label, now })
+        .then(() => toast(t('report.pdfDone'), 'success'))
+        .catch((err) => {
+          console.error('[report] pdf export failed', err);
+          toast(t('report.pdfFailed'), 'error');
+        })
+        .finally(() => { target.disabled = false; });
       return;
     }
     const m = target.dataset.reportMonth;

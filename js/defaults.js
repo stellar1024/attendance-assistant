@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.17.0';
+export const APP_VERSION = '1.18.0';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -41,6 +41,24 @@ export const SCENE_TEMPLATES = [
     },
   },
   {
+    id: 'early',
+    icon: 'sunrise',
+    /* 早八晚五半 · 午休 1.5 小时 · 双休 */
+    work: {
+      start: '08:00', end: '17:30', flexEnd: '08:00',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      break2AfterOvertime: true,
+      standardMinutes: 480,
+      overtimeThreshold: 30,
+      overtimeCountsInTotal: false,
+      workdayOtCounted: true, workdayOtRate: 0,
+      restOtCounted: false, restOtRate: 2,
+      holidayOtCounted: false, holidayOtRate: 3,
+      workdays: [1, 2, 3, 4, 5],
+    },
+  },
+  {
     id: 'flexible',
     icon: 'sunrise',
     /* 弹性到岗 · 10 点前不算迟到 · 午休 1.5 小时 · 双休 */
@@ -48,6 +66,60 @@ export const SCENE_TEMPLATES = [
       start: '09:00', end: '18:00', flexEnd: '10:00',
       breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
       break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      break2AfterOvertime: true,
+      standardMinutes: 480,
+      overtimeThreshold: 30,
+      overtimeCountsInTotal: false,
+      workdayOtCounted: true, workdayOtRate: 0,
+      restOtCounted: false, restOtRate: 2,
+      holidayOtCounted: false, holidayOtRate: 3,
+      workdays: [1, 2, 3, 4, 5],
+    },
+  },
+  {
+    id: 'flex9',
+    icon: 'clock',
+    /* 九点弹性 · 9:30 前到不算迟到 · 午休 1.5 小时 · 双休 */
+    work: {
+      start: '09:00', end: '18:00', flexEnd: '09:30',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      break2AfterOvertime: true,
+      standardMinutes: 480,
+      overtimeThreshold: 30,
+      overtimeCountsInTotal: false,
+      workdayOtCounted: true, workdayOtRate: 0,
+      restOtCounted: false, restOtRate: 2,
+      holidayOtCounted: false, holidayOtRate: 3,
+      workdays: [1, 2, 3, 4, 5],
+    },
+  },
+  {
+    id: 'ninehalf',
+    icon: 'briefcase',
+    /* 朝九晚六半 · 午休 1.5 小时 · 双休 */
+    work: {
+      start: '09:00', end: '18:30', flexEnd: '09:00',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
+      break2Enabled: true, break2Start: '18:30', break2End: '19:00',
+      break2AfterOvertime: true,
+      standardMinutes: 480,
+      overtimeThreshold: 30,
+      overtimeCountsInTotal: false,
+      workdayOtCounted: true, workdayOtRate: 0,
+      restOtCounted: false, restOtRate: 2,
+      holidayOtCounted: false, holidayOtRate: 3,
+      workdays: [1, 2, 3, 4, 5],
+    },
+  },
+  {
+    id: 'flex10',
+    icon: 'timer',
+    /* 十点弹性 · 10:30 前到不算迟到 · 午休 1.5 小时 · 双休 */
+    work: {
+      start: '10:00', end: '19:00', flexEnd: '10:30',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
+      break2Enabled: true, break2Start: '18:00', break2End: '18:30',
       break2AfterOvertime: true,
       standardMinutes: 480,
       overtimeThreshold: 30,
@@ -221,9 +293,10 @@ export function defaultQuickLinks() {
 export function createDefaultSettings() {
   return {
     version: 1,
+    schemaRev: 2,
     profile: { name: '' },
     locale: 'zh',
-    theme: 'system',
+    theme: 'light',
     decimalHours: false,
     decimalPrecision: 3,
     accentScheme: DEFAULT_ACCENT,
@@ -306,6 +379,11 @@ export function normalizeSettings(input = {}) {
   merged.work.workdayOtCounted = Boolean(merged.work.workdayOtCounted);
   merged.work.restOtCounted = Boolean(merged.work.restOtCounted);
   merged.work.holidayOtCounted = Boolean(merged.work.holidayOtCounted);
+  /* 一次性迁移（schemaRev < 2）：旧版本保存的设置里工作日加班开关默认关闭，
+     升级后统一按新默认开启一次；用户之后手动关闭不受影响（已带 schemaRev） */
+  const srcRev = Number(s.schemaRev) || 0;
+  if (srcRev < 2 && srcWork.workdayOtCounted === false) merged.work.workdayOtCounted = true;
+  merged.schemaRev = 2;
   const otRate = (v, dflt) => { const n = Number(v); return [0, 1, 1.5, 2, 3].includes(n) ? n : dflt; };
   merged.work.workdayOtRate = otRate(merged.work.workdayOtRate, 0);
   merged.work.restOtRate = otRate(merged.work.restOtRate, 2);
@@ -323,7 +401,7 @@ export function normalizeSettings(input = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(merged.trackingStartDate || ''))) merged.trackingStartDate = todayStr();
   if (!['previous', 'none'].includes(merged.payday.adjust)) merged.payday.adjust = 'previous';
   if (!['zh', 'en'].includes(merged.locale)) merged.locale = 'zh';
-  if (!['light', 'dark', 'system'].includes(merged.theme)) merged.theme = 'system';
+  if (!['light', 'dark'].includes(merged.theme)) merged.theme = 'light';
   merged.decimalHours = Boolean(merged.decimalHours);
   merged.decimalPrecision = [1, 2, 3].includes(Number(merged.decimalPrecision)) ? Number(merged.decimalPrecision) : 3;
   if (!ACCENT_IDS.includes(merged.accentScheme)) merged.accentScheme = DEFAULT_ACCENT;

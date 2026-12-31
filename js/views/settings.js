@@ -629,7 +629,6 @@ export function renderSettings(ctx) {
     const themes = [
       { key: 'light', label: 'theme.light' },
       { key: 'dark', label: 'theme.dark' },
-      { key: 'system', label: 'theme.system' },
     ];
     return `
       <div class="settings-stack">
@@ -648,12 +647,12 @@ export function renderSettings(ctx) {
         <section class="card settings-card">
           <div class="sc-head"><div><h2 class="sc-title">${t('appearance.theme')}</h2><p class="sc-sub">${t('appearance.themeSub')}</p></div></div>
           <div class="sc-body">
-            <div class="theme-cards">
+            <div class="theme-cards theme-cards-2">
               ${themes.map((th) => `<button type="button" class="theme-card ${sc.theme === th.key ? 'active' : ''}" data-theme-choice="${th.key}">
                 <span class="theme-preview tp-${th.key}">
                   <span class="tp-side"></span><span class="tp-main"><i class="tp-line w60"></i><i class="tp-block"></i><i class="tp-line w40"></i><i class="tp-line w80"></i></span>
                 </span>
-                <span class="theme-name">${icon(sc.theme === th.key ? 'checkCircle' : th.key === 'dark' ? 'moon' : th.key === 'light' ? 'sun' : 'monitor', 16)} ${t(th.label)}</span>
+                <span class="theme-name">${icon(sc.theme === th.key ? 'checkCircle' : th.key === 'dark' ? 'moon' : 'sun', 16)} ${t(th.label)}</span>
               </button>`).join('')}
             </div>
           </div>

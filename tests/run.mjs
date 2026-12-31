@@ -288,9 +288,16 @@ test('加班口径迁移：旧版全局开关迁移为三档同值，非法倍�
   eq([n1.work.workdayOtCounted, n1.work.restOtCounted, n1.work.holidayOtCounted], [true, true, true]);
   const n2 = normalizeSettings({ work: { overtimeCountsInTotal: false } });
   eq([n2.work.workdayOtCounted, n2.work.restOtCounted, n2.work.holidayOtCounted], [false, false, false]);
-  // 新字段显式给值时不迁移
+  // 新字段显式给值时不迁移（v1.17 之前的旧设置中工作日加班开关会被一次性开启）
   const n3 = normalizeSettings({ work: { overtimeCountsInTotal: true, workdayOtCounted: false, restOtCounted: true, holidayOtCounted: false } });
-  eq([n3.work.workdayOtCounted, n3.work.restOtCounted, n3.work.holidayOtCounted], [false, true, false]);
+  eq([n3.work.workdayOtCounted, n3.work.restOtCounted, n3.work.holidayOtCounted], [true, true, false]);
+  // 已带 schemaRev 的新设置：显式关闭不会被迁移覆盖
+  const n3b = normalizeSettings({ schemaRev: 2, work: { workdayOtCounted: false, restOtCounted: true, holidayOtCounted: false } });
+  eq([n3b.work.workdayOtCounted, n3b.work.restOtCounted, n3b.work.holidayOtCounted], [false, true, false]);
+  // 旧版本（无 schemaRev）保存的工作日加班关闭 → 升级后自动开启一次
+  const n3c = normalizeSettings({ work: { workdayOtCounted: false, restOtCounted: false, holidayOtCounted: false } });
+  eq(n3c.work.workdayOtCounted, true);
+  eq(n3c.schemaRev, 2);
   // 倍率默认 0 / 2 / 3
   eq([n2.work.workdayOtRate, n2.work.restOtRate, n2.work.holidayOtRate], [0, 2, 3]);
   const n4 = normalizeSettings({ work: { workdayOtRate: 7, restOtRate: 1.5, holidayOtRate: 3 } });
@@ -1248,7 +1255,7 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.17.0');
+  eq(APP_VERSION, '1.18.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -1261,7 +1268,8 @@ test('默认设置包含完整规则与内置节假日', () => {
   });
   eq(s.payday, { day: 15, adjust: 'previous' });
   eq(s.locale, 'zh');
-  eq(s.theme, 'system');
+  eq(s.theme, 'light');
+  eq(s.schemaRev, 2);
   ok(s.holidays.length > 60);
   eq(s.reminders.length, 2);
   eq(s.quickLinks.length, 4);
@@ -1286,19 +1294,30 @@ test('主体色与侧栏风格：归一化只接受预置项', () => {
   eq(s2.sidebarStyle, 'classic');
 });
 
-test('场景模板：4 套定义完整，套用后只改 work 规则', () => {
-  eq(SCENE_TEMPLATE_IDS, ['standard', 'flexible', 'shift', 'hourly']);
+test('场景模板：8 套定义完整，套用后只改 work 规则', () => {
+  eq(SCENE_TEMPLATE_IDS, ['standard', 'early', 'flexible', 'flex9', 'ninehalf', 'flex10', 'shift', 'hourly']);
   for (const tpl of SCENE_TEMPLATES) {
     ok(tpl.id && tpl.icon && tpl.work, `模板 ${tpl.id} 完整`);
     ok(validTime(tpl.work.start) && validTime(tpl.work.end) && validTime(tpl.work.flexEnd), `${tpl.id} 时间合法`);
     ok(tpl.work.standardMinutes >= 30 && tpl.work.standardMinutes <= 1440, `${tpl.id} 标准工时合法`);
     ok(Array.isArray(tpl.work.workdays) && tpl.work.workdays.length >= 1, `${tpl.id} 工作日非空`);
+    eq(tpl.work.workdayOtCounted, true, `${tpl.id} 默认开启工作日加班`);
+    ok(tpl.work.break2Enabled === true && tpl.work.break2AfterOvertime === true, `${tpl.id} 默认开启第二休息段`);
   }
   eq(SCENE_TEMPLATES[0].work.start, '09:00');
   eq(SCENE_TEMPLATES[0].work.end, '18:00');
-  eq(SCENE_TEMPLATES[1].work.flexEnd, '10:00');
-  eq(SCENE_TEMPLATES[2].work.workdays, [1, 2, 3, 4, 5, 6]);
-  eq(SCENE_TEMPLATES[3].work.standardMinutes, 240);
+  // 早八晚五半：8:00–17:30，午休 1.5h（12:00–13:30），标准 8 小时
+  const early = getSceneTemplate('early');
+  eq([early.work.start, early.work.end, early.work.breakStart, early.work.breakEnd, early.work.standardMinutes], ['08:00', '17:30', '12:00', '13:30', 480]);
+  // 九点弹性：9:00 上班，9:30 前不算迟到
+  const flex9 = getSceneTemplate('flex9');
+  eq([flex9.work.start, flex9.work.flexEnd], ['09:00', '09:30']);
+  // 朝九晚六半 / 十点弹性
+  eq([getSceneTemplate('ninehalf').work.start, getSceneTemplate('ninehalf').work.end], ['09:00', '18:30']);
+  eq([getSceneTemplate('flex10').work.start, getSceneTemplate('flex10').work.flexEnd], ['10:00', '10:30']);
+  eq(SCENE_TEMPLATES[2].work.flexEnd, '10:00');
+  eq(SCENE_TEMPLATES[6].work.workdays, [1, 2, 3, 4, 5, 6]);
+  eq(SCENE_TEMPLATES[7].work.standardMinutes, 240);
 
   eq(getSceneTemplate('nope'), null);
   eq(applySceneTemplate(createDefaultSettings(), 'nope'), null);
@@ -1392,7 +1411,9 @@ test('normalizeSettings 修正非法字段并补齐缺失项', () => {
   eq(n.payday.day, 31);
   eq(n.payday.adjust, 'previous');
   eq(n.locale, 'zh');
-  eq(n.theme, 'system');
+  eq(n.theme, 'light');
+  // 已移除「跟随系统」：旧设置中的 system 迁移为 light
+  eq(normalizeSettings({ theme: 'system' }).theme, 'light');
   ok(/^\d{4}-\d{2}-\d{2}$/.test(n.trackingStartDate));
   eq(n.periods, []);
   eq(n.reminders.length, 2);
@@ -2169,6 +2190,31 @@ test('本机服务：健康检查、任务同步与清理、到点通知、动�
     if (child.exitCode === null) child.kill();
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                         桌面打包：浅色高清图标与按系统适配名称                 */
+/* -------------------------------------------------------------------------- */
+test('桌面安装包：浅色高清图标资源齐全且脚本按系统选择名称与图标', () => {
+  const iconDir = path.join(ROOT, 'icons');
+  for (const name of ['desktop-light-1024.png', 'desktop-light-512.png', 'desktop-light.icns', 'desktop-light.ico']) {
+    const p = path.join(iconDir, name);
+    ok(fs.existsSync(p), `缺少桌面图标 ${name}`);
+    ok(fs.statSync(p).size > 2000, `${name} 体积过小`);
+  }
+  /* 1024 PNG 尺寸校验（PNG IHDR 宽高在偏移 16..24） */
+  const png = fs.readFileSync(path.join(iconDir, 'desktop-light-1024.png'));
+  ok(png.slice(1, 4).toString('ascii') === 'PNG', 'desktop-light-1024.png 为 PNG 格式');
+  eq([png.readUInt32BE(16), png.readUInt32BE(20)], [1024, 1024], '桌面浅色图标分辨率为 1024×1024');
+  /* ICNS 含 1024（Retina 512@2x）尺寸块 ic10 */
+  const icns = fs.readFileSync(path.join(iconDir, 'desktop-light.icns'));
+  ok(icns.slice(0, 4).toString('ascii') === 'icns', 'desktop-light.icns 为 ICNS 格式');
+  ok(icns.includes(Buffer.from('ic10')), 'desktop-light.icns 含 1024 尺寸块（Retina 清晰）');
+  /* 打包脚本：macOS 中文应用名 + 各平台浅色图标 */
+  const sh = fs.readFileSync(path.join(ROOT, 'scripts', 'package-desktop.sh'), 'utf8');
+  ok(sh.includes('desktop-light.icns') && sh.includes('desktop-light.ico'), '打包脚本使用浅色系桌面图标');
+  ok(sh.includes('APP_NAME="考勤统计助手"') && sh.includes('APP_NAME="AttendanceAssistant"'), '打包脚本按系统适配应用名（macOS 中文 / Windows ASCII）');
+  ok(sh.includes('--name "$APP_NAME"'), '打包脚本将适配后的应用名传给 pake');
 });
 
 /* -------------------------------------------------------------------------- */

@@ -63,8 +63,19 @@
 .report-table .mono { font-variant-numeric: tabular-nums; }
 .report-note { min-width: 120px; color: var(--ink-2); }
 
-.report-foot { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--ink-3); line-height: 1.6; }
+.report-foot {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 18px;
+  margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--ink-3); line-height: 1.6;
+}
+.report-foot-text { min-width: 0; }
 .report-foot-meta { margin-top: 3px; }
+/* 电子印章：低调的圆形章，落在页脚右侧，略微倾斜 */
+.report-seal {
+  flex: none; width: 86px; margin: -8px 4px -2px 0;
+  color: #c0453b; opacity: 0.58; transform: rotate(-7deg);
+  pointer-events: none; user-select: none;
+}
+.report-seal svg { display: block; width: 100%; height: auto; }
 
 @media (max-width: 900px) {
   .report-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -85,7 +96,27 @@
   .report-rule-v { font-size: 12px; white-space: normal; }
   .report-toolbar { gap: 8px; }
   .report-month-label { min-width: 88px; font-size: 14px; }
+  .report-foot { gap: 10px; }
+  .report-seal { width: 68px; margin: -4px 0 0; }
 }
+
+/* ------------------------------ 导出 PDF 成像模式 ------------------------------
+   导出期间临时给 <html> 加 .pdf-export：固定浅色 + 桌面版式宽度，
+   保证手机端 / 深色主题下生成的 PDF 也是白底、完整列的 A4 版式。 */
+html.pdf-export, html.pdf-export body { background: #ffffff; }
+html.pdf-export * { transition: none !important; animation: none !important; }
+html.pdf-export .report-page {
+  width: 920px; max-width: none; padding: 30px 32px 24px;
+  border: 0; border-radius: 0; box-shadow: none;
+  background: #ffffff; color: #16181c;
+}
+html.pdf-export .report-head { flex-direction: row; }
+html.pdf-export .report-meta { text-align: right; }
+html.pdf-export .report-rules { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html.pdf-export .report-sums { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+html.pdf-export .report-table-wrap { overflow: visible; }
+html.pdf-export .report-table { font-size: 12px; }
+html.pdf-export .report-table th { position: static; }
 
 /* ------------------------------ 打印 / 存 PDF ------------------------------ */
 @media print {
@@ -119,4 +150,5 @@
   .report-table thead { display: table-header-group; }
   .report-table tr { break-inside: avoid; }
   .report-table th { position: static; }
+  .report-seal { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

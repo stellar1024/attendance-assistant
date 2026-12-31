@@ -34,11 +34,15 @@ if [ -f "$CAP_FILE" ] && ! grep -q 'core:window:allow-set-title' "$CAP_FILE"; th
   " "$CAP_FILE"
 fi
 
-# 按平台选择图标：macOS 用多尺寸 .icns（含 1024 Retina），Windows 用多尺寸 .ico
+# 按平台选择图标与应用名：
+# - 图标统一使用浅色系高清版（desktop-light.icns / desktop-light.ico，1024 逐尺寸重绘），浅色 Dock 下不发虚
+# - 应用名按系统适配：macOS 使用中文「考勤统计助手」（系统原生支持中文应用名，菜单栏 / 程序坞 / 应用程序一致）；
+#   Windows 保留 ASCII「AttendanceAssistant」，避免安装路径、注册表与快捷方式出现编码兼容问题；
+#   窗口标题仍由应用内跟随界面语言切换
 case "$(uname -s)" in
-  Darwin) APP_ICON="$ROOT/icons/app.icns" ;;
-  MINGW*|MSYS*|CYGWIN*) APP_ICON="$ROOT/icons/app.ico" ;;
-  *) APP_ICON="$ROOT/icons/icon-512.png" ;;
+  Darwin) APP_ICON="$ROOT/icons/desktop-light.icns"; APP_NAME="考勤统计助手" ;;
+  MINGW*|MSYS*|CYGWIN*) APP_ICON="$ROOT/icons/desktop-light.ico"; APP_NAME="AttendanceAssistant" ;;
+  *) APP_ICON="$ROOT/icons/desktop-light-1024.png"; APP_NAME="AttendanceAssistant" ;;
 esac
 
 mkdir -p "$OUT"
@@ -47,7 +51,7 @@ OUT="$(cd "$OUT" && pwd)"
 cd "$OUT"
 
 ARGS=( "$ROOT/dist-desktop"
-  --name "AttendanceAssistant"
+  --name "$APP_NAME"
   --title "考勤统计助手"
   --icon "$APP_ICON"
   --width 1180
@@ -66,16 +70,18 @@ esac
 echo "[package-desktop] pake ${ARGS[*]}"
 pake "${ARGS[@]}"
 
-# 产物带上版本号，便于下载时一眼识别（如 AttendanceAssistant-1.17.0-macOS-universal.dmg）
+# 产物带上版本号，便于下载时一眼识别（如 AttendanceAssistant-1.18.0-macOS-universal.dmg）
 rename_with_version() {
-  local f="$1" suffix="$2"
-  [ -f "$f" ] || return 0
-  local target="AttendanceAssistant-${VERSION}-${suffix}${f##*AttendanceAssistant}"
-  if [ "$f" != "$target" ]; then
-    mv -f "$f" "$target"
-    echo "[package-desktop] renamed: $f -> $target"
+  local src="$1" suffix="$2"
+  [ -f "$src" ] || return 0
+  local ext="${src##*.}"
+  local target="AttendanceAssistant-${VERSION}-${suffix}.${ext}"
+  if [ "$src" != "$target" ]; then
+    mv -f "$src" "$target"
+    echo "[package-desktop] renamed: $src -> $target"
   fi
 }
+rename_with_version "考勤统计助手.dmg" "macOS-universal"
 rename_with_version "AttendanceAssistant.dmg" "macOS-universal"
 rename_with_version "AttendanceAssistant.msi" "Windows-x64"
 rename_with_version "AttendanceAssistant.exe" "Windows-x64"

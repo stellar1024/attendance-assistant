@@ -183,8 +183,8 @@ async def run(url, args, data_dir=None):
         c.eq(await page.input_value('[data-ob="start"]'), '08:00', '引导页默认上班时间 08:00')
         c.eq(await page.input_value('[data-ob="end"]'), '17:30', '引导页默认下班时间 17:30')
         c.eq(await page.input_value('[data-ob="payday"]'), '15', '引导页默认发薪日 15 号')
-        # 场景模板卡（C）：4 套 + 自定义，点选后自动带出作息
-        c.eq(await page.locator('.scene-card').count(), 5, '引导页提供 4 套场景模板 + 自定义')
+        # 场景模板卡（C）：8 套 + 自定义，点选后自动带出作息
+        c.eq(await page.locator('.scene-card').count(), 9, '引导页提供 8 套场景模板 + 自定义')
         c.eq(await page.locator('.scene-card.active').get_attribute('data-ob-scene'), '', '默认选中自定义')
         await page.click('[data-ob-scene="flexible"]')
         await page.wait_for_timeout(150)
@@ -192,6 +192,14 @@ async def run(url, args, data_dir=None):
         c.eq(await page.input_value('[data-ob="end"]'), '18:00', '弹性模板带出下班 18:00')
         c.eq(await page.input_value('[data-ob="standard"]'), '8', '弹性模板带出标准 8 小时')
         c.eq(await page.locator('.scene-card.active').get_attribute('data-ob-scene'), 'flexible', '场景卡选中态正确')
+        await page.click('[data-ob-scene="early"]')
+        await page.wait_for_timeout(150)
+        c.eq(await page.input_value('[data-ob="start"]'), '08:00', '早八晚五半模板带出上班 08:00')
+        c.eq(await page.input_value('[data-ob="end"]'), '17:30', '早八晚五半模板带出下班 17:30')
+        c.eq(await page.input_value('[data-ob="standard"]'), '8', '早八晚五半模板带出标准 8 小时')
+        await page.click('[data-ob-scene="flex9"]')
+        await page.wait_for_timeout(150)
+        c.eq(await page.input_value('[data-ob="start"]'), '09:00', '九点弹性模板带出上班 09:00')
         # 恢复默认作息，避免影响后续断言
         await page.fill('[data-ob="start"]', '08:00')
         await page.fill('[data-ob="end"]', '17:30')
@@ -222,22 +230,22 @@ async def run(url, args, data_dir=None):
           return { bottomGap: Math.round(hero.bottom - q.bottom), leftGap: Math.round(q.left - hero.left), w: Math.round(q.width) };
         }""")
         c.ok(0 <= hero_pin['bottomGap'] <= 30 and 0 <= hero_pin['leftGap'] <= 36, '识别截图 / 补录记录 / 表格导入固定在 hero 卡片左下角', hero_pin)
-        # 侧栏快捷操作含表格导入、一键锁屏与倒计时 / 番茄钟 / 提醒（7 项）
+        # 侧栏快捷操作含表格导入、一键锁屏与倒计时 / 番茄钟（6 项，已移除上下班提醒入口）
         quick_items = await page.evaluate("[...document.querySelectorAll('.sidebar-quick .quick-btn')].map(e => e.textContent.trim())")
-        c.eq(len(quick_items), 7, '侧栏快捷操作含 7 项', quick_items)
+        c.eq(len(quick_items), 6, '侧栏快捷操作含 6 项', quick_items)
         c.ok('表格导入' in quick_items, '侧栏快捷操作含「表格导入」', quick_items)
         c.ok('一键锁屏' in quick_items, '侧栏快捷操作含「一键锁屏」', quick_items)
         c.ok('倒计时' in quick_items, '侧栏快捷操作含「倒计时」', quick_items)
         c.ok('番茄钟' in quick_items, '侧栏快捷操作含「番茄钟」', quick_items)
-        c.ok('上下班提醒' in quick_items, '侧栏快捷操作含「上下班提醒」', quick_items)
+        c.ok('上下班提醒' not in quick_items, '侧栏快捷操作不再包含「上下班提醒」入口', quick_items)
         # 快捷按钮风格统一：所有图标徽章同底同色
         quick_chip_bg = await page.evaluate("""() => {
           const bgs = [...document.querySelectorAll('.sidebar-quick .quick-ic')].map(e => getComputedStyle(e).backgroundColor);
           return { n: bgs.length, uniq: [...new Set(bgs)] };
         }""")
-        c.ok(quick_chip_bg['n'] == 7 and len(quick_chip_bg['uniq']) == 1, '快捷操作 7 个按钮图标徽章风格统一', quick_chip_bg)
+        c.ok(quick_chip_bg['n'] == 6 and len(quick_chip_bg['uniq']) == 1, '快捷操作 6 个按钮图标徽章风格统一', quick_chip_bg)
         c.eq(await page.locator('.sidebar-quick [data-timer-quick]').count(), 2, '倒计时 / 番茄钟为点击即开始的计时按钮')
-        c.eq(await page.locator('.sidebar-quick [data-tool-jump]').count(), 1, '上下班提醒为工具跳转按钮')
+        c.eq(await page.locator('.sidebar-quick [data-tool-jump]').count(), 0, '快捷操作不再有上下班提醒工具跳转按钮')
         # 副标题完整显示不截断
         tag_fit = await page.evaluate("""() => {
           const el = document.querySelector('.brand-tag');
@@ -312,10 +320,11 @@ async def run(url, args, data_dir=None):
         app_ver = await page.evaluate('window.__attendance.version')
         c.ok('考勤统计助手' in about_txt and f'版本 {app_ver}' in about_txt and 'MIT-NC' in about_txt and 'GitHub' in about_txt, '关于页展示版本、协议与仓库入口', about_txt[:80].replace('\n', ' '))
         c.ok('产品特性' in about_txt and '版本升级记录' in about_txt and '使用帮助' in about_txt, '关于页展示特性、版本记录与使用帮助')
-        c.eq(await page.locator('.feature-card').count(), 6, '关于页展示 6 个产品特性')
-        c.ok(await page.locator('.changelog-item').count() >= 6, '关于页展示版本升级记录')
+        c.eq(await page.locator('.feature-card').count(), 8, '关于页展示 8 个产品特性')
+        c.eq(await page.locator('.changelog-item').count(), 3, '关于页仅展示最近 3 个版本')
+        c.ok('义务加班' in about_txt and '一键导出 PDF' in about_txt, '产品特性与帮助补充加班口径与 PDF 导出说明')
         c.eq(await page.locator('.about-hero-actions a').count(), 2, '关于页首卡提供意见反馈与 GitHub 仓库入口')
-        c.eq(await page.locator('.help-item').count(), 6, '使用帮助卡展示 6 条常见问题')
+        c.eq(await page.locator('.help-item').count(), 8, '使用帮助卡展示 8 条常见问题')
         c.eq(await page.locator('.view-about [data-about-rules]').count(), 0, '关于页不再提供计算口径入口（已移至考勤规则）')
         c.eq(await page.locator('.about-row').count(), 1, '关于页特性与使用帮助双栏排布')
         c.eq(await page.locator('.about-hero-side').count(), 1, '关于页 hero 区右侧展示简介与隐私说明')
@@ -324,7 +333,18 @@ async def run(url, args, data_dir=None):
           return { n: cards.length, diff: cards.length == 2 ? Math.abs(cards[0].bottom - cards[1].bottom) : 999, topDiff: cards.length == 2 ? Math.abs(cards[0].top - cards[1].top) : 999 };
         }""")
         c.ok(about_align['n'] == 2 and about_align['diff'] <= 8 and about_align['topDiff'] <= 2, '关于页两列等高、顶部与底部对齐', about_align)
-        c.eq(await page.evaluate("getComputedStyle(document.querySelector('.changelog')).gridTemplateColumns.split(' ').length"), 2, '版本升级记录双列排布')
+        c.eq(await page.evaluate("getComputedStyle(document.querySelector('.changelog')).gridTemplateColumns.split(' ').length"), 2, '最近版本记录双列排布')
+        # 版本升级记录独立成页（#/about/changelog）
+        c.eq(await page.locator('.changelog-more a').count(), 1, '关于页提供查看全部版本记录入口')
+        await page.click('.changelog-more a')
+        await page.wait_for_selector('.view-changelog')
+        c.eq(await page.evaluate('location.hash'), '#/about/changelog', '版本记录独立页路由 #/about/changelog')
+        full_count = await page.locator('.changelog-full .changelog-item').count()
+        c.ok(full_count >= 20, '独立版本记录页展示全部版本', full_count)
+        c.ok('v1.18.0' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.18.0')
+        await page.click('.changelog-toolbar a[href="#/about"]')
+        await page.wait_for_selector('.view-about:not(.view-changelog)')
+        c.eq(await page.evaluate('location.hash'), '#/about', '版本记录页可返回关于页')
         # 安装到设备与分享
         c.eq(await page.locator('.install-grid').count(), 1, '关于页展示「安装到设备」卡片')
         install_txt = await page.inner_text('.install-grid')
@@ -400,6 +420,14 @@ async def run(url, args, data_dir=None):
         }""")
         c.ok(seg_check['n'] == 4 and seg_check['overlap'] == 0 and seg_check['overflow'] == 0 and seg_check['oneRow'], '日期类型分段控件固定单行、无重叠、无溢出', seg_check)
         c.eq(seg_check['outOfSeg'], 0, '日期类型各段均在分段控件范围内', seg_check)
+        # 日期类型切换时弹窗宽度保持一致（与请假弹窗相同，时间选择浮层可完整显示）
+        type_widths = {}
+        for ty in ['work', 'rest', 'leave', 'auto']:
+            await page.click(f'.record-editor-modal [data-type="{ty}"]')
+            await page.wait_for_timeout(150)
+            type_widths[ty] = round(await page.evaluate("document.querySelector('.record-editor-modal').getBoundingClientRect().width"))
+        c.eq(len(set(type_widths.values())), 1, '自动 / 工作日 / 休息日 / 请假弹窗宽度一致', type_widths)
+        c.ok(type_widths['leave'] >= 900, '编辑弹窗保持宽版宽度（与请假弹窗一致）', type_widths)
         await page.fill('[data-f="clockIn"]', '09:20')
         await page.fill('[data-f="clockOut"]', '19:40')
         await page.wait_for_timeout(300)
@@ -760,19 +788,16 @@ async def run(url, args, data_dir=None):
           return { cd: rt.countdown.status, pomo: rt.pomodoro.status };
         }""")
         c.ok(sync_state['cd'] == 'running' and sync_state['pomo'] == 'running', '工具页与侧栏共享同一计时状态', sync_state)
-        # 清理计时后，快捷操作「上下班提醒」→ 工具页定位对应卡片
+        # 清理计时后，确认快捷操作已移除「上下班提醒」入口，工具页仍保留提醒卡片
         await page.evaluate("""() => {
           const rt = window.__attendance.runtime;
           rt.pomodoro.status = 'idle'; rt.pomodoro.endAt = null;
           rt.countdown.status = 'idle'; rt.countdown.endAt = null; rt.countdown.remainingMs = 0;
           rt.lastStarted = null;
         }""")
-        await page.click('a[data-nav-link="dashboard"]')
-        await page.wait_for_selector('.view-dashboard')
-        await page.click('#quick-reminders')
-        await wait_until(lambda: Then(lambda: page.locator('.tool-card[data-tool="reminders"]').count(), lambda n: n == 1), desc='reminders card')
-        c.eq(await page.evaluate('location.hash'), '#/tools', '快捷操作「上下班提醒」直达工具页')
-        c.ok(await page.locator('.tool-card[data-tool="reminders"]').count() == 1, '快捷操作「上下班提醒」直达提醒卡片')
+        c.eq(await page.locator('#quick-reminders').count(), 0, '侧栏快捷操作已移除「上下班提醒」入口')
+        c.eq(await page.locator('.sidebar-quick [data-tool-jump]').count(), 0, '快捷操作无工具跳转按钮')
+        c.ok(await page.locator('.tool-card[data-tool="reminders"]').count() == 1, '工具页仍保留上下班提醒卡片')
 
         async def tools_layout():
             return await page.evaluate("""() => {
@@ -1022,7 +1047,7 @@ async def run(url, args, data_dir=None):
         c.eq(await page.locator('[data-scene-open]').count(), 1, '规则页提供「套用模板」入口')
         await page.click('[data-scene-open]')
         await page.wait_for_selector('.modal .scene-cards')
-        c.eq(await page.locator('.modal .scene-card').count(), 4, '模板选择弹窗展示 4 套场景')
+        c.eq(await page.locator('.modal .scene-card').count(), 8, '模板选择弹窗展示 8 套场景')
         await page.click('.modal [data-scene-pick="hourly"]')
         await page.wait_for_selector('.modal [data-act="ok"]')
         await page.click('.modal [data-act="ok"]')
@@ -1123,10 +1148,18 @@ async def run(url, args, data_dir=None):
         first_card = (await page.locator('.settings-stack .settings-card .sc-title').first.inner_text()).strip()
         c.eq(first_card, '界面语言', '界面语言卡片位于外观设置第一位')
         await shot(page, '12-settings-appearance.png')
+        c.eq(await page.locator('[data-theme-choice]').count(), 2, '主题仅保留浅色 / 深色两档')
+        c.eq(await page.locator('[data-theme-choice="system"]').count(), 0, '主题已移除「跟随系统」选项')
         await page.click('[data-theme-choice="light"]')
         await page.wait_for_timeout(500)
         c.eq(await page.evaluate("document.documentElement.dataset.theme"), 'light', '设置中切换浅色主题')
         c.ok(await page.locator('[data-theme-choice].active').count() == 1, '主题卡片选中状态正确')
+        await page.click('[data-theme-choice="dark"]')
+        await wait_until(lambda: Then(lambda: page.evaluate("document.documentElement.dataset.theme"), lambda v: v == 'dark'), desc='dark choice')
+        c.eq(await page.evaluate('window.__attendance.settings.theme'), 'dark', '深色主题写入设置')
+        await page.click('[data-theme-choice="light"]')
+        await wait_until(lambda: Then(lambda: page.evaluate("document.documentElement.dataset.theme"), lambda v: v == 'light'), desc='light choice')
+        c.eq(await page.evaluate('window.__attendance.settings.theme'), 'light', '浅色主题写入设置')
 
         # 主体色：6 组预置配色，即点即换并写入设置
         c.eq(await page.locator('.accent-option').count(), 6, '外观设置提供 6 组预置主体色')
@@ -1765,6 +1798,41 @@ async def run(url, args, data_dir=None):
         c.ok(MONTH_STR in rep['month'] or MONTH_STR in rep['month'].replace('年', '-').replace('月', ''), '工时单默认展示当月', rep['month'])
         c.eq(await page.locator('[data-report-print]').count(), 1, '工时单提供独立的打印按钮')
         c.eq(await page.locator('[data-report-pdf]').count(), 1, '工时单提供独立的存为 PDF 按钮')
+        # 电子印章：低调置于页脚右侧
+        seal = await page.evaluate("""() => {
+          const el = document.querySelector('.report-seal');
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          const foot = document.querySelector('.report-foot').getBoundingClientRect();
+          const page = document.querySelector('.report-page').getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          return { w: Math.round(r.width), opacity: Number(cs.opacity),
+                   inFoot: r.top >= foot.top - 16 && r.bottom <= foot.bottom + 12 && r.right <= page.right,
+                   svg: !!el.querySelector('svg'), hasArcText: !!el.querySelector('textPath'), hasStar: !!el.querySelector('polygon') };
+        }""")
+        c.ok(seal and seal['svg'] and seal['hasArcText'] and seal['hasStar'], '工时单页脚渲染电子印章（环形文字 + 五角星）', seal)
+        c.ok(seal and seal['w'] <= 120 and 0.3 <= seal['opacity'] <= 0.8 and seal['inFoot'], '电子印章尺寸克制、半透明并位于页脚', seal)
+        # 存为 PDF：一步生成并直接下载，不触发系统打印
+        prof_name = (await page.evaluate("window.__attendance.settings.profile.name || ''")).strip() or '未知'
+        await page.evaluate("() => { window.__printed = 0; window.print = () => { window.__printed += 1; }; }")
+        async with page.expect_download(timeout=45000) as dl_info:
+            await page.click('[data-report-pdf]')
+        dl = await dl_info.value
+        dl_path = os.path.join(tempfile.gettempdir(), 'e2e-timesheet.pdf')
+        await dl.save_as(dl_path)
+        with open(dl_path, 'rb') as fh:
+            pdf_bytes = fh.read()
+        c.ok(pdf_bytes[:5] == b'%PDF-' and len(pdf_bytes) > 30000, '存为 PDF 生成有效 PDF 文件', f'{len(pdf_bytes)} bytes')
+        fn = dl.suggested_filename
+        c.ok(fn.startswith('月度工时单-') and fn.endswith('.pdf') and MONTH_STR in fn and prof_name in fn and re.search(r'-\d{8}-\d{4}\.pdf$', fn) is not None, 'PDF 文件名含姓名、月份与生成时间', fn)
+        c.eq(await page.evaluate('window.__printed'), 0, '存为 PDF 不触发打印对话框')
+        c.eq(await page.evaluate("document.documentElement.classList.contains('pdf-export')"), False, 'PDF 导出后清理成像模式')
+        c.eq(await page.evaluate("document.documentElement.dataset.theme"), 'light', 'PDF 导出后主题保持浅色')
+        await page.wait_for_timeout(300)
+        # 打印按钮仍走系统打印
+        await page.click('[data-report-print]')
+        await page.wait_for_timeout(200)
+        c.eq(await page.evaluate('window.__printed'), 1, '打印按钮仍调用系统打印')
         # 月份切换（下一个月 → 再回到当月）
         await page.locator('[data-report-month]').last.click()
         await page.wait_for_timeout(400)
@@ -1852,6 +1920,19 @@ async def run(url, args, data_dir=None):
         # 等待预缓存完成（控制台无错误 + SW 激活）
         await page.wait_for_timeout(2500)
         c.ok(await page.evaluate("navigator.serviceWorker.controller !== null"), 'Service Worker 已接管页面')
+        cached_pdf_libs = await page.evaluate("""async () => {
+          const keys = await caches.keys();
+          const ck = keys.find((k) => k.startsWith('attendance-assistant-'));
+          if (!ck) return { ok: false, hit: [] };
+          const cache = await caches.open(ck);
+          const hit = [];
+          for (const u of ['./vendor/html2canvas.min.js', './vendor/jspdf.umd.min.js']) {
+            const res = await cache.match(u);
+            hit.push(!!res);
+          }
+          return { ok: hit.every(Boolean), hit };
+        }""")
+        c.ok(cached_pdf_libs['ok'], 'PDF 导出依赖（html2canvas / jsPDF）已预缓存', cached_pdf_libs)
         await ctx.set_offline(True)
         await page.reload(wait_until='domcontentloaded')
         await page.wait_for_selector('.view-dashboard', timeout=10000)
@@ -1862,6 +1943,18 @@ async def run(url, args, data_dir=None):
         await page.wait_for_selector('.view-analytics', timeout=10000)
         await page.wait_for_timeout(1200)
         c.ok(await page.locator('#chart-trend canvas').count() == 1, '离线状态下统计图表（本地 ECharts）仍可渲染')
+        # 离线导出 PDF：本地依赖已预缓存，断网也能一键生成
+        await page.goto(f'{url}#/report/{MONTH_STR}')
+        await page.wait_for_selector('.report-page', timeout=10000)
+        await page.wait_for_timeout(300)
+        async with page.expect_download(timeout=45000) as dl_info2:
+            await page.click('[data-report-pdf]')
+        dl2 = await dl_info2.value
+        off_path = os.path.join(tempfile.gettempdir(), 'e2e-timesheet-offline.pdf')
+        await dl2.save_as(off_path)
+        with open(off_path, 'rb') as fh:
+            off_bytes = fh.read()
+        c.ok(off_bytes[:5] == b'%PDF-' and len(off_bytes) > 30000, '离线状态下仍可一键导出 PDF', f'{len(off_bytes)} bytes')
         await page.goto(f'{url}#/dashboard')
         await page.wait_for_selector('.view-dashboard', timeout=10000)
         c.ok(True, '离线状态下路由切换正常')

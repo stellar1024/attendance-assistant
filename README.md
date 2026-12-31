@@ -114,18 +114,19 @@ open launchers/macos/AttendanceAssistant.command       # 或双击
 | --- | --- | --- |
 | **发链接** | 最快上手，即开即用 | 把 <https://stellar1024.github.io/attendance-assistant/> 发给对方；「关于 → 安装到设备」可一键复制链接 |
 | **PWA 安装** | 当成日常应用，桌面图标 + 离线 | Chrome / Edge 点「一键安装」；iPhone 用 Safari「分享 → 添加到主屏幕」；安卓 Chrome「添加到主屏幕」 |
-| **桌面安装包** | 不想开浏览器、给同事发安装文件 | [GitHub Releases](https://github.com/stellar1024/attendance-assistant/releases) 下载 macOS `.dmg`（Intel + Apple Silicon 通用）或 Windows `.msi`（文件名带版本号，如 `AttendanceAssistant-1.17.0-macOS-universal.dmg`），双击即用、离线运行 |
+| **桌面安装包** | 不想开浏览器、给同事发安装文件 | [GitHub Releases](https://github.com/stellar1024/attendance-assistant/releases) 下载 macOS `.dmg`（Intel + Apple Silicon 通用）或 Windows `.msi`（文件名带版本号，如 `AttendanceAssistant-1.18.0-macOS-universal.dmg`），双击即用、离线运行 |
 
 桌面安装包用 [Pake](https://github.com/tw93/Pake)（Tauri）把本应用打包为独立程序，与网页版同一套代码、同一套本地数据逻辑：
 
 - **macOS**：首次打开若提示"无法验证开发者"，右键 `.app` →「打开」即可（未做 Apple 公证，属预期行为）。
 - **Windows**：SmartScreen 提示时点「更多信息 → 仍要运行」（未做代码签名）。
 - 安装包内置全部离线资源（含 OCR），断网可用；数据仍只存本机。
+- 安装包使用浅色系高清图标（`icons/desktop-light.*`，1024 逐尺寸重绘）；应用名按系统适配：macOS 显示「考勤统计助手」，Windows 保留 `AttendanceAssistant` 以保证安装路径兼容。
 - 重新打包：`bash scripts/package-desktop.sh`（需 Node 20+ 与 Rust）；或推送 `desktop-v*` 标签 / 在 GitHub Actions 手动触发 `package-desktop` 工作流，自动产出 macOS / Windows 产物并附加到 Release。
 
 ## 计算口径（8 条）
 
-所有数字都由下面 8 条规则直接算出。侧栏「设置」下方是「关于」页面，可一键打开 8 条口径说明，口径内容与本文件保持一致。
+所有数字都由下面 8 条规则直接算出。「设置 → 考勤规则」顶部的「计算口径」入口可一键打开 8 条口径说明，口径内容与本文件保持一致。
 
 1. **标准工时**：分时段工时标准优先于默认标准；周末与法定节假日为 0，调休工作日按正常工作日计算。
 2. **实际工时**：实际工时 = 下班 − 上班 − 全部休息时段（午休 + 可选第二休息）− 与请假重叠的时段。同一分钟最多扣一次，按分钟计算。

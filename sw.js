@@ -3,7 +3,7 @@
  * 策略：同源静态资源缓存优先并后台更新；导航请求回退到缓存的 index.html；
  * 绝不拦截本地提醒服务的 /api/* 接口。
  */
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 const CACHE = `attendance-assistant-v${VERSION}`;
 
 const PRECACHE = [
@@ -42,6 +42,8 @@ const PRECACHE = [
   './js/views/about.js',
   './vendor/echarts.min.js',
   './vendor/xlsx.full.min.js',
+  './vendor/html2canvas.min.js',
+  './vendor/jspdf.umd.min.js',
   './vendor/tesseract/tesseract.min.js',
   './vendor/tesseract/worker.min.js',
   './vendor/tesseract/tesseract-core-simd-lstm.wasm.js',

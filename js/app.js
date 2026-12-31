@@ -90,11 +90,9 @@ function rebuildDerived() {
 }
 
 function resolvedTheme() {
-  const th = state.settings?.theme || 'system';
-  if (th === 'system') {
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }
-  return th === 'dark' ? 'dark' : 'light';
+  /* 主题固定为浅色 / 深色两档：桌面 WebView 对系统深浅色的实时同步不稳定，
+     已移除「跟随系统」，避免手机与桌面表现不一致 */
+  return state.settings?.theme === 'dark' ? 'dark' : 'light';
 }
 
 function applyTheme() {
@@ -230,6 +228,7 @@ const ctx = {
   get recordsByDate() { return state.recordsByDate; },
   get engine() { return state.engine; },
   get locale() { return state.locale; },
+  get route() { return state.route; },
   get ui() { return state.ui; },
   get runtime() { return state.runtime; },
   get defaultWorkSettings() { return DEFAULT_WORK; },
@@ -654,21 +653,6 @@ function bindShell() {
     const key = document.getElementById('timer-pill').dataset.timerKey;
     if (key) toggleTimerQuick(key);
   });
-  /* 快捷操作：上下班提醒 → 工具页定位对应卡片 */
-  document.querySelectorAll('[data-tool-jump]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const tool = btn.getAttribute('data-tool-jump');
-      closeSidebar();
-      if (location.hash !== '#/tools') ctx.navigate('#/tools');
-      requestAnimationFrame(() => setTimeout(() => {
-        const card = document.querySelector(`.tool-card[data-tool="${tool}"]`);
-        if (!card) return;
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        card.classList.add('tool-flash');
-        setTimeout(() => card.classList.remove('tool-flash'), 1400);
-      }, 80));
-    });
-  });
   els.quickAdd.addEventListener('click', () => {
     closeSidebar();
     const today = todayStr(ctx.now());
@@ -726,15 +710,6 @@ function bindWindow() {
   };
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
-
-  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  if (mq && mq.addEventListener) {
-    mq.addEventListener('change', () => {
-      if (state.settings?.theme !== 'system') return;
-      applyTheme();
-      if (state.route.name === 'analytics') renderView({ keepScroll: true });
-    });
-  }
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && els.sidebar.classList.contains('open')) closeSidebar();
