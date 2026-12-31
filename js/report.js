@@ -9,7 +9,7 @@ import {
   statusLabel, leaveTypeLabel, leaveModeLabel, holidayName,
 } from './i18n.js';
 import { monthRange, todayStr } from './calc.js';
-import { escapeHtml, toast } from './ui.js';
+import { escapeHtml, toast, confirmDialog } from './ui.js';
 import { APP_VERSION } from './defaults.js';
 
 /* --------------------------- PDF 导出（本地依赖懒加载） --------------------------- */
@@ -56,8 +56,8 @@ function sealSvg(locale) {
 }
 
 /**
- * 一键导出 PDF：html2canvas 截取报表 DOM → jsPDF 按 A4 分页写入并直接下载。
- * 不经过系统打印对话框；导出期间临时切到浅色桌面版式（html.pdf-export），
+ * 一键导出 PDF：把报表克隆到离屏舞台（固定 920px 浅色版式）→ html2canvas 截取 → jsPDF 按 A4 分页写入并直接下载。
+ * 不经过系统打印对话框；离屏渲染不触碰可见页面，导出期间页面不会收缩或闪动。
  * 分页时尽量落在表格行 / 区块边界，避免把一行拆到两页。
  */
 async function exportReportPdf({ pageEl, name, monthKey, now }) {
@@ -67,19 +67,25 @@ async function exportReportPdf({ pageEl, name, monthKey, now }) {
   const JsPDF = window.jspdf && window.jspdf.jsPDF;
   if (!html2canvas || !JsPDF) throw new Error('pdf libs unavailable');
 
-  const root = document.documentElement;
-  const prevTheme = root.dataset.theme;
-  root.dataset.theme = 'light';
-  root.classList.add('pdf-export');
+  /* 离屏舞台：克隆当前报表节点，用 .pdf-stage 固定浅色桌面版式；
+     可见页面（可能深色 / 窄屏）全程不受影响，不会闪动 */
+  const stage = document.createElement('div');
+  stage.className = 'pdf-stage';
+  stage.setAttribute('aria-hidden', 'true');
+  const clone = pageEl.cloneNode(true);
+  clone.removeAttribute('data-report-page');
+  stage.appendChild(clone);
+  document.body.appendChild(stage);
+
   let canvas;
   let relBreaks = [];
   let pageWidth = 0;
   try {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const pageRect = pageEl.getBoundingClientRect();
+    const pageRect = clone.getBoundingClientRect();
     pageWidth = pageRect.width;
     const seen = new Set();
-    for (const el of pageEl.querySelectorAll('.report-head, .report-section, .report-table tbody tr, .report-foot')) {
+    for (const el of clone.querySelectorAll('.report-head, .report-section, .report-table tbody tr, .report-foot')) {
       const r = el.getBoundingClientRect();
       for (const v of [r.top - pageRect.top, r.bottom - pageRect.top]) {
         const key = Math.round(v);
@@ -87,15 +93,14 @@ async function exportReportPdf({ pageEl, name, monthKey, now }) {
       }
     }
     relBreaks.sort((a, b) => a - b);
-    canvas = await html2canvas(pageEl, {
+    canvas = await html2canvas(clone, {
       scale: 2,
       backgroundColor: '#ffffff',
       logging: false,
       useCORS: true,
     });
   } finally {
-    root.classList.remove('pdf-export');
-    if (prevTheme) root.dataset.theme = prevTheme;
+    stage.remove();
   }
 
   const pdf = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
@@ -159,10 +164,12 @@ function parseMonthParam(sub) {
   return { year, monthIndex, label: `${m[1]}-${m[2]}` };
 }
 
-/** 来源标记：?from=settings → 返回设置（数据与备份），否则返回首页 */
+/** 来源标记：?from=settings → 返回设置（数据与备份）；?from=records → 返回考勤；否则返回首页 */
 function parseFromParam(sub) {
   const q = String(sub || '').split('?')[1] || '';
-  return /(?:^|&)from=settings(?:&|$)/.test(q) ? 'settings' : 'dashboard';
+  if (/(?:^|&)from=settings(?:&|$)/.test(q)) return 'settings';
+  if (/(?:^|&)from=records(?:&|$)/.test(q)) return 'records';
+  return 'dashboard';
 }
 
 function shiftMonth({ year, monthIndex }, delta) {
@@ -279,7 +286,7 @@ export function renderReport(ctx) {
       <td class="mono">${escapeHtml(otText)}</td>
       <td class="mono">${escapeHtml(lateText)}</td>
       <td class="mono">${escapeHtml(earlyText)}</td>
-      <td>${escapeHtml(status)}</td>
+      <td class="rep-status">${escapeHtml(status)}</td>
       <td class="report-note">${escapeHtml(noteFor(rec, c))}</td>
     </tr>`;
   }).join('');
@@ -296,7 +303,7 @@ export function renderReport(ctx) {
   view.innerHTML = `
     <div class="view view-report">
       <div class="report-toolbar">
-        <button type="button" class="btn btn-ghost btn-sm" data-report-back>${icon('chevronLeft', 15)} ${from === 'settings' ? t('report.backSettings') : t('report.back')}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-report-back>${icon('chevronLeft', 15)} ${from === 'settings' ? t('report.backSettings') : from === 'records' ? t('report.backRecords') : t('report.back')}</button>
         <div class="report-month-nav">
           <button type="button" class="icon-btn" data-report-month="${prev}" aria-label="${t('cal.prev')}">${icon('chevronLeft', 17)}</button>
           <span class="report-month-label">${escapeHtml(monthTitle)}</span>
@@ -346,8 +353,8 @@ export function renderReport(ctx) {
             <p>${escapeHtml(t('report.footnote'))}</p>
             <p class="report-foot-meta">${escapeHtml(t('app.name'))} · v${APP_VERSION} · ${escapeHtml(generatedAt)}</p>
           </div>
-          <div class="report-seal" role="img" aria-label="${escapeHtml(t('report.sealAria'))}">${sealSvg(ctx.locale)}</div>
         </footer>
+        <div class="report-seal" role="img" aria-label="${escapeHtml(t('report.sealAria'))}">${sealSvg(ctx.locale)}</div>
       </article>
     </div>`;
 
@@ -355,7 +362,9 @@ export function renderReport(ctx) {
     const target = e.target.closest('button, [data-report-month]');
     if (!target) return;
     if (target.hasAttribute('data-report-back')) {
-      ctx.navigate(from === 'settings' ? '#/settings/data' : '#/dashboard');
+      if (from === 'settings') ctx.navigate('#/settings/data');
+      else if (from === 'records') ctx.navigate('#/records');
+      else ctx.navigate('#/dashboard');
       return;
     }
     if (target.hasAttribute('data-report-print')) {
@@ -367,19 +376,28 @@ export function renderReport(ctx) {
       if (target.disabled) return;
       const pageEl = view.querySelector('[data-report-page]');
       if (!pageEl) return;
-      target.disabled = true;
-      toast(t('report.pdfGenerating'), 'info');
-      exportReportPdf({ pageEl, name, monthKey: month.label, now })
-        .then(() => toast(t('report.pdfDone'), 'success'))
-        .catch((err) => {
-          console.error('[report] pdf export failed', err);
-          toast(t('report.pdfFailed'), 'error');
-        })
-        .finally(() => { target.disabled = false; });
+      confirmDialog({
+        title: t('report.pdfConfirmTitle'),
+        message: escapeHtml(t('report.pdfConfirmBody')),
+        confirmText: t('report.pdfConfirmOk'),
+        iconName: 'file',
+        onConfirm: () => {
+          if (target.disabled) return;
+          target.disabled = true;
+          toast(t('report.pdfGenerating'), 'info');
+          exportReportPdf({ pageEl, name, monthKey: month.label, now })
+            .then(() => toast(t('report.pdfDone'), 'success'))
+            .catch((err) => {
+              console.error('[report] pdf export failed', err);
+              toast(t('report.pdfFailed'), 'error');
+            })
+            .finally(() => { target.disabled = false; });
+        },
+      });
       return;
     }
     const m = target.dataset.reportMonth;
-    if (m) ctx.navigate(`#/report/${m}${from === 'settings' ? '?from=settings' : ''}`);
+    if (m) ctx.navigate(`#/report/${m}${from === 'settings' ? '?from=settings' : from === 'records' ? '?from=records' : ''}`);
   };
 
   return () => { view.onclick = null; };

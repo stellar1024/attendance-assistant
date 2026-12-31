@@ -16,8 +16,8 @@ const FEATURES = {
     { icon: 'scan', title: '截图识别', desc: '浏览器本地 OCR 识别打卡截图，自动提取日期与上下班时间；同一天分两行的记录自动合并为一行，识别结果可逐条修正或一键核对无误，截图不外传' },
     { icon: 'upload', title: '表格导入', desc: '支持 CSV / Excel 考勤表与逐条打卡流水，列映射自动识别并记忆；日期时间同列、上下班同列都能解析，导入前可预览并一键核对' },
     { icon: 'shieldCheck', title: '规则化考勤', desc: '迟到、早退、加班、请假全自动判定，支持弹性到岗、双段休息与分时段标准；加班按工作日 / 休息日 / 法定节假日三档配置是否计入总工时与计薪倍率（义务加班 0 倍）' },
-    { icon: 'chart', title: '统计与月度工时单', desc: '工时趋势、状态分布、请假构成、异常天数多维呈现，日历与表格双视图切换；月度工时单可打印或一键导出 PDF，文件名自带姓名、月份与生成时间，页脚附电子印章' },
-    { icon: 'timer', title: '效率工具', desc: '番茄钟、倒计时与上下班提醒常驻运行，侧栏与工具页共享计时状态；配合桌面安装包可送达系统通知，收工前还能一键锁屏保护隐私' },
+    { icon: 'chart', title: '统计与月度工时单', desc: '工时趋势、状态分布、请假构成、异常天数多维呈现，日历与表格双视图切换；月度工时单可打印或一键导出 PDF（导出前先确认），文件名自带姓名、月份与生成时间，电子印章自然盖于数据之上' },
+    { icon: 'timer', title: '效率工具', desc: '番茄钟、倒计时与上下班提醒常驻运行，侧栏与工具页共享计时状态、一键切换；侧栏快捷操作支持拖拽排序，配合桌面安装包可送达系统通知，收工前还能一键锁屏保护隐私' },
     { icon: 'monitor', title: '桌面端与安装', desc: '可一键安装为 PWA 离线使用，也提供 macOS / Windows 桌面安装包（浅色高清图标、应用名随系统适配），双击即用' },
     { icon: 'database', title: '数据安全', desc: '数据只保存在本机浏览器（IndexedDB），支持 JSON 备份导出、本地自动快照与误操作回滚，换设备迁移也从容' },
     { icon: 'cloudOff', title: '离线可用', desc: 'PWA 安装后离线可用，无需账号、无上传、无跟踪，断网也能打卡补录、导入表格与查看统计' },
@@ -26,8 +26,8 @@ const FEATURES = {
     { icon: 'scan', title: 'Screenshot OCR', desc: 'On-device OCR reads punch screenshots, extracts dates and clock times, merges same-day rows split across two lines, and lets you fix rows one by one or mark them all verified at once — images never leave your browser.' },
     { icon: 'upload', title: 'Table import', desc: 'CSV / Excel timesheets and punch logs with auto-detected, remembered column mapping; single-column in/out times and combined date-time cells parse cleanly, with preview and one-click verification before import.' },
     { icon: 'shieldCheck', title: 'Rule-based attendance', desc: 'Late arrivals, early leaves, overtime and leave are detected automatically, with flexible hours, dual breaks and period standards. Overtime is configurable per workday / rest day / holiday — whether it counts in totals and its pay rate (0x for voluntary overtime).' },
-    { icon: 'chart', title: 'Analytics & timesheet', desc: 'Hours trends, status mix, leave breakdown and irregular days across calendar and table views. The monthly timesheet prints or exports straight to PDF, with name, month and timestamp in the filename and an electronic seal in the footer.' },
-    { icon: 'timer', title: 'Focus tools', desc: 'Pomodoro, countdown and clock-in/out reminders keep running, shared between sidebar and Tools; the desktop app delivers system notifications, and one-click lock protects your screen.' },
+    { icon: 'chart', title: 'Analytics & timesheet', desc: 'Hours trends, status mix, leave breakdown and irregular days across calendar and table views. The monthly timesheet prints or exports straight to PDF (with a confirmation first), with name, month and timestamp in the filename and an electronic seal stamped naturally over the data.' },
+    { icon: 'timer', title: 'Focus tools', desc: 'Pomodoro, countdown and clock-in/out reminders keep running, shared between sidebar and Tools with one-click switching; sidebar quick actions can be drag-reordered. The desktop app delivers system notifications, and one-click lock protects your screen.' },
     { icon: 'monitor', title: 'Desktop & install', desc: 'Install as an offline-ready PWA, or grab the macOS / Windows desktop installers (light high-res icon, system-adapted app name) — double-click to run.' },
     { icon: 'database', title: 'Data safety', desc: 'Everything stays in your local browser (IndexedDB), with JSON backup export, automatic snapshots and rollback so mistakes are always recoverable.' },
     { icon: 'cloudOff', title: 'Works offline', desc: 'An installable PWA that works fully offline — no account, no upload, no tracking. Punch, backfill, import and analyze even without a connection.' },
@@ -40,7 +40,7 @@ const HELP = {
     { q: '如何批量导入考勤表？', a: '侧栏「快捷操作 → 表格导入」或考勤页的「表格导入」按钮，支持 CSV / Excel；上下班时间写在同一列（如 09:00-18:00）也能自动识别，预览确认无误后点「一键核对无误」再提交即可。' },
     { q: '截图识别不准确怎么办？', a: '识别结果可在确认页逐条修正，也可以直接手动补录、或编辑任意一天的记录，右侧计算明细会实时更新；同一天上下班分两行显示的截图会自动合并成一行，确认页还能「一键核对无误」批量确认。' },
     { q: '加班怎么算？义务加班、周末双倍、节假日三倍在哪里设置？', a: '在「设置 → 考勤规则 → 加班口径」：工作日 / 休息日 / 法定节假日三档各自可设是否计入总工时与计薪倍率（0 = 义务加班不计薪，1 / 1.5 / 2 / 3 倍可选）。工作日加班默认开启义务加班（计入总工时、0 倍计薪），月度工时单会同步展示计薪工时。' },
-    { q: '月度工时单怎么导出 PDF？电子印章是什么？', a: '进入月度工时单点「存为 PDF」会直接生成并下载文件，不经过系统打印对话框；文件名默认包含姓名、月份与生成时间（如 月度工时单-张三-2026-12-20261231-1435.pdf）。页脚右侧的电子印章仅作本地生成的标记，不涉及任何联网签名。' },
+    { q: '月度工时单怎么导出 PDF？电子印章是什么？', a: '进入月度工时单点「存为 PDF」，确认后直接生成并下载文件，不经过系统打印对话框，生成过程不会闪动页面；文件名默认包含姓名、月份与生成时间（如 月度工时单-张三-2026-12-20261231-1435.pdf）。电子印章以半透明方式盖在工时单数据上，仅作本地生成的标记，不涉及任何联网签名。考勤记录页与侧栏快捷操作都提供「导出工时单」入口。' },
     { q: '提醒通知 / 一键锁屏怎么用？', a: '在「设置 → 通知服务」下载桌面启动器并保持运行，或直接使用桌面安装包（已内置提醒调度）：提醒会由系统通知送达，一键锁屏还能直接锁定电脑屏幕；侧栏快捷操作保留一键锁屏入口。' },
     { q: '换设备或重装浏览器后数据会丢吗？', a: '数据只保存在本机，会的。请先在「数据与备份」导出 JSON，再到新设备导入；误操作也可以用自动快照回滚。' },
     { q: '如何安装到手机或电脑？发给别人怎么用？', a: '本页「安装到设备」卡片：Chrome / Edge 可一键安装，iPhone 用 Safari「分享 → 添加到主屏幕」；直接把链接发给同事也能即开即用，macOS / Windows 桌面安装包可在 GitHub Releases 下载。' },
@@ -50,7 +50,7 @@ const HELP = {
     { q: 'How do I import attendance in bulk?', a: 'Use "Table import" in the sidebar quick actions or on the Attendance page (CSV / Excel). Clock-in and clock-out times in a single column (e.g. 09:00-18:00) are recognized too; review the preview, hit "Mark all as verified", then submit.' },
     { q: 'What if OCR recognition is inaccurate?', a: 'Fix any row on the review screen, or just add/edit a record manually — the calculation panel updates in real time. Same-day in/out rows split across two lines merge into one automatically, and "Mark all as verified" confirms them in bulk.' },
     { q: 'How is overtime calculated? Where do I set unpaid overtime, 2x weekends and 3x holidays?', a: 'Go to Settings → Work rules → Overtime policy: workday / rest day / public holiday each has its own "count in total hours" switch and pay rate (0 = voluntary overtime, unpaid; 1 / 1.5 / 2 / 3x available). Workday overtime defaults to voluntary mode (counted, 0x); paid hours are shown on the monthly timesheet.' },
-    { q: 'How do I export the monthly timesheet as PDF? What is the electronic seal?', a: 'Open the monthly timesheet and click "Save as PDF" — a PDF is generated and downloaded directly, without the system print dialog. The filename includes name, month and timestamp (e.g. Timesheet-Alex-2026-12-20261231-1435.pdf). The subtle seal in the footer simply marks a locally generated document; it is not a network signature.' },
+    { q: 'How do I export the monthly timesheet as PDF? What is the electronic seal?', a: 'Open the monthly timesheet and click "Save as PDF" — confirm, and the PDF is generated and downloaded directly without the system print dialog, with no page flicker during generation. The filename includes name, month and timestamp (e.g. Timesheet-Alex-2026-12-20261231-1435.pdf). The semi-transparent seal is stamped over the timesheet data and simply marks a locally generated document; it is not a network signature. Both the Attendance page and the sidebar quick actions offer an "Export timesheet" entry.' },
     { q: 'How do reminders and one-click lock work?', a: 'Download the desktop launcher in Settings → Notification service and keep it running, or use the desktop installer (reminder scheduling built in): reminders arrive as system notifications, and one-click lock can lock your computer screen. The sidebar quick actions keep the one-click lock button.' },
     { q: 'Will I lose data when switching devices or reinstalling?', a: 'Data is local, so yes — export a JSON backup in Data & backup first, then import it on the new device. Automatic snapshots also let you roll back mistakes.' },
     { q: 'How do I install it on my phone or computer? How do I share it?', a: 'Use the "Install to device" card on this page: one-click install in Chrome / Edge, or Safari "Share → Add to Home Screen" on iPhone. Just send the link to colleagues — it works instantly in the browser; macOS / Windows desktop installers are on GitHub Releases.' },
@@ -95,6 +95,7 @@ const INSTALL = {
 
 const CHANGELOG = {
   zh: [
+    { v: '1.19.0', date: '2026-12', items: ['快捷链接与侧栏快捷操作均支持拖拽排序：拖动左侧 / 右侧手柄即可调整顺序，顺序即改即存并同步到侧栏快捷入口', '快捷操作新增「导出工时单」入口，考勤记录页同步增加「导出工时单」按钮，一键直达月度工时单', '设置页标签栏吸顶固定：页面滚动到底部时标签仍停留在顶部，可随时切换', '关于页版本升级记录改为纵向时间轴：左侧竖线与节点串联各版本，版本脉络更清晰', '月度工时单：电子印章放大为半透明盖印（自然盖在数据上、局部裁切不显突兀）；点击「存为 PDF」先弹出确认框，导出改用离屏克隆渲染，页面不再收缩闪动；状态列固定不换行', '倒计时 / 番茄钟在侧栏来回切换一次点击即可生效（无需先暂停再恢复）', '请假时段自定义时，自绘时间选择浮层与时间输入框等宽'] },
     { v: '1.18.0', date: '2026-12', items: ['加班口径：工作日加班开关默认开启（计入总工时、义务加班 0 倍计薪），旧版本保存的设置升级后自动开启一次', '场景模板新增 4 套：早八晚五半（午休 1.5h）、九点弹性（9:30 前不算迟到）、朝九晚六半、十点弹性（10:30 前不算迟到）', '月度工时单：新增电子印章；「存为 PDF」一步生成并直接下载，不再经过打印对话框；文件名默认带姓名、月份与生成时间', '主题只保留浅色 / 深色两档，移除「跟随系统」（桌面端 WebView 与手机端表现不一致）', '桌面安装包：改用浅色系高清图标（1024 逐尺寸重绘），应用名称按系统适配（macOS 显示中文名，Windows 保留英文名）', '侧栏快捷操作移除「上下班提醒」入口（工具页仍保留提醒卡片）', '编辑考勤弹窗固定宽度：自动 / 工作日 / 休息日 / 请假四种日期类型宽度一致，时间选择浮层完整显示', '关于页版本升级记录拆分为独立页面；产品特性与使用帮助整体补充至最新功能'] },
     { v: '1.17.0', date: '2026-12', items: ['桌面安装包文件名带上版本号（如 AttendanceAssistant-1.17.0-macOS-universal.dmg），下载时一眼识别', '考勤规则默认启用第二个休息时段，并默认启用「休息结束后上班计入加班」', '工作日加班默认开启义务加班（计入总工时、不计薪）', '截图识别：同一天分两行的上下班时间（日期与时刻同列）合并为一行，既有上班也有下班', '截图识别与表格导入新增「一键核对无误」批量确认；识别结果滚动时顶部操作栏吸顶常驻', '时间录入改为「时 / 分」下拉浮层直接选点，桌面打包版本无需键入数字即可填时间'] },
     { v: '1.16.0', date: '2026-12', items: ['表格导入：原始数据预览的日期 / 时间显示为可读格式，不再呈现 Excel 序列号数字', '表格导入：同日两行、日期与时刻合并一列（含 Excel 日期时间单元格）的打卡流水可正确识别并按最早 / 最晚配对', '桌面安装包：图标逐尺寸精绘更清晰（含 Retina 1024），应用名称跟随界面语言切换', '桌面安装包内置系统通知与提醒调度（无需再安装本机服务），设置页通知服务展示「已集成」状态', '通知服务页移除底部名称 / 版本 / GitHub 入口；快捷操作按钮风格统一；节假日调休列表手机端改为整页滚动不再卡住', '关于页安装卡两子卡片提示补齐且单行展示；全量排查界面国际化（含辅助功能标签）'] },
@@ -117,6 +118,7 @@ const CHANGELOG = {
     { v: '1.0.0', date: '2026-11', items: ['首个版本：打卡、OCR 识别、规则化考勤、统计与效率工具'] },
   ],
   en: [
+    { v: '1.19.0', date: 'Dec 2026', items: ['Quick links and sidebar quick actions can now be drag-reordered — grab the handle, drop, and the new order is saved and synced to the sidebar', 'New "Export timesheet" entry in sidebar quick actions and on the Attendance page, jumping straight to the monthly timesheet', 'Settings tab bar is now sticky: it stays pinned at the top while scrolling so you can switch tabs anytime', 'About page changelog redesigned as a vertical timeline with a rail and nodes linking each release', 'Monthly timesheet: larger semi-transparent electronic seal stamped naturally over the data (partially clipped for a realistic look); "Save as PDF" now asks for confirmation first, renders off-screen so the page no longer flickers, and the status column no longer wraps', 'Sidebar Countdown / Pomodoro switch with a single click instead of needing two', 'Custom leave segments: the time picker panel now matches the width of its time input'] },
     { v: '1.18.0', date: 'Dec 2026', items: ['Overtime policy: workday overtime is now enabled by default (counted in total hours, voluntary 0x pay); settings saved by older versions switch on once on upgrade', 'Four new scene templates: Early 8–5:30 (1.5h lunch), 9am flex (not late before 9:30), 9 to 6:30, and 10am flex (not late before 10:30)', 'Monthly timesheet: new electronic seal; "Save as PDF" now generates and downloads the PDF directly without the print dialog, with name, month and timestamp in the filename', 'Theme now offers light / dark only — "Follow system" removed because desktop WebViews and phones behaved inconsistently', 'Desktop installers: light high-resolution icon (redrawn per size incl. 1024 Retina) and system-adapted app name (Chinese on macOS, ASCII on Windows)', 'Removed the clock-in/out reminders entry from sidebar quick actions (the reminders card stays in Tools)', 'Record editor dialog now uses a fixed width for all day types (auto / work / rest / leave) so the time picker panel always fits', 'About page changelog moved to its own page; features and help content expanded to cover the latest tools'] },
     { v: '1.17.0', date: 'Dec 2026', items: ['Desktop installers now include the version in the filename (e.g. AttendanceAssistant-1.17.0-macOS-universal.dmg) — easy to tell downloads apart', 'Work rules enable the second break window by default, together with "work after the break counts as overtime"', 'Workday overtime defaults to unpaid/voluntary mode (counted in total hours, no pay)', 'Screenshot OCR: same-day clock-in/clock-out split across two rows (date and time in one column) now merge into a single row with both times', 'Screenshot OCR and table import gain a one-click "Mark all as verified" batch action; the top toolbar stays pinned while scrolling long result lists', 'Time entry now uses an hour/minute dropdown panel — pick times by tapping instead of typing digits, including in the desktop app'] },
     { v: '1.16.0', date: 'Dec 2026', items: ['Table import: raw data preview now shows readable dates/times instead of Excel serial numbers', 'Table import: punch-log rows with date+time in one column (including Excel datetime cells) are detected and paired earliest/latest per day', 'Desktop installers: sharper icons rendered per size (incl. Retina 1024); app name follows the interface language', 'Desktop app ships with built-in system notifications and reminder scheduling (no separate local service); Settings → Notification shows the integrated status', 'Notification page no longer shows the footer name/version/GitHub link; quick-action buttons unified; holiday/makeup list scrolls with the page on mobile instead of trapping gestures', 'Install card sub-cards show both hints on one line; full i18n sweep including accessibility labels'] },
@@ -162,11 +164,11 @@ export function renderAbout(ctx) {
       </div>
     </div>`).join('');
 
-  // 双列纵向流：先读完左列再右列（grid-auto-flow: column），行数按条目数均分
+  // 最近版本：纵向时间轴（竖线 + 节点串联），完整记录见独立页
   const recentVersions = CHANGELOG[locale].slice(0, 3);
-  const changelogRows = Math.ceil(recentVersions.length / 2);
-  const changelogHtml = recentVersions.map((c, i) => `
-    <div class="changelog-item${i === 0 || i === changelogRows ? ' no-line' : ''}">
+  const changelogHtml = recentVersions.map((c) => `
+    <div class="changelog-item">
+      <span class="changelog-node" aria-hidden="true"></span>
       <div class="changelog-head">
         <span class="changelog-version">v${escapeHtml(c.v)}</span>
         <span class="changelog-date">${escapeHtml(c.date)}</span>
@@ -275,7 +277,7 @@ export function renderAbout(ctx) {
           <h2 class="sc-title">${escapeHtml(t('about.changelogTitle'))}</h2>
           <p class="sc-sub">${escapeHtml(t('about.changelogSub'))}</p>
         </div>
-        <div class="changelog" style="grid-template-rows: repeat(${changelogRows}, auto);">${changelogHtml}</div>
+        <div class="changelog">${changelogHtml}</div>
         <div class="changelog-more">
           <a class="btn btn-soft btn-sm" href="#/about/changelog">${icon('list', 15)} ${escapeHtml(t('about.changelogViewAll', { n: CHANGELOG[locale].length }))}</a>
         </div>
@@ -316,8 +318,9 @@ function renderChangelogPage(ctx) {
   const locale = ctx.locale === 'en' ? 'en' : 'zh';
   const list = CHANGELOG[locale];
   const releasesUrl = `${REPO_URL}/releases`;
-  const itemsHtml = list.map((c, i) => `
-    <div class="changelog-item${i === 0 ? ' no-line' : ''}">
+  const itemsHtml = list.map((c) => `
+    <div class="changelog-item">
+      <span class="changelog-node" aria-hidden="true"></span>
       <div class="changelog-head">
         <span class="changelog-version">v${escapeHtml(c.v)}</span>
         <span class="changelog-date">${escapeHtml(c.date)}</span>

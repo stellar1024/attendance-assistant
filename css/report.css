@@ -10,6 +10,7 @@
 .report-month-label { min-width: 110px; text-align: center; font-size: 15px; font-weight: 700; color: var(--ink); }
 
 .report-page {
+  position: relative; overflow: hidden;
   background: var(--card); border: 1px solid var(--line); border-radius: 18px;
   padding: 26px 28px 22px; box-shadow: var(--shadow-md);
 }
@@ -61,6 +62,7 @@
 .report-table tbody tr:last-child td { border-bottom: 0; }
 .report-table .mono, .report-table .nowrap { white-space: nowrap; }
 .report-table .mono { font-variant-numeric: tabular-nums; }
+.report-table .rep-status { white-space: nowrap; }
 .report-note { min-width: 120px; color: var(--ink-2); }
 
 .report-foot {
@@ -69,10 +71,10 @@
 }
 .report-foot-text { min-width: 0; }
 .report-foot-meta { margin-top: 3px; }
-/* 电子印章：低调的圆形章，落在页脚右侧，略微倾斜 */
+/* 电子印章：放大后自然盖在数据右下角（半透明、局部裁切、略微倾斜），不抢数据可读性 */
 .report-seal {
-  flex: none; width: 86px; margin: -8px 4px -2px 0;
-  color: #c0453b; opacity: 0.58; transform: rotate(-7deg);
+  position: absolute; right: -34px; bottom: -22px; width: 176px; z-index: 2;
+  color: #b83a30; opacity: 0.32; transform: rotate(-12deg);
   pointer-events: none; user-select: none;
 }
 .report-seal svg { display: block; width: 100%; height: auto; }
@@ -97,26 +99,34 @@
   .report-toolbar { gap: 8px; }
   .report-month-label { min-width: 88px; font-size: 14px; }
   .report-foot { gap: 10px; }
-  .report-seal { width: 68px; margin: -4px 0 0; }
+  .report-seal { width: 126px; right: -24px; bottom: -16px; opacity: 0.28; }
 }
 
-/* ------------------------------ 导出 PDF 成像模式 ------------------------------
-   导出期间临时给 <html> 加 .pdf-export：固定浅色 + 桌面版式宽度，
-   保证手机端 / 深色主题下生成的 PDF 也是白底、完整列的 A4 版式。 */
-html.pdf-export, html.pdf-export body { background: #ffffff; }
-html.pdf-export * { transition: none !important; animation: none !important; }
-html.pdf-export .report-page {
+/* ------------------------------ 导出 PDF 离屏成像舞台 ------------------------------
+   导出时把报表克隆进 .pdf-stage（固定在视口外，不参与可见布局）：
+   固定浅色变量 + 920px 桌面版式，保证手机端 / 深色主题下生成的 PDF 也是白底、完整列的 A4 版式，
+   同时可见页面完全不动，不会收缩或闪动。 */
+.pdf-stage {
+  position: fixed; left: -12000px; top: 0; width: 920px; z-index: -1;
+  background: #ffffff; color: #16181c; pointer-events: none;
+  --card: #ffffff; --card-2: #f7f7f8; --card-3: #f0f0f2;
+  --line: #d9d9de; --ink: #16181c; --ink-2: #4b4f56; --ink-3: #71767f;
+  --shadow-md: none; --shadow-sm: none;
+}
+.pdf-stage .report-page {
   width: 920px; max-width: none; padding: 30px 32px 24px;
   border: 0; border-radius: 0; box-shadow: none;
   background: #ffffff; color: #16181c;
 }
-html.pdf-export .report-head { flex-direction: row; }
-html.pdf-export .report-meta { text-align: right; }
-html.pdf-export .report-rules { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-html.pdf-export .report-sums { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-html.pdf-export .report-table-wrap { overflow: visible; }
-html.pdf-export .report-table { font-size: 12px; }
-html.pdf-export .report-table th { position: static; }
+.pdf-stage .report-head { flex-direction: row; }
+.pdf-stage .report-meta { text-align: right; }
+.pdf-stage .report-rules { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pdf-stage .report-sums { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.pdf-stage .report-table-wrap { overflow: visible; }
+.pdf-stage .report-table { font-size: 12px; }
+.pdf-stage .report-table th, .pdf-stage .report-table td { padding: 7px 6px; }
+.pdf-stage .report-table th { position: static; }
+.pdf-stage .report-note { min-width: 90px; }
 
 /* ------------------------------ 打印 / 存 PDF ------------------------------ */
 @media print {
@@ -140,7 +150,7 @@ html.pdf-export .report-table th { position: static; }
 
   .report-page {
     border: 0; border-radius: 0; padding: 0; box-shadow: none;
-    background: #fff; color: #16181c;
+    background: #fff; color: #16181c; overflow: visible;
     print-color-adjust: exact; -webkit-print-color-adjust: exact;
   }
 
@@ -150,5 +160,5 @@ html.pdf-export .report-table th { position: static; }
   .report-table thead { display: table-header-group; }
   .report-table tr { break-inside: avoid; }
   .report-table th { position: static; }
-  .report-seal { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .report-seal { right: -6mm; bottom: -4mm; width: 150px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

@@ -22,7 +22,7 @@ import {
   typeLabel, dayKindLabel, sourceLabel,
 } from './i18n.js';
 import { createEngine, todayStr, isoWeekday, addDays, timeToMinutes, minutesToTime } from './calc.js';
-import { escapeHtml, openModal, toast, downloadText, qsa } from './ui.js';
+import { escapeHtml, openModal, toast, downloadText, qsa, enableDragSort } from './ui.js';
 import { createDemoData } from './demo.js';
 import * as notify from './notify.js';
 import {
@@ -159,8 +159,57 @@ function renderSidebarLinks() {
   }).join('');
 }
 
+/** 侧栏快捷操作：按设置里的顺序重排按钮（拖拽排序后同步） */
+function applyQuickActionOrder() {
+  const box = document.querySelector('.sidebar-quick');
+  if (!box) return;
+  const order = state.settings?.quickActionOrder || [];
+  const btns = new Map([...box.querySelectorAll('.quick-btn')].map((b) => [b.dataset.quickKey, b]));
+  const frag = document.createDocumentFragment();
+  for (const key of order) {
+    const b = btns.get(key);
+    if (b) { frag.appendChild(b); btns.delete(key); }
+  }
+  for (const b of btns.values()) frag.appendChild(b);
+  box.appendChild(frag);
+  const dragLabel = t('nav.quickDrag');
+  box.querySelectorAll('[data-quick-grip]').forEach((g) => {
+    g.setAttribute('aria-label', dragLabel);
+    g.setAttribute('title', dragLabel);
+  });
+}
+
+/** 快捷操作拖拽排序：按住按钮右侧手柄拖动，顺序保存到设置并同步侧栏 */
+function initQuickActionSort() {
+  const box = document.querySelector('.sidebar-quick');
+  if (!box) return;
+  box.querySelectorAll('.quick-btn').forEach((btn) => {
+    if (btn.querySelector('.quick-grip')) return;
+    const grip = document.createElement('span');
+    grip.className = 'quick-grip';
+    grip.setAttribute('data-quick-grip', '');
+    grip.setAttribute('role', 'button');
+    grip.innerHTML = icon('grip', 14);
+    grip.addEventListener('click', (e) => e.stopPropagation());
+    btn.appendChild(grip);
+  });
+  enableDragSort(box, {
+    itemSelector: '.quick-btn',
+    handleSelector: '[data-quick-grip]',
+    onEnd: async () => {
+      const order = [...box.querySelectorAll('.quick-btn')].map((b) => b.dataset.quickKey).filter(Boolean);
+      const next = clone(state.settings);
+      next.quickActionOrder = order;
+      await ctx.saveSettings(next, { shell: false });
+      applyQuickActionOrder();
+      toast(t('nav.quickOrderSaved'), 'success');
+    },
+  });
+}
+
 function applyShell() {
   if (!state.settings) return;
+  applyQuickActionOrder();
   const logoHtml = brandMark(40, {
     logo: state.settings.logo,
     logoPreset: state.settings.logoPreset,
@@ -659,6 +708,11 @@ function bindShell() {
     openRecordEditor(ctx, { date: today, record: ctx.recordsByDate.get(today) || null, isNew: !ctx.recordsByDate.get(today) });
   });
   els.quickImport.addEventListener('click', () => { closeSidebar(); openImportTableModal(ctx); });
+  els.quickReport?.addEventListener('click', () => {
+    closeSidebar();
+    ctx.navigate(`#/report/${todayStr(ctx.now()).slice(0, 7)}`);
+  });
+  initQuickActionSort();
   els.quickLock?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     if (btn.disabled) return;
@@ -763,8 +817,19 @@ function toggleTimerQuick(key) {
   const rt = state.runtime;
   try { primeAudio(); } catch { /* ignore */ }
   const timer = key === 'pomodoro' ? rt.pomodoro : rt.countdown;
-  if (timer.status === 'running') {
-    if (key === 'pomodoro') pausePomodoro(rt); else pauseCountdown(rt);
+  const active = activeTimerOf(rt);
+  if (active === key) {
+    /* 点击当前激活的计时器：运行中 → 暂停，暂停中 → 继续 */
+    if (timer.status === 'running') {
+      if (key === 'pomodoro') pausePomodoro(rt); else pauseCountdown(rt);
+    } else if (key === 'pomodoro') {
+      startOrResumePomodoro(rt);
+    } else {
+      startOrResumeCountdown(rt);
+    }
+  } else if (timer.status === 'running') {
+    /* 另一个计时器正在运行：一次点击即切换侧栏展示，无需先暂停再恢复 */
+    rt.lastStarted = key;
   } else if (key === 'pomodoro') {
     startOrResumePomodoro(rt);
   } else {
@@ -1224,6 +1289,7 @@ function cacheEls() {
   els.quickOcr = document.getElementById('quick-ocr');
   els.quickAdd = document.getElementById('quick-add');
   els.quickImport = document.getElementById('quick-import');
+  els.quickReport = document.getElementById('quick-report');
   els.quickLock = document.getElementById('quick-lock');
   els.sidebarLinks = document.getElementById('sidebar-links');
   els.sidebarLinksManage = document.getElementById('sidebar-links-manage');

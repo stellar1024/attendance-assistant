@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.18.0';
+export const APP_VERSION = '1.19.0';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -290,6 +290,25 @@ export function defaultQuickLinks() {
   ];
 }
 
+/** 侧栏快捷操作：可拖拽排序，顺序保存在 settings.quickActionOrder */
+export const QUICK_ACTION_IDS = ['ocr', 'add', 'import', 'report', 'lock', 'countdown', 'pomodoro'];
+
+export function defaultQuickActionOrder() {
+  return [...QUICK_ACTION_IDS];
+}
+
+function normalizeQuickActionOrder(input) {
+  if (!Array.isArray(input)) return defaultQuickActionOrder();
+  const seen = [];
+  for (const id of input) {
+    if (QUICK_ACTION_IDS.includes(id) && !seen.includes(id)) seen.push(id);
+  }
+  for (const id of QUICK_ACTION_IDS) {
+    if (!seen.includes(id)) seen.push(id);
+  }
+  return seen;
+}
+
 export function createDefaultSettings() {
   return {
     version: 1,
@@ -305,6 +324,7 @@ export function createDefaultSettings() {
     logoPreset: 'classic',
     recordsPageSize: 10,
     toolOrder: defaultToolOrder(),
+    quickActionOrder: defaultQuickActionOrder(),
     work: {
       start: '08:00',
       end: '17:30',
@@ -411,6 +431,7 @@ export function normalizeSettings(input = {}) {
   const pageSize = Number(merged.recordsPageSize);
   merged.recordsPageSize = RECORD_PAGE_SIZES.includes(pageSize) ? pageSize : 10;
   merged.toolOrder = normalizeToolOrder(merged.toolOrder);
+  merged.quickActionOrder = normalizeQuickActionOrder(merged.quickActionOrder);
   /* 表格导入的列映射记忆：{ date, clockIn, clockOut, leave, note } → 表头文本 */
   merged.importMap = normalizeImportMap(merged.importMap);
   merged.sceneTemplate = SCENE_TEMPLATE_IDS.includes(merged.sceneTemplate) ? merged.sceneTemplate : null;

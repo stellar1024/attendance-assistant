@@ -230,20 +230,46 @@ async def run(url, args, data_dir=None):
           return { bottomGap: Math.round(hero.bottom - q.bottom), leftGap: Math.round(q.left - hero.left), w: Math.round(q.width) };
         }""")
         c.ok(0 <= hero_pin['bottomGap'] <= 30 and 0 <= hero_pin['leftGap'] <= 36, '识别截图 / 补录记录 / 表格导入固定在 hero 卡片左下角', hero_pin)
-        # 侧栏快捷操作含表格导入、一键锁屏与倒计时 / 番茄钟（6 项，已移除上下班提醒入口）
+        # 侧栏快捷操作含表格导入、导出工时单、一键锁屏与倒计时 / 番茄钟（7 项，已移除上下班提醒入口）
         quick_items = await page.evaluate("[...document.querySelectorAll('.sidebar-quick .quick-btn')].map(e => e.textContent.trim())")
-        c.eq(len(quick_items), 6, '侧栏快捷操作含 6 项', quick_items)
+        c.eq(len(quick_items), 7, '侧栏快捷操作含 7 项', quick_items)
         c.ok('表格导入' in quick_items, '侧栏快捷操作含「表格导入」', quick_items)
+        c.ok('导出工时单' in quick_items, '侧栏快捷操作含「导出工时单」', quick_items)
         c.ok('一键锁屏' in quick_items, '侧栏快捷操作含「一键锁屏」', quick_items)
         c.ok('倒计时' in quick_items, '侧栏快捷操作含「倒计时」', quick_items)
         c.ok('番茄钟' in quick_items, '侧栏快捷操作含「番茄钟」', quick_items)
         c.ok('上下班提醒' not in quick_items, '侧栏快捷操作不再包含「上下班提醒」入口', quick_items)
-        # 快捷按钮风格统一：所有图标徽章同底同色
+        c.eq(await page.locator('.sidebar-quick .quick-btn .quick-grip').count(), 7, '快捷操作每个按钮都带拖拽手柄')
+        # 快捷操作拖拽排序：按住手柄把「截图识别」拖到末尾，顺序写入设置并同步 DOM
+        gbox = await page.locator('#quick-ocr .quick-grip').bounding_box()
+        lbox = await page.locator('#quick-pomodoro').bounding_box()
+        await page.mouse.move(gbox['x'] + gbox['width'] / 2, gbox['y'] + gbox['height'] / 2)
+        await page.mouse.down()
+        await page.mouse.move(gbox['x'] + gbox['width'] / 2, lbox['y'] + lbox['height'] - 2, steps=14)
+        await page.mouse.up()
+        await page.wait_for_timeout(400)
+        quick_order = await page.evaluate("[...document.querySelectorAll('.sidebar-quick .quick-btn')].map(e => e.dataset.quickKey)")
+        c.ok(quick_order[0] == 'add' and quick_order[-1] == 'ocr', '快捷操作支持拖拽排序（按住手柄调整顺序）', quick_order)
+        saved_order = await page.evaluate('window.__attendance.settings.quickActionOrder')
+        c.ok(saved_order == quick_order, '快捷操作排序顺序同步保存到设置', saved_order)
+        # 拖回原位，保持后续测试顺序稳定
+        gbox2 = await page.locator('#quick-ocr .quick-grip').bounding_box()
+        fbox = await page.locator('#quick-add').bounding_box()
+        await page.mouse.move(gbox2['x'] + gbox2['width'] / 2, gbox2['y'] + gbox2['height'] / 2)
+        await page.mouse.down()
+        await page.mouse.move(gbox2['x'] + gbox2['width'] / 2, fbox['y'] + 4, steps=14)
+        await page.mouse.up()
+        await page.wait_for_timeout(400)
+        quick_order_back = await page.evaluate("[...document.querySelectorAll('.sidebar-quick .quick-btn')].map(e => e.dataset.quickKey)")
+        c.ok(quick_order_back[0] == 'ocr', '快捷操作拖拽可恢复原顺序', quick_order_back)
+        # 快捷按钮风格统一：所有图标徽章同底同色（先把鼠标移开避免 hover 态）
+        await page.mouse.move(760, 420)
+        await page.wait_for_timeout(200)
         quick_chip_bg = await page.evaluate("""() => {
           const bgs = [...document.querySelectorAll('.sidebar-quick .quick-ic')].map(e => getComputedStyle(e).backgroundColor);
           return { n: bgs.length, uniq: [...new Set(bgs)] };
         }""")
-        c.ok(quick_chip_bg['n'] == 6 and len(quick_chip_bg['uniq']) == 1, '快捷操作 6 个按钮图标徽章风格统一', quick_chip_bg)
+        c.ok(quick_chip_bg['n'] == 7 and len(quick_chip_bg['uniq']) == 1, '快捷操作 7 个按钮图标徽章风格统一', quick_chip_bg)
         c.eq(await page.locator('.sidebar-quick [data-timer-quick]').count(), 2, '倒计时 / 番茄钟为点击即开始的计时按钮')
         c.eq(await page.locator('.sidebar-quick [data-tool-jump]').count(), 0, '快捷操作不再有上下班提醒工具跳转按钮')
         # 副标题完整显示不截断
@@ -333,15 +359,29 @@ async def run(url, args, data_dir=None):
           return { n: cards.length, diff: cards.length == 2 ? Math.abs(cards[0].bottom - cards[1].bottom) : 999, topDiff: cards.length == 2 ? Math.abs(cards[0].top - cards[1].top) : 999 };
         }""")
         c.ok(about_align['n'] == 2 and about_align['diff'] <= 8 and about_align['topDiff'] <= 2, '关于页两列等高、顶部与底部对齐', about_align)
-        c.eq(await page.evaluate("getComputedStyle(document.querySelector('.changelog')).gridTemplateColumns.split(' ').length"), 2, '最近版本记录双列排布')
+        c.eq(await page.locator('.view-about .changelog-node').count(), 3, '最近版本记录带时间轴节点')
+        timeline = await page.evaluate("""() => {
+          const items = [...document.querySelectorAll('.view-about .changelog-item')];
+          const nodes = items.map(it => it.querySelector('.changelog-node').getBoundingClientRect());
+          const boxes = items.map(it => it.getBoundingClientRect());
+          const cs = getComputedStyle(document.querySelector('.view-about .changelog'), '::before');
+          return { n: items.length, sameX: nodes.every(n => Math.abs(n.left - nodes[0].left) < 2),
+                   vertical: boxes.every((b, i) => i === 0 || b.top >= boxes[i - 1].bottom - 1),
+                   singleCol: boxes.every(b => Math.abs(b.width - boxes[0].width) < 2),
+                   line: cs.content !== 'none' && cs.width !== '0px' };
+        }""")
+        c.ok(timeline['n'] == 3 and timeline['sameX'] and timeline['vertical'] and timeline['singleCol'] and timeline['line'], '关于页版本记录为纵向时间轴（竖线 + 对齐节点）', timeline)
         # 版本升级记录独立成页（#/about/changelog）
         c.eq(await page.locator('.changelog-more a').count(), 1, '关于页提供查看全部版本记录入口')
+        await shot(page, '32-about.png', full_page=True)
         await page.click('.changelog-more a')
         await page.wait_for_selector('.view-changelog')
         c.eq(await page.evaluate('location.hash'), '#/about/changelog', '版本记录独立页路由 #/about/changelog')
         full_count = await page.locator('.changelog-full .changelog-item').count()
-        c.ok(full_count >= 20, '独立版本记录页展示全部版本', full_count)
-        c.ok('v1.18.0' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.18.0')
+        c.ok(full_count >= 21, '独立版本记录页展示全部版本', full_count)
+        c.eq(await page.locator('.changelog-full .changelog-node').count(), full_count, '完整版本记录页每个版本都带时间轴节点')
+        c.ok('v1.19.0' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.19.0')
+        await shot(page, '33-changelog.png')
         await page.click('.changelog-toolbar a[href="#/about"]')
         await page.wait_for_selector('.view-about:not(.view-changelog)')
         c.eq(await page.evaluate('location.hash'), '#/about', '版本记录页可返回关于页')
@@ -477,6 +517,26 @@ async def run(url, args, data_dir=None):
         c.eq(await page.evaluate('document.querySelector(".record-editor-modal [data-f=\\"clockIn\\"]").value'), '08:58', '浮层选择写入上班时间')
         await page.click('.record-editor-modal [data-modal-close]')
         await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='time picker editor closed')
+
+        # 请假时段自定义：自绘时间选择浮层与时段输入框等宽
+        await page.click('[data-act="add"]')
+        await page.wait_for_selector('.record-editor-modal')
+        await page.click('.record-editor-modal [data-type="leave"]')
+        await page.click('.record-editor-modal [data-leave-mode="custom"]')
+        await page.wait_for_selector('.record-editor-modal .seg-row input[type="time"]')
+        await page.wait_for_timeout(250)
+        await page.locator('.record-editor-modal .seg-row input[type="time"]').first.click()
+        await page.wait_for_selector('.time-pop', state='visible', timeout=2000)
+        seg_w = await page.evaluate("""() => {
+          const inp = document.querySelector('.record-editor-modal .seg-row input[type="time"]');
+          const pop = document.querySelector('.time-pop');
+          return { inp: inp.getBoundingClientRect().width, pop: pop.getBoundingClientRect().width };
+        }""")
+        c.ok(abs(seg_w['inp'] - seg_w['pop']) <= 2, '请假时段时间选择浮层与输入框等宽', seg_w)
+        await page.click('.time-pop [data-tp-ok]')
+        await page.wait_for_timeout(200)
+        await page.click('.record-editor-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='leave seg editor closed')
 
         async def add_record(date, cin=None, cout=None, leave=None, mode=None):
             await page.click('[data-act="add"]')
@@ -780,6 +840,25 @@ async def run(url, args, data_dir=None):
         }""")
         c.ok(cd_state['cd'] == 'running' and cd_state['pomo'] == 'running', '倒计时与番茄钟可并存运行', cd_state)
         c.ok(cd_state['on'] and not cd_state['pomoOn'], '侧栏只展示最近启动的倒计时', cd_state)
+        # 倒计时 / 番茄钟来回切换：运行中一次点击即切换展示，无需点两次
+        await page.click('#quick-pomodoro')
+        await page.wait_for_timeout(250)
+        switch_state = await page.evaluate("""() => {
+          const rt = window.__attendance.runtime;
+          return { pomo: rt.pomodoro.status, cd: rt.countdown.status,
+                   pomoOn: document.getElementById('quick-pomodoro').classList.contains('timer-on'),
+                   cdOn: document.getElementById('quick-countdown').classList.contains('timer-on') };
+        }""")
+        c.ok(switch_state['pomoOn'] and not switch_state['cdOn'] and switch_state['pomo'] == 'running' and switch_state['cd'] == 'running', '倒计时运行中一次点击即可切换到番茄钟（无需两次）', switch_state)
+        await page.click('#quick-countdown')
+        await page.wait_for_timeout(250)
+        switch_back = await page.evaluate("""() => {
+          const rt = window.__attendance.runtime;
+          return { cd: rt.countdown.status, pomo: rt.pomodoro.status,
+                   on: document.getElementById('quick-countdown').classList.contains('timer-on'),
+                   pomoOn: document.getElementById('quick-pomodoro').classList.contains('timer-on') };
+        }""")
+        c.ok(switch_back['on'] and not switch_back['pomoOn'] and switch_back['cd'] == 'running' and switch_back['pomo'] == 'running', '番茄钟运行中一次点击即可切换回倒计时', switch_back)
         # 工具页与侧栏共享同一计时状态
         await page.click('a[data-nav-link="tools"]')
         await page.wait_for_selector('.view-tools')
@@ -986,6 +1065,23 @@ async def run(url, args, data_dir=None):
         await page.wait_for_selector('.view-settings')
         await page.wait_for_timeout(400)
         await shot(page, '11-settings-rules.png')
+
+        # 设置标签栏吸顶：滚动到底部时仍固定在顶栏下方，可随时切换
+        await page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+        await page.wait_for_timeout(350)
+        sticky = await page.evaluate("""() => {
+          const bar = document.querySelector('.settings-tabs').getBoundingClientRect();
+          const top = document.querySelector('.topbar').getBoundingClientRect();
+          return { top: Math.round(bar.top), topbarBottom: Math.round(top.bottom), scrollY: window.scrollY, pos: getComputedStyle(document.querySelector('.settings-tabs')).position };
+        }""")
+        c.ok(sticky['scrollY'] > 200 and sticky['pos'] == 'sticky' and sticky['topbarBottom'] - 1 <= sticky['top'] <= sticky['topbarBottom'] + 20, '设置标签栏吸顶：滚动到底部仍固定在顶栏下方', sticky)
+        await page.click('.settings-tab[data-tab="appearance"]')
+        await page.wait_for_selector('.settings-tab[data-tab="appearance"].active')
+        c.ok(True, '吸顶状态下可直接切换设置标签')
+        await page.wait_for_timeout(300)
+        await page.click('.settings-tab[data-tab="rules"]')
+        await page.wait_for_selector('.settings-tab[data-tab="rules"].active')
+        await page.wait_for_timeout(300)
 
         # 计算口径入口位于考勤规则顶部
         first_title = (await page.locator('.settings-stack .settings-card .sc-title').first.inner_text()).strip()
@@ -1249,6 +1345,22 @@ async def run(url, args, data_dir=None):
         await page.click('.modal [data-lf-save]')
         await wait_until(lambda: Then(lambda: page.locator('.link-row').count(), lambda n: n == 5), desc='link added')
         c.eq(await page.locator('.link-row').count(), 5, '添加快捷链接')
+        await wait_until(lambda: Then(lambda: page.locator('.modal').count(), lambda n: n == 0), desc='link modal closed')
+        await page.wait_for_timeout(300)
+        # 快捷链接支持拖拽排序：拖动第一行到末尾，顺序写入设置并同步侧栏快捷入口
+        first_grip = await page.locator('.link-row').first.locator('[data-link-grip]').bounding_box()
+        last_row = await page.locator('.link-row').last.bounding_box()
+        await page.mouse.move(first_grip['x'] + first_grip['width'] / 2, first_grip['y'] + first_grip['height'] / 2)
+        await page.mouse.down()
+        await page.mouse.move(first_grip['x'] + first_grip['width'] / 2, last_row['y'] + last_row['height'] - 3, steps=14)
+        await page.mouse.up()
+        await page.wait_for_timeout(700)
+        link_names = await page.evaluate("[...document.querySelectorAll('.link-row .link-name')].map(e => e.textContent.trim())")
+        c.ok(link_names[0] == '飞书' and link_names[-1] == '企业微信', '快捷链接支持拖拽排序（拖动左侧手柄）', link_names)
+        saved_links = await page.evaluate('window.__attendance.settings.quickLinks.map(l => l.name)')
+        c.ok(saved_links == link_names, '快捷链接顺序保存到设置', saved_links)
+        side_names = await page.evaluate("[...document.querySelectorAll('#sidebar-links .sidebar-link-name')].map(e => e.textContent.trim())")
+        c.ok(side_names == link_names, '快捷链接顺序同步到侧栏快捷入口', side_names)
         row = page.locator('.link-row', has_text='测试链接')
         await row.locator('[data-link-del]').click()
         await page.wait_for_selector('.modal')
@@ -1724,6 +1836,18 @@ async def run(url, args, data_dir=None):
         await page.click('a[data-nav-link="records"]')
         await page.wait_for_selector('.view-records')
         c.eq(await page.locator('.page-actions [data-act="import-table"]').count(), 1, '考勤记录页提供独立「表格导入」按钮')
+        # 考勤记录页提供「导出工时单」入口：直达月度工时单并可按来源返回
+        c.eq(await page.locator('.page-actions [data-act="report"]').count(), 1, '考勤记录页提供「导出工时单」入口')
+        await page.click('.page-actions [data-act="report"]')
+        await page.wait_for_selector('.report-page')
+        rep_hash = await page.evaluate('location.hash')
+        c.ok(rep_hash.startswith('#/report/') and 'from=records' in rep_hash, '考勤页导出入口进入月度工时单并标记来源', rep_hash)
+        rep_back_txt = (await page.inner_text('[data-report-back]')).strip()
+        c.ok('考勤' in rep_back_txt, '从考勤页进入工时单时返回按钮指向考勤', rep_back_txt)
+        await page.click('[data-report-back]')
+        await page.wait_for_selector('.view-records')
+        back_hash = await page.evaluate('location.hash')
+        c.ok(back_hash.startswith('#/records'), '工时单可返回考勤记录页', back_hash)
         await page.click('.page-actions [data-act="import-table"]')
         await page.wait_for_selector('.import-modal')
         c.ok(await page.locator('[data-imp-drop]').count() == 1, '可独立打开表格导入弹窗')
@@ -1798,25 +1922,47 @@ async def run(url, args, data_dir=None):
         c.ok(MONTH_STR in rep['month'] or MONTH_STR in rep['month'].replace('年', '-').replace('月', ''), '工时单默认展示当月', rep['month'])
         c.eq(await page.locator('[data-report-print]').count(), 1, '工时单提供独立的打印按钮')
         c.eq(await page.locator('[data-report-pdf]').count(), 1, '工时单提供独立的存为 PDF 按钮')
-        # 电子印章：低调置于页脚右侧
+        # 电子印章：放大后半透明盖在数据上，局部裁切
         seal = await page.evaluate("""() => {
           const el = document.querySelector('.report-seal');
           if (!el) return null;
           const r = el.getBoundingClientRect();
-          const foot = document.querySelector('.report-foot').getBoundingClientRect();
           const page = document.querySelector('.report-page').getBoundingClientRect();
+          const table = document.querySelector('.report-table').getBoundingClientRect();
           const cs = getComputedStyle(el);
-          return { w: Math.round(r.width), opacity: Number(cs.opacity),
-                   inFoot: r.top >= foot.top - 16 && r.bottom <= foot.bottom + 12 && r.right <= page.right,
+          return { w: Math.round(r.width), opacity: Number(cs.opacity), pos: cs.position,
+                   overlapsTable: r.top < table.bottom && r.bottom > table.top,
+                   clipped: r.right > page.right + 4 || r.bottom > page.bottom + 4,
                    svg: !!el.querySelector('svg'), hasArcText: !!el.querySelector('textPath'), hasStar: !!el.querySelector('polygon') };
         }""")
-        c.ok(seal and seal['svg'] and seal['hasArcText'] and seal['hasStar'], '工时单页脚渲染电子印章（环形文字 + 五角星）', seal)
-        c.ok(seal and seal['w'] <= 120 and 0.3 <= seal['opacity'] <= 0.8 and seal['inFoot'], '电子印章尺寸克制、半透明并位于页脚', seal)
-        # 存为 PDF：一步生成并直接下载，不触发系统打印
+        c.ok(seal and seal['svg'] and seal['hasArcText'] and seal['hasStar'], '工时单渲染电子印章（环形文字 + 五角星）', seal)
+        c.ok(seal and seal['w'] >= 140 and 0.2 <= seal['opacity'] <= 0.45 and seal['pos'] == 'absolute' and seal['overlapsTable'] and seal['clipped'], '电子印章放大、半透明盖在数据上并局部裁切', seal)
+        # 状态列不换行（单行显示）
+        status_nowrap = await page.evaluate("""() => {
+          const cell = document.querySelector('.report-table tbody td.rep-status');
+          if (!cell) return null;
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          const lines = [...range.getClientRects()].filter(r => r.height > 0).length;
+          return { ws: getComputedStyle(cell).whiteSpace, lines };
+        }""")
+        c.ok(status_nowrap and status_nowrap['ws'] == 'nowrap' and status_nowrap['lines'] == 1, '工时单状态列单行显示不换行', status_nowrap)
+        # 存为 PDF：先弹确认框；离屏渲染，页面不收缩闪动；一步生成并直接下载，不触发系统打印
         prof_name = (await page.evaluate("window.__attendance.settings.profile.name || ''")).strip() or '未知'
         await page.evaluate("() => { window.__printed = 0; window.print = () => { window.__printed += 1; }; }")
+        page_w_before = await page.evaluate("Math.round(document.querySelector('.report-page').getBoundingClientRect().width)")
+        await page.click('[data-report-pdf]')
+        await page.wait_for_selector('.modal')
+        confirm_txt = await page.inner_text('.modal')
+        c.ok('PDF' in confirm_txt and '确认' not in confirm_txt[:0], '点击存为 PDF 弹出导出确认弹窗', confirm_txt[:60].replace('\n', ' '))
+        c.eq(await page.evaluate("Math.round(document.querySelector('.report-page').getBoundingClientRect().width)"), page_w_before, '打开确认弹窗时页面宽度不变')
+        await page.click('.modal [data-act="cancel"]')
+        await wait_until(lambda: Then(lambda: page.locator('.modal').count(), lambda n: n == 0), desc='pdf confirm cancelled')
+        c.eq(await page.evaluate("document.querySelectorAll('.pdf-stage').length"), 0, '取消确认不触发导出')
         async with page.expect_download(timeout=45000) as dl_info:
             await page.click('[data-report-pdf]')
+            await page.wait_for_selector('.modal')
+            await page.click('.modal [data-act="ok"]')
         dl = await dl_info.value
         dl_path = os.path.join(tempfile.gettempdir(), 'e2e-timesheet.pdf')
         await dl.save_as(dl_path)
@@ -1826,7 +1972,8 @@ async def run(url, args, data_dir=None):
         fn = dl.suggested_filename
         c.ok(fn.startswith('月度工时单-') and fn.endswith('.pdf') and MONTH_STR in fn and prof_name in fn and re.search(r'-\d{8}-\d{4}\.pdf$', fn) is not None, 'PDF 文件名含姓名、月份与生成时间', fn)
         c.eq(await page.evaluate('window.__printed'), 0, '存为 PDF 不触发打印对话框')
-        c.eq(await page.evaluate("document.documentElement.classList.contains('pdf-export')"), False, 'PDF 导出后清理成像模式')
+        c.eq(await page.evaluate("document.querySelectorAll('.pdf-stage').length"), 0, 'PDF 导出后清理离屏舞台')
+        c.eq(await page.evaluate("Math.round(document.querySelector('.report-page').getBoundingClientRect().width)"), page_w_before, 'PDF 导出全程页面不收缩（无闪动）')
         c.eq(await page.evaluate("document.documentElement.dataset.theme"), 'light', 'PDF 导出后主题保持浅色')
         await page.wait_for_timeout(300)
         # 打印按钮仍走系统打印
@@ -1949,6 +2096,8 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(300)
         async with page.expect_download(timeout=45000) as dl_info2:
             await page.click('[data-report-pdf]')
+            await page.wait_for_selector('.modal')
+            await page.click('.modal [data-act="ok"]')
         dl2 = await dl_info2.value
         off_path = os.path.join(tempfile.gettempdir(), 'e2e-timesheet-offline.pdf')
         await dl2.save_as(off_path)

@@ -28,6 +28,7 @@ import {
 import {
   createDefaultSettings, normalizeSettings, validTime, clone, APP_VERSION, DB_NAME,
   LINK_COLORS, RECORD_PAGE_SIZES, TOOL_IDS, defaultToolOrder, normalizeToolOrder,
+  QUICK_ACTION_IDS, defaultQuickActionOrder,
   quickLinkDisplayName, quickLinkColor,
   SCENE_TEMPLATES, SCENE_TEMPLATE_IDS, getSceneTemplate, applySceneTemplate,
   SNAPSHOT_MAX_COUNT, SNAPSHOT_MAX_BYTES,
@@ -1255,7 +1256,7 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.18.0');
+  eq(APP_VERSION, '1.19.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -1273,6 +1274,7 @@ test('默认设置包含完整规则与内置节假日', () => {
   ok(s.holidays.length > 60);
   eq(s.reminders.length, 2);
   eq(s.quickLinks.length, 4);
+  eq(s.quickActionOrder, ['ocr', 'add', 'import', 'report', 'lock', 'countdown', 'pomodoro']);
   eq(s.onboarded, false);
   eq(s.localServiceUrl, 'http://127.0.0.1:47821');
   eq(s.sceneTemplate, null);
@@ -1553,6 +1555,21 @@ test('normalizeToolOrder 去重、补全与非法输入回退', () => {
   const a = defaultToolOrder();
   a.push('x');
   eq(defaultToolOrder(), TOOL_IDS);
+});
+
+test('快捷操作顺序：默认顺序、去重补全与非法输入回退', () => {
+  eq(QUICK_ACTION_IDS, ['ocr', 'add', 'import', 'report', 'lock', 'countdown', 'pomodoro']);
+  eq(normalizeSettings({ quickActionOrder: null }).quickActionOrder, QUICK_ACTION_IDS);
+  eq(normalizeSettings({ quickActionOrder: 'oops' }).quickActionOrder, QUICK_ACTION_IDS);
+  // 去重 + 过滤非法项 + 补齐缺失项
+  eq(normalizeSettings({ quickActionOrder: ['pomodoro', 'pomodoro', 'lock', 'bogus'] }).quickActionOrder,
+    ['pomodoro', 'lock', 'ocr', 'add', 'import', 'report', 'countdown']);
+  eq(normalizeSettings({ quickActionOrder: ['report', 'ocr'] }).quickActionOrder,
+    ['report', 'ocr', 'add', 'import', 'lock', 'countdown', 'pomodoro']);
+  // 返回新数组，不共享默认常量引用
+  const a = defaultQuickActionOrder();
+  a.push('x');
+  eq(defaultQuickActionOrder(), QUICK_ACTION_IDS);
 });
 
 test('快捷入口显示名与配色按语言切换且稳定', () => {

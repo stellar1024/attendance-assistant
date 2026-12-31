@@ -459,6 +459,20 @@ html[data-sidebar-style="card"] .sidebar-link-empty { border-radius: 12px; }
   transition: background 0.15s ease, color 0.15s ease;
 }
 .quick-btn:hover .quick-ic { background: var(--accent); color: var(--card); }
+/* 快捷操作拖拽手柄：悬停 / 触摸设备可见，按住可调整顺序 */
+.quick-btn .quick-grip {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 22px; height: 28px; margin-left: auto; margin-right: -4px; border-radius: 7px;
+  color: var(--ink-3); opacity: 0; cursor: grab; touch-action: none;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.quick-btn:hover .quick-grip { opacity: 0.8; }
+.quick-btn .quick-grip:hover { background: var(--card-3); color: var(--ink); opacity: 1; }
+.quick-btn .quick-grip:active { cursor: grabbing; }
+.quick-btn.timer-on .quick-grip { margin-left: 4px; opacity: 0.55; }
+@media (hover: none) { .quick-btn .quick-grip { opacity: 0.55; } }
+.quick-btn.dragging { background: var(--card); box-shadow: var(--shadow-md); opacity: 0.92; position: relative; z-index: 5; }
+.sidebar-quick.drag-sorting .quick-btn:not(.dragging) { opacity: 0.72; }
 
 .nav-group-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-right: 4px; }
 .nav-group-add {

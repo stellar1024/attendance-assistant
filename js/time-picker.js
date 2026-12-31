@@ -7,7 +7,8 @@
 import { pad2 } from './calc.js';
 import { t } from './i18n.js';
 
-const POP_W = 236;
+/* 浮层最小宽度：容纳底部按钮（现宽度跟随时间输入框） */
+const POP_MIN_W = 190;
 
 let pop = null;
 let activeInput = null;
@@ -54,7 +55,8 @@ function selectedVal(col) {
 
 function positionPop(pop, input) {
   const r = input.getBoundingClientRect();
-  const w = Math.min(POP_W, window.innerWidth - 16);
+  /* 浮层宽度跟随时间输入框（请假时段等窄输入框也一致），极窄时保底 190px 容纳底部按钮 */
+  const w = Math.max(POP_MIN_W, Math.min(Math.round(r.width), window.innerWidth - 16));
   const h = pop.offsetHeight || 300;
   const left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - w - 8));
   let top = r.bottom + 8;

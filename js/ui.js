@@ -268,3 +268,83 @@ export function renderEmpty(iconName, title, sub = '', extra = '') {
 export function debounceInput(fn, ms = 300) {
   return debounce(fn, ms);
 }
+
+/**
+ * 指针拖拽排序（鼠标 / 触摸统一）：按住手柄上下（或网格内）拖动调整顺序。
+ * @param {HTMLElement} container 排序容器
+ * @param {{ itemSelector: string, handleSelector: string, onEnd?: () => void }} opts
+ * @returns {() => void} 解绑函数
+ */
+export function enableDragSort(container, { itemSelector, handleSelector, onEnd }) {
+  if (!container) return () => {};
+  let drag = null;
+
+  const onMove = (e) => {
+    if (!drag) return;
+    if (Math.abs(e.clientX - drag.startX) < 4 && Math.abs(e.clientY - drag.startY) < 4) return;
+    drag.moved = true;
+    e.preventDefault();
+    const siblings = [...container.querySelectorAll(itemSelector)].filter((el) => el !== drag.item);
+    let best = null;
+    let bestDist = Infinity;
+    let after = false;
+    for (const sib of siblings) {
+      const r = sib.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const dist = Math.hypot(e.clientX - cx, (e.clientY - cy) * 1.4);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = sib;
+        const dy = e.clientY - cy;
+        /* 纵向列表按 Y 判定前后；同一行（网格）时按 X 判定 */
+        after = dy > 2 ? true : dy < -2 ? false : e.clientX > cx;
+      }
+    }
+    if (!best) return;
+    const ref = after ? best.nextSibling : best;
+    if (ref === drag.item) return;
+    container.insertBefore(drag.item, ref);
+  };
+
+  const onUp = () => {
+    if (!drag) return;
+    const { item, moved } = drag;
+    drag = null;
+    item.classList.remove('dragging');
+    container.classList.remove('drag-sorting');
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    if (moved) {
+      /* 拖拽结束后抑制紧跟着的 click，避免误触发按钮动作 */
+      const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      container.addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => container.removeEventListener('click', stop, true), 80);
+      onEnd?.();
+    }
+  };
+
+  const onDown = (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const handle = e.target?.closest?.(handleSelector);
+    if (!handle || !container.contains(handle)) return;
+    const item = handle.closest(itemSelector);
+    if (!item || !container.contains(item)) return;
+    e.preventDefault();
+    drag = { item, startX: e.clientX, startY: e.clientY, moved: false };
+    item.classList.add('dragging');
+    container.classList.add('drag-sorting');
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  container.addEventListener('pointerdown', onDown);
+  return () => {
+    container.removeEventListener('pointerdown', onDown);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+}

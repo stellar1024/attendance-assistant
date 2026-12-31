@@ -243,6 +243,7 @@ export function renderRecords(ctx) {
       <div class="page-lead">
         <p class="page-sub">${t('records.subtitle')}</p>
         <div class="page-actions">
+          <button type="button" class="btn btn-ghost" data-act="report">${icon('file', 16)} ${t('records.report')}</button>
           <button type="button" class="btn btn-ghost" data-act="import-table">${icon('upload', 16)} ${t('records.importTable')}</button>
           <button type="button" class="btn btn-ghost" data-act="add">${icon('plus', 16)} ${t('records.add')}</button>
           <button type="button" class="btn btn-primary" data-act="ocr">${icon('scan', 16)} ${t('records.ocr')}</button>
@@ -286,6 +287,7 @@ export function renderRecords(ctx) {
     const btn = e.target.closest('button');
     if (!btn) return;
     const act = btn.dataset.act;
+    if (act === 'report') { ctx.navigate(`#/report/${rs.month}?from=records`); return; }
     if (act === 'import-table') { openImportTableModal(ctx); return; }
     if (act === 'add') { openRecordEditor(ctx, { date: defaultAddDate(), isNew: true }); return; }
     if (act === 'ocr') { openOcrModal(ctx); return; }

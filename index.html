@@ -71,28 +71,32 @@
 
       <div class="nav-group-label" data-i18n="nav.quick">快捷操作</div>
       <div class="sidebar-quick">
-        <button type="button" class="quick-btn" id="quick-ocr">
+        <button type="button" class="quick-btn" id="quick-ocr" data-quick-key="ocr">
           <span class="quick-ic" data-icon="scan" data-icon-size="17"></span>
           <span data-i18n="nav.shortcut">截图识别</span>
         </button>
-        <button type="button" class="quick-btn" id="quick-add">
+        <button type="button" class="quick-btn" id="quick-add" data-quick-key="add">
           <span class="quick-ic" data-icon="plus" data-icon-size="17"></span>
           <span data-i18n="nav.addRecord">补录记录</span>
         </button>
-        <button type="button" class="quick-btn" id="quick-import">
+        <button type="button" class="quick-btn" id="quick-import" data-quick-key="import">
           <span class="quick-ic" data-icon="upload" data-icon-size="17"></span>
           <span data-i18n="nav.importTable">表格导入</span>
         </button>
-        <button type="button" class="quick-btn" id="quick-lock">
+        <button type="button" class="quick-btn" id="quick-report" data-quick-key="report">
+          <span class="quick-ic" data-icon="file" data-icon-size="17"></span>
+          <span data-i18n="nav.quickReport">导出工时单</span>
+        </button>
+        <button type="button" class="quick-btn" id="quick-lock" data-quick-key="lock">
           <span class="quick-ic" data-icon="lock" data-icon-size="17"></span>
           <span data-i18n="nav.quickLock">一键锁屏</span>
         </button>
-        <button type="button" class="quick-btn tool-quick" id="quick-countdown" data-timer-quick="countdown" data-i18n-attr="title:tools.countdown">
+        <button type="button" class="quick-btn tool-quick" id="quick-countdown" data-quick-key="countdown" data-timer-quick="countdown" data-i18n-attr="title:tools.countdown">
           <span class="quick-ic" data-icon="clock" data-icon-size="17"></span>
           <span class="qt-label" data-i18n="tools.countdown">倒计时</span>
           <span class="qt-time"></span>
         </button>
-        <button type="button" class="quick-btn tool-quick" id="quick-pomodoro" data-timer-quick="pomodoro" data-i18n-attr="title:tools.pomodoro">
+        <button type="button" class="quick-btn tool-quick" id="quick-pomodoro" data-quick-key="pomodoro" data-timer-quick="pomodoro" data-i18n-attr="title:tools.pomodoro">
           <span class="quick-ic" data-icon="timer" data-icon-size="17"></span>
           <span class="qt-label" data-i18n="tools.pomodoro">番茄钟</span>
           <span class="qt-time"></span>

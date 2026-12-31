@@ -8,7 +8,7 @@ import {
   todayStr, isValidDateStr, timeToMinutes, daysInMonth,
 } from '../calc.js';
 import {
-  escapeHtml, openModal, confirmDialog, toast, uidSafe, pickFile, readFileAsText, processLogoFile,
+  escapeHtml, openModal, confirmDialog, toast, uidSafe, pickFile, readFileAsText, processLogoFile, enableDragSort,
 } from '../ui.js';
 import {
   clone, quickLinkDisplayName, quickLinkColor,
@@ -820,10 +820,12 @@ export function renderSettings(ctx) {
             <button type="button" class="btn btn-soft btn-sm" data-link-add>${icon('plus', 15)} ${t('links.add')}</button>
           </div>
           <div class="sc-body">
-            ${links.length ? `<div class="link-list">${links.map((l, i) => {
+            ${links.length ? `<p class="link-drag-hint">${icon('grip', 13)} ${escapeHtml(t('links.dragHint'))}</p>
+            <div class="link-list">${links.map((l, i) => {
               const display = quickLinkDisplayName(l, ctx.locale);
               const color = quickLinkColor(l, i, ctx.locale);
-              return `<div class="link-row">
+              return `<div class="link-row" data-link-id="${escapeHtml(l.id)}">
+                <span class="link-grip" data-link-grip role="button" aria-label="${escapeHtml(t('links.dragHandle'))}" title="${escapeHtml(t('links.dragHandle'))}">${icon('grip', 15)}</span>
                 <span class="link-mono" style="background:${color}">${escapeHtml((display || '?').trim().charAt(0).toUpperCase())}</span>
                 <div class="link-info">
                   <div class="link-name">${escapeHtml(display)}</div>
@@ -1407,9 +1409,33 @@ export function renderSettings(ctx) {
   /* 异步刷新存储信息 */
   if (tab === 'data') refreshStorageUi();
 
+  /* 快捷链接拖拽排序：顺序写回 settings.quickLinks，侧栏「快捷入口」同步 */
+  let offLinkDrag = null;
+  if (tab === 'links') {
+    const listEl = ctx.container.querySelector('.link-list');
+    if (listEl) {
+      offLinkDrag = enableDragSort(listEl, {
+        itemSelector: '.link-row',
+        handleSelector: '[data-link-grip]',
+        onEnd: async () => {
+          const ids = [...listEl.querySelectorAll('.link-row')].map((r) => r.dataset.linkId);
+          const byId = new Map((ctx.settings.quickLinks || []).map((l) => [l.id, l]));
+          const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
+          if (!ordered.length || ordered.length !== (ctx.settings.quickLinks || []).length) return;
+          const next = clone(ctx.settings);
+          next.quickLinks = ordered;
+          await ctx.saveSettings(next, { shell: false });
+          toast(t('links.orderSaved'), 'success');
+          ctx.refresh({ keepScroll: true });
+        },
+      });
+    }
+  }
+
   return () => {
     clearTimeout(flashTimer);
     if (offSvc) offSvc();
+    if (offLinkDrag) offLinkDrag();
     ctx.container.onclick = null;
     ctx.container.onchange = null;
   };
