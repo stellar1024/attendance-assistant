@@ -262,9 +262,61 @@ export function parseOcrText(rawText, options = {}) {
 }
 
 /**
+ * 同一天被识别成多行（如两行各带日期、一行只有上班一行只有下班）时，
+ * 合并为一条完整记录：最早上班 + 最晚下班，候选时间并集。
+ * 仅当同 date 确实合并了多条时，才用剩余候选补齐缺失的下班时间。
+ */
+function mergeSameDateRecords(records) {
+  const merged = [];
+  const indexByDate = new Map();
+  const multi = new Set();
+  for (const rec of records) {
+    if (!rec.date || !indexByDate.has(rec.date)) {
+      if (rec.date) indexByDate.set(rec.date, merged.length);
+      merged.push({
+        ...rec,
+        candidates: {
+          in: [...(rec.candidates?.in || [])],
+          out: [...(rec.candidates?.out || [])],
+          free: [...(rec.candidates?.free || [])],
+        },
+      });
+      continue;
+    }
+    multi.add(rec.date);
+    const target = merged[indexByDate.get(rec.date)];
+    if (rec.clockIn && (!target.clockIn || rec.clockIn < target.clockIn)) {
+      target.clockIn = rec.clockIn;
+      target.inExplicit = rec.inExplicit;
+    }
+    if (rec.clockOut && (!target.clockOut || rec.clockOut > target.clockOut)) {
+      target.clockOut = rec.clockOut;
+      target.outExplicit = rec.outExplicit;
+    }
+    for (const k of ['in', 'out', 'free']) {
+      target.candidates[k] = [...new Set([...target.candidates[k], ...(rec.candidates?.[k] || [])])].sort();
+    }
+    target.rawText = `${target.rawText}\n${rec.rawText}`;
+    if (rec.dateExplicit) target.dateExplicit = true;
+  }
+  for (const rec of merged) {
+    if (!multi.has(rec.date) || !rec.clockIn || rec.clockOut) continue;
+    const later = [...rec.candidates.out, ...rec.candidates.free, ...rec.candidates.in]
+      .filter((t) => t > rec.clockIn)
+      .sort();
+    if (later.length) {
+      rec.clockOut = later[later.length - 1];
+      rec.outExplicit = rec.candidates.out.includes(rec.clockOut);
+    }
+  }
+  return merged;
+}
+
+/**
  * 解析可能包含多个日期的截图文本（如多天打卡长图 / 列表）。
  * - 只有一个或没有日期时，回退为单条（与 parseOcrText 行为一致）。
  * - 存在多个日期时，按日期位置分段，每段解析一条上下班记录。
+ * - 同一天被拆成多行时合并为一条（最早上班 + 最晚下班）。
  * @returns {Array<{date:string, clockIn:string, clockOut:string, dateExplicit:boolean, inExplicit:boolean, outExplicit:boolean, candidates:object, rawText:string}>}
  */
 export function parseOcrRecords(rawText, options = {}) {
@@ -281,7 +333,7 @@ export function parseOcrRecords(rawText, options = {}) {
     const times = parseTimes(segText);
     results.push({ date: spans[i].date, dateExplicit: true, ...times, rawText: segText });
   }
-  return results;
+  return mergeSameDateRecords(results);
 }
 
 /**

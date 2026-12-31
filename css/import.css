@@ -2,6 +2,13 @@
 .modal.import-modal { max-width: 920px; }
 
 .imp-wrap { display: grid; gap: 14px; }
+/* 预览顶部操作区吸顶：数据量大滚动时按钮常驻 */
+.imp-sticky-head {
+  position: sticky; top: 0; z-index: 6;
+  display: grid; gap: 10px;
+  margin: -6px -22px 0; padding: 10px 22px;
+  background: var(--card); border-bottom: 1px solid var(--line);
+}
 .imp-wrap.dragging .imp-drop { border-color: var(--accent); background: var(--accent-soft); }
 .imp-drop { max-width: none; }
 
@@ -88,4 +95,5 @@
 @media (max-width: 640px) {
   .imp-map-cols { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   .imp-options { gap: 12px; }
+  .imp-sticky-head { margin: -4px -16px 0; padding: 8px 16px; }
 }

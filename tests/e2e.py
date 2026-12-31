@@ -436,6 +436,20 @@ async def run(url, args, data_dir=None):
         await page.click('.record-editor-modal [data-modal-close]')
         await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='leave type editor closed')
 
+        # 时间录入浮层：补录弹窗点击上下班时间即可弹出「时/分」选择（打包版免键入数字）
+        await page.click('[data-act="add"]')
+        await page.wait_for_selector('.record-editor-modal')
+        await page.click('.record-editor-modal [data-f="clockIn"]')
+        await page.wait_for_selector('.time-pop', state='visible', timeout=2000)
+        c.ok(await page.locator('.time-pop').is_visible(), '补录弹窗时间输入弹出「时/分」选择浮层')
+        await page.locator('.time-pop-col').nth(0).locator('.time-pop-opt', has_text='08').first.click()
+        await page.locator('.time-pop-col').nth(1).locator('.time-pop-opt', has_text='58').first.click()
+        await page.locator('.time-pop [data-tp-ok]').click()
+        await page.wait_for_timeout(250)
+        c.eq(await page.evaluate('document.querySelector(".record-editor-modal [data-f=\\"clockIn\\"]").value'), '08:58', '浮层选择写入上班时间')
+        await page.click('.record-editor-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.record-editor-modal').count(), lambda n: n == 0), desc='time picker editor closed')
+
         async def add_record(date, cin=None, cout=None, leave=None, mode=None):
             await page.click('[data-act="add"]')
             await page.wait_for_selector('.record-editor-modal')
@@ -577,6 +591,41 @@ async def run(url, args, data_dir=None):
         await wait_until(lambda: Then(lambda: page.locator('.ocr-modal').count(), lambda n: n == 0), desc='ocr nodate committed')
         await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n == 7), desc='records 7')
         c.eq(await page.evaluate('window.__attendance.records'), 7, '人工核对后的记录成功写入')
+
+        # 同一天两行（日期与时刻同列）识别为一行，既有上班也有下班
+        await page.click('.page-actions [data-act="ocr"]')
+        await page.wait_for_selector('.ocr-drop')
+        await upload_and_wait([os.path.join(FIX, 'clock-2026-12-25-two-row.png')], 1)
+        c.eq(await page.locator('.ocr-card').count(), 1, '同一天两行识别结果合并为 1 条')
+        two = await page.evaluate("""() => {
+          const e = document.querySelector('.ocr-card');
+          return { date: e.querySelector('[data-ocr-field="date"]')?.value, cin: e.querySelector('[data-ocr-field="clockIn"]')?.value, cout: e.querySelector('[data-ocr-field="clockOut"]')?.value };
+        }""")
+        c.eq(two['date'], '2026-12-25', '同日两行合并后日期正确')
+        c.eq(two['cin'], '09:06', '合并后上班取首行时间')
+        c.eq(two['cout'], '18:20', '合并后下班取末行时间')
+        await page.click('.ocr-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.ocr-modal').count(), lambda n: n == 0), desc='two-row modal closed')
+
+        # 一键核对无误 + 顶部操作栏吸顶
+        await page.click('.page-actions [data-act="ocr"]')
+        await page.wait_for_selector('.ocr-drop')
+        await upload_and_wait([os.path.join(FIX, 'clock-nodate.png')], 1)
+        c.eq(await page.locator('.ocr-card.unreviewed').count(), 1, '待核对结果存在')
+        c.ok(await page.locator('[data-mark-all]').is_visible(), '截图识别提供「一键核对无误」批量按钮')
+        sticky = await page.evaluate('getComputedStyle(document.querySelector(".ocr-toolbar")).position')
+        c.eq(sticky, 'sticky', '识别结果顶部操作栏吸顶常驻')
+        await page.click('[data-mark-all]')
+        await page.wait_for_timeout(300)
+        c.eq(await page.locator('.ocr-card.unreviewed').count(), 0, '一键核对无误批量确认全部待核对项')
+        foot_after = await page.inner_text('[data-foot-info]')
+        c.ok('核对' not in foot_after, '批量核对后不再提示待核对', foot_after)
+        await page.fill('.ocr-card [data-ocr-field="date"]', '2026-12-29')
+        await page.dispatch_event('.ocr-card [data-ocr-field="date"]', 'change')
+        await page.wait_for_timeout(300)
+        c.ok(not await page.locator('[data-act="commit"]').is_disabled(), '补全日期后可提交')
+        await page.click('.ocr-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.ocr-modal').count(), lambda n: n == 0), desc='mark-all modal closed')
 
         # 剪贴板粘贴截图：模拟 Ctrl+V 粘贴图片事件加入识别队列
         await page.click('.page-actions [data-act="ocr"]')
@@ -1013,6 +1062,9 @@ async def run(url, args, data_dir=None):
         # 第二个休息时段 + 「休息时段2后算加班」开关（默认开启，可关闭再开启）
         c.eq(await page.locator('[data-toggle="break2"]').count(), 1, '提供第二个休息时段开关')
         c.eq(await page.evaluate('window.__attendance.settings.work.break2Enabled'), True, '第二个休息时段默认开启')
+        c.eq(await page.evaluate('window.__attendance.settings.work.break2AfterOvertime'), True, '「休息结束后上班计入加班」默认开启')
+        c.eq(await page.evaluate('window.__attendance.settings.work.workdayOtCounted'), True, '工作日加班默认义务加班（计入总量）')
+        c.eq(await page.evaluate('window.__attendance.settings.work.workdayOtRate'), 0, '义务加班计薪倍率默认 0')
         c.ok(await page.locator('[data-break2-ot-row]').is_visible(), '默认开启时显示「第二休息后算加班」开关')
         await page.click('[data-toggle="break2"]')
         await page.wait_for_timeout(350)
@@ -1026,15 +1078,7 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(350)
         c.eq(await page.evaluate('window.__attendance.settings.work.break2AfterOvertime'), False, '关闭第二休息后算加班开关')
 
-        # 时间输入框：点击任意位置即可唤起时间选择器（原生仅右侧图标可唤起）
-        await page.evaluate("""() => {
-          window.__pickerCalls = 0;
-          const orig = HTMLInputElement.prototype.showPicker;
-          HTMLInputElement.prototype.showPicker = function (...args) {
-            window.__pickerCalls += 1;
-            try { return orig.apply(this, args); } catch { return undefined; }
-          };
-        }""")
+        # 时间输入框：点击任意位置弹出「时/分」浮层选择器（自绘，不依赖原生 showPicker）
         await page.evaluate("""() => {
           const el = document.querySelector('[data-rule-field="start"]');
           el.scrollIntoView({ block: 'center' });
@@ -1042,18 +1086,36 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(250)
         start_box = await page.locator('[data-rule-field="start"]').bounding_box()
         await page.mouse.click(start_box['x'] + 10, start_box['y'] + start_box['height'] / 2)
-        await page.wait_for_timeout(250)
-        c.eq(await page.evaluate('window.__pickerCalls'), 1, '点击时间输入框左侧文字区域即可唤起时间选择器')
-        await page.keyboard.press('Escape')
+        await page.wait_for_selector('.time-pop', state='visible', timeout=2000)
+        c.ok(await page.locator('.time-pop').is_visible(), '点击时间输入框左侧文字区域即可唤起时间选择器')
+        c.eq(await page.locator('.time-pop-col').count(), 2, '选择器包含时、分两列')
+        # 选 08:30 并确定，值写回输入框（须满足弹性区间校验：flexEnd 09:00 ∈ [start, end]）
+        await page.locator('.time-pop-col').nth(0).locator('.time-pop-opt', has_text='08').first.click()
+        await page.locator('.time-pop-col').nth(1).locator('.time-pop-opt', has_text='30').first.click()
+        await page.locator('.time-pop [data-tp-ok]').click()
+        await page.wait_for_timeout(350)
+        c.eq(await page.evaluate('document.querySelector("[data-rule-field=\\"start\\"]").value'), '08:30', '选择后时间写回输入框')
+        c.eq(await page.evaluate('document.querySelectorAll(".time-pop").length'), 0, '确定后浮层关闭')
+        # 恢复 08:00，避免影响后续计算用例
+        await page.click('[data-rule-field="start"]')
+        await page.wait_for_selector('.time-pop', state='visible', timeout=2000)
+        await page.locator('.time-pop-col').nth(0).locator('.time-pop-opt', has_text='08').first.click()
+        await page.locator('.time-pop-col').nth(1).locator('.time-pop-opt', has_text='00').first.click()
+        await page.locator('.time-pop [data-tp-ok]').click()
+        await page.wait_for_timeout(350)
+        c.eq(await page.evaluate('document.querySelector("[data-rule-field=\\"start\\"]").value'), '08:00', '再次选择可改回原时间')
+        # 方向键唤起
         await page.evaluate("""() => {
           document.querySelector('[data-rule-field="end"]').scrollIntoView({ block: 'center' });
         }""")
         await page.wait_for_timeout(200)
         await page.locator('[data-rule-field="end"]').focus()
         await page.keyboard.press('ArrowDown')
-        await page.wait_for_timeout(200)
-        c.eq(await page.evaluate('window.__pickerCalls'), 2, '方向键同样可以唤起时间选择器')
+        await page.wait_for_selector('.time-pop', state='visible', timeout=2000)
+        c.ok(await page.locator('.time-pop').is_visible(), '方向键同样可以唤起时间选择器')
         await page.keyboard.press('Escape')
+        await page.wait_for_timeout(150)
+        c.eq(await page.evaluate('document.querySelectorAll(".time-pop").length'), 0, 'Esc 关闭浮层')
 
         await page.click('.settings-tab[data-tab="appearance"]')
         await page.wait_for_selector('[data-theme-choice="light"]')
@@ -1384,6 +1446,8 @@ async def run(url, args, data_dir=None):
         c.eq(await page.locator('.imp-table tbody tr').count(), 20, '预览默认展示前 20 行')
         c.eq(await page.locator('.imp-rejected li').count(), 2, '拒绝行集中展示原因（未来日期 / 坏行）')
         c.ok(await page.locator('[data-imp-commit]').is_disabled(), '存在待核对行时禁止提交')
+        c.ok(await page.locator('[data-imp-mark-all]').is_visible(), '存在待核对行时提供「一键核对无误」按钮')
+        c.eq(await page.evaluate('getComputedStyle(document.querySelector(".imp-sticky-head")).position'), 'sticky', '导入预览顶部操作区吸顶常驻')
         await shot(page, '31-import-preview.png', full_page=True)
         # 补齐缺下班的行
         await page.fill('.imp-row-warn [data-imp-field="clockOut"]', '18:00')
@@ -1400,6 +1464,30 @@ async def run(url, args, data_dir=None):
         c.eq(leave_rec['type'], 'leave', '请假列生成请假记录')
         c.eq(leave_rec['leaveType'], 'annual', '请假列识别假别（年假）')
         c.eq(recs[0]['source'], 'table', '导入记录来源标记为表格导入')
+
+        # 一键核对无误：批量确认待核对行后可提交（本例只验证交互，不写入）
+        csv3 = os.path.join(tempfile.gettempdir(), 'aa-e2e-import3.csv')
+        with open(csv3, 'w', encoding='utf-8-sig') as f:
+            f.write('日期,上班打卡,下班打卡,请假类型,备注\n')
+            f.write(f'{fdate(28, 0)},09:00,,,缺下班1\n')
+            f.write(f'{fdate(29, 0)},09:05,,,缺下班2\n')
+        await page.click('a[data-nav-link="settings"]')
+        await page.click('.settings-tab[data-tab="data"]')
+        await page.wait_for_selector('[data-data-act="import-table"]')
+        await page.click('[data-data-act="import-table"]')
+        await page.wait_for_selector('.import-modal')
+        await page.set_input_files('#imp-file-input', csv3)
+        await page.wait_for_selector('[data-imp-col]')
+        await page.click('[data-imp-next]')
+        await page.wait_for_selector('.imp-table')
+        c.eq(await page.locator('.imp-row-warn').count(), 2, '2 行待核对高亮展示')
+        c.ok(await page.locator('[data-imp-commit]').is_disabled(), '待核对行未确认时禁止提交')
+        await page.click('[data-imp-mark-all]')
+        await page.wait_for_timeout(300)
+        c.eq(await page.locator('.imp-row-warn').count(), 0, '一键核对无误批量确认全部待核对行')
+        c.ok(not await page.locator('[data-imp-commit]').is_disabled(), '批量核对后可提交')
+        await page.click('.import-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: page.locator('.import-modal').count(), lambda n: n == 0), desc='mark-all import closed')
 
         # 冲突策略：跳过（不覆盖已有）→ 覆盖
         csv2 = os.path.join(tempfile.gettempdir(), 'aa-e2e-import2.csv')

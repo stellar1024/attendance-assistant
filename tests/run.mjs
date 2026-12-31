@@ -235,9 +235,9 @@ test('加班阈值：未达 30 分钟不计加班，达到阈值全额计入', (
   const hit = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '19:00' });
   eq(hit.rawOvertime, 60);
   eq(hit.overtime, 60);
-  eq(hit.overtimeCounted, 0); // 默认加班不计入总量
-  eq(hit.counted, 480);
-  eq(hit.balance, 0);
+  eq(hit.overtimeCounted, 60); // 默认义务加班：计入总量（不计薪）
+  eq(hit.counted, 540);
+  eq(hit.balance, 60);
   eq(hit.status, 'overtime');
 });
 
@@ -542,8 +542,8 @@ test('区间汇总：出勤、加班、异常、请假与平均上下班时间',
   const s = engine.summarizePeriod('2026-12-21', '2026-12-27', records, TODAY);
   eq(s.days.length, 7);
   eq(s.expected, 480 + 0 + 300 + 480 + 480);
-  eq(s.counted, 480 + 0 + 300 + 480 + 480);
-  eq(s.balance, 0);
+  eq(s.counted, 480 + 0 + 300 + 480 + 540); // 12-25 加班 60 分钟默认计入总量
+  eq(s.balance, 60);
   eq(s.overtime, 60);
   eq(s.overtimeDays, 1);
   eq(s.lateDays, 1);
@@ -561,7 +561,7 @@ test('区间汇总：出勤、加班、异常、请假与平均上下班时间',
   eq(s.leaveByType.sick, 480);
   eq(s.leaveByType.personal, 180);
   eq(s.statusCounts, { normal: 2, overtime: 1, irregular: 1, absent: 0, leave: 1, pending: 0 });
-  eq(s.avgDaily, 1740 / 4);
+  eq(s.avgDaily, 1800 / 4);
   eq(s.avgIn, 611); // (09:42 + 13:00 + 09:00 + 09:00) / 4
   eq(s.avgOut, 1108); // (18:50 + 18:00 + 18:00 + 19:00) / 4
   eq(s.latestOut, timeToMinutes('19:00'));
@@ -682,6 +682,33 @@ test('多日期截图解析为多条记录，单日期回退单条', () => {
 
   // 单日期回退为单条
   eq(parseOcrRecords('2026-12-26\n上班 09:04\n下班 18:12', { today: TODAY }).length, 1);
+});
+
+test('同一天两行合并为一行：最早上班 + 最晚下班', () => {
+  // 日期与时刻同列、一天拆两行（无标签）
+  const two = parseOcrRecords('2026-12-24 09:04\n2026-12-24 18:12', { today: TODAY });
+  eq(two.length, 1);
+  eq(two[0].date, '2026-12-24');
+  eq(two[0].clockIn, '09:04');
+  eq(two[0].clockOut, '18:12');
+
+  // 带上班 / 下班标签的两行
+  const labeled = parseOcrRecords('2026-12-24 上班 09:04\n2026-12-24 下班 18:12', { today: TODAY });
+  eq(labeled.length, 1);
+  eq(labeled[0].clockIn, '09:04');
+  eq(labeled[0].clockOut, '18:12');
+  eq(labeled[0].inExplicit, true);
+  eq(labeled[0].outExplicit, true);
+
+  // 同日多行取最早上班 + 最晚下班；不同日期仍各自独立
+  const mix = parseOcrRecords('2026-12-24 09:10 12:00\n2026-12-24 13:00 18:12\n2026-12-25 09:01 18:30', { today: TODAY });
+  eq(mix.length, 2);
+  eq(mix[0].date, '2026-12-24');
+  eq(mix[0].clockIn, '09:10');
+  eq(mix[0].clockOut, '18:12');
+  eq(mix[1].date, '2026-12-25');
+  eq(mix[1].clockIn, '09:01');
+  eq(mix[1].clockOut, '18:30');
 });
 
 test('解析带标签的打卡文本', () => {
@@ -1221,13 +1248,13 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.16.0');
+  eq(APP_VERSION, '1.17.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
     break2Enabled: true, break2Start: '17:30', break2End: '18:00', break2AfterOvertime: true,
     standardMinutes: 480, overtimeCountsInTotal: false, overtimeThreshold: 30,
-    workdayOtCounted: false, workdayOtRate: 0,
+    workdayOtCounted: true, workdayOtRate: 0,
     restOtCounted: true, restOtRate: 2,
     holidayOtCounted: true, holidayOtRate: 3,
     workdays: [1, 2, 3, 4, 5],

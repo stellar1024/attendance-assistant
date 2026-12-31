@@ -190,6 +190,7 @@ export function openOcrModal(ctx) {
                 <button type="button" class="seg-btn ${policy === 'overwrite' ? 'active' : ''}" data-policy="overwrite" ${running ? 'disabled' : ''}>${t('ocr.policyOverwrite')}</button>
               </div>
             </div>
+            ${lowCount ? `<button type="button" class="btn btn-soft btn-sm" data-mark-all ${running ? 'disabled' : ''}>${icon('check', 15)} ${t('ocr.markAllReviewed')}</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-ocr-clipboard ${running ? 'disabled' : ''}>${icon('copy', 15)} ${t('ocr.clipboard')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-ocr-add ${running ? 'disabled' : ''}>${icon('plus', 15)} ${t('ocr.addMore')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-ocr-clear ${running ? 'disabled' : ''}>${t('ocr.clear')}</button>
@@ -437,6 +438,15 @@ export function openOcrModal(ctx) {
     if (mark) {
       const it = items.find((i) => i.id === mark.getAttribute('data-mark-reviewed'));
       if (it) { it.reviewed = true; renderAll(); }
+      return;
+    }
+    if (e.target.closest('[data-mark-all]')) {
+      const n = items.filter(lowUnreviewed).length;
+      for (const it of items) {
+        if (lowUnreviewed(it)) it.reviewed = true;
+      }
+      renderAll();
+      toast(t('ocr.markAllDone', { n }), 'success');
     }
   });
 

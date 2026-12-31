@@ -31,6 +31,7 @@ import {
   activeTimerOf, fmtClock, primeAudio,
 } from './runtime.js';
 import { openRecordEditor } from './record-editor.js';
+import { initTimePicker } from './time-picker.js';
 import { openOcrModal } from './ocr-modal.js';
 import { openImportTableModal } from './import-table.js';
 import { renderDashboard } from './views/dashboard.js';
@@ -739,26 +740,8 @@ function bindWindow() {
     if (e.key === 'Escape' && els.sidebar.classList.contains('open')) closeSidebar();
   });
 
-  /* 时间输入框：原生只在点击右侧图标时弹出选择器，这里让点击输入框任意位置都能唤起 */
-  const openTimePicker = (input) => {
-    if (!input || input.disabled || input.readOnly) return false;
-    if (typeof input.showPicker !== 'function') return false;
-    try {
-      input.showPicker();
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  document.addEventListener('click', (e) => {
-    const input = e.target?.closest?.('input[type="time"]');
-    if (input) openTimePicker(input);
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'ArrowDown') return;
-    const input = e.target?.closest?.('input[type="time"]');
-    if (input && openTimePicker(input)) e.preventDefault();
-  });
+  /* 时间输入框：统一自绘「时/分」浮层选择器（桌面打包 WebView 无原生选择器也能直接选） */
+  initTimePicker();
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {

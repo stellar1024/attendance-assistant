@@ -203,31 +203,34 @@ export function openImportTableModal(ctx) {
       ...items.filter((x) => !(x.status === 'pending' && !x.reviewed)),
     ].slice(0, PREVIEW_ROWS);
     return `
-      <div class="imp-file-row">
-        <span class="chip chip-blue">${icon('file', 13)} ${escapeHtml(fileName)}</span>
-        <button type="button" class="btn btn-ghost btn-sm" data-imp-repick>${t('imp.rechoose')}</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-imp-back-map>${icon('chevronLeft', 14)} ${t('imp.stepMap')}</button>
-      </div>
-      <div class="imp-banner ${pending ? 'warn' : 'ok'}">
-        ${icon(pending ? 'alert' : 'checkCircle', 16)}
-        <span>${escapeHtml(t('imp.summary', { total: scanned, ok: ready, pending, bad: rejected.length }))}</span>
-      </div>
-      <div class="imp-options">
-        <div class="ocr-policy">
-          <span class="ocr-policy-label">${t('ocr.existingPolicy')}</span>
-          <div class="seg seg-sm">
-            <button type="button" class="seg-btn ${policy === 'skip' ? 'active' : ''}" data-imp-policy="skip">${t('ocr.policySkip')}</button>
-            <button type="button" class="seg-btn ${policy === 'overwrite' ? 'active' : ''}" data-imp-policy="overwrite">${t('ocr.policyOverwrite')}</button>
-            <button type="button" class="seg-btn ${policy === 'fill' ? 'active' : ''}" data-imp-policy="fill">${t('imp.policyFill')}</button>
-          </div>
+      <div class="imp-sticky-head">
+        <div class="imp-file-row">
+          <span class="chip chip-blue">${icon('file', 13)} ${escapeHtml(fileName)}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-imp-repick>${t('imp.rechoose')}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-imp-back-map>${icon('chevronLeft', 14)} ${t('imp.stepMap')}</button>
         </div>
-        <div class="ocr-policy">
-          <span class="ocr-policy-label">${t('imp.mergeTitle')}</span>
-          <div class="seg seg-sm">
-            <button type="button" class="seg-btn ${merge === 'combine' ? 'active' : ''}" data-imp-merge="combine">${t('imp.mergeCombine')}</button>
-            <button type="button" class="seg-btn ${merge === 'first' ? 'active' : ''}" data-imp-merge="first">${t('imp.mergeFirst')}</button>
-            <button type="button" class="seg-btn ${merge === 'last' ? 'active' : ''}" data-imp-merge="last">${t('imp.mergeLast')}</button>
+        <div class="imp-banner ${pending ? 'warn' : 'ok'}">
+          ${icon(pending ? 'alert' : 'checkCircle', 16)}
+          <span>${escapeHtml(t('imp.summary', { total: scanned, ok: ready, pending, bad: rejected.length }))}</span>
+        </div>
+        <div class="imp-options">
+          <div class="ocr-policy">
+            <span class="ocr-policy-label">${t('ocr.existingPolicy')}</span>
+            <div class="seg seg-sm">
+              <button type="button" class="seg-btn ${policy === 'skip' ? 'active' : ''}" data-imp-policy="skip">${t('ocr.policySkip')}</button>
+              <button type="button" class="seg-btn ${policy === 'overwrite' ? 'active' : ''}" data-imp-policy="overwrite">${t('ocr.policyOverwrite')}</button>
+              <button type="button" class="seg-btn ${policy === 'fill' ? 'active' : ''}" data-imp-policy="fill">${t('imp.policyFill')}</button>
+            </div>
           </div>
+          <div class="ocr-policy">
+            <span class="ocr-policy-label">${t('imp.mergeTitle')}</span>
+            <div class="seg seg-sm">
+              <button type="button" class="seg-btn ${merge === 'combine' ? 'active' : ''}" data-imp-merge="combine">${t('imp.mergeCombine')}</button>
+              <button type="button" class="seg-btn ${merge === 'first' ? 'active' : ''}" data-imp-merge="first">${t('imp.mergeFirst')}</button>
+              <button type="button" class="seg-btn ${merge === 'last' ? 'active' : ''}" data-imp-merge="last">${t('imp.mergeLast')}</button>
+            </div>
+          </div>
+          ${pending ? `<button type="button" class="btn btn-soft btn-sm" data-imp-mark-all>${icon('check', 15)} ${t('imp.markAllReviewed')}</button>` : ''}
         </div>
       </div>
       ${pending ? `<div class="imp-block-warn">${icon('alert', 15)} ${escapeHtml(t('imp.pendingBlock', { n: pending }))}</div>` : ''}
@@ -396,6 +399,15 @@ export function openImportTableModal(ctx) {
     if (rev) {
       const it = items.find((x) => x.line === Number(rev.getAttribute('data-imp-review')));
       if (it) { it.reviewed = true; render(); }
+      return;
+    }
+    if (e.target.closest('[data-imp-mark-all]')) {
+      const n = pendingItems().length;
+      for (const it of items) {
+        if (it.status === 'pending' && !it.reviewed) it.reviewed = true;
+      }
+      render();
+      toast(t('imp.markAllDone', { n }), 'success');
       return;
     }
     const rm = e.target.closest('[data-imp-remove]');

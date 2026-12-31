@@ -56,3 +56,20 @@ def make_no_date(name, in_t, out_t):
 
 
 make_no_date('clock-nodate.png', '09:02', '18:10')
+
+
+def make_two_row_same_day(name, date, in_t, out_t):
+    """同一天两行、日期与时刻同列（用户截图场景）：期望合并为一行既有上班也有下班。"""
+    img = Image.new('RGB', (900, 520), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    d.text((60, 46), '考勤打卡', font=f(FONT_B, 44), fill=(20, 22, 26))
+    d.text((60, 108), '企业微信 · 打卡记录', font=f(FONT, 24), fill=(110, 116, 126))
+    d.line([(60, 152), (840, 152)], fill=(225, 228, 233), width=2)
+    d.text((60, 196), f'{date} 上班 {in_t}', font=f(FONT_B, 40), fill=(20, 22, 26))
+    d.text((60, 300), f'{date} 下班 {out_t}', font=f(FONT_B, 40), fill=(20, 22, 26))
+    path = os.path.join(OUT, name)
+    img.save(path, 'PNG', optimize=True)
+    print('wrote', path)
+
+
+make_two_row_same_day('clock-2026-12-25-two-row.png', '2026-12-25', '09:06', '18:20')

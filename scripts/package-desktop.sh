@@ -65,5 +65,20 @@ esac
 
 echo "[package-desktop] pake ${ARGS[*]}"
 pake "${ARGS[@]}"
+
+# 产物带上版本号，便于下载时一眼识别（如 AttendanceAssistant-1.17.0-macOS-universal.dmg）
+rename_with_version() {
+  local f="$1" suffix="$2"
+  [ -f "$f" ] || return 0
+  local target="AttendanceAssistant-${VERSION}-${suffix}${f##*AttendanceAssistant}"
+  if [ "$f" != "$target" ]; then
+    mv -f "$f" "$target"
+    echo "[package-desktop] renamed: $f -> $target"
+  fi
+}
+rename_with_version "AttendanceAssistant.dmg" "macOS-universal"
+rename_with_version "AttendanceAssistant.msi" "Windows-x64"
+rename_with_version "AttendanceAssistant.exe" "Windows-x64"
+
 echo "[package-desktop] outputs in: $OUT"
 ls -la "$OUT"

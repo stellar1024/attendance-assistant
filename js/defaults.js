@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.16.0';
+export const APP_VERSION = '1.17.0';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -29,12 +29,12 @@ export const SCENE_TEMPLATES = [
     work: {
       start: '09:00', end: '18:00', flexEnd: '09:00',
       breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
-      break2Enabled: false, break2Start: '17:30', break2End: '18:00',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
       break2AfterOvertime: true,
       standardMinutes: 480,
       overtimeThreshold: 30,
       overtimeCountsInTotal: false,
-      workdayOtCounted: false, workdayOtRate: 0,
+      workdayOtCounted: true, workdayOtRate: 0,
       restOtCounted: false, restOtRate: 2,
       holidayOtCounted: false, holidayOtRate: 3,
       workdays: [1, 2, 3, 4, 5],
@@ -47,12 +47,12 @@ export const SCENE_TEMPLATES = [
     work: {
       start: '09:00', end: '18:00', flexEnd: '10:00',
       breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
-      break2Enabled: false, break2Start: '17:30', break2End: '18:00',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
       break2AfterOvertime: true,
       standardMinutes: 480,
       overtimeThreshold: 30,
       overtimeCountsInTotal: false,
-      workdayOtCounted: false, workdayOtRate: 0,
+      workdayOtCounted: true, workdayOtRate: 0,
       restOtCounted: false, restOtRate: 2,
       holidayOtCounted: false, holidayOtRate: 3,
       workdays: [1, 2, 3, 4, 5],
@@ -70,7 +70,7 @@ export const SCENE_TEMPLATES = [
       standardMinutes: 600,
       overtimeThreshold: 60,
       overtimeCountsInTotal: false,
-      workdayOtCounted: false, workdayOtRate: 0,
+      workdayOtCounted: true, workdayOtRate: 0,
       restOtCounted: false, restOtRate: 2,
       holidayOtCounted: false, holidayOtRate: 3,
       workdays: [1, 2, 3, 4, 5, 6],
@@ -83,7 +83,7 @@ export const SCENE_TEMPLATES = [
     work: {
       start: '09:00', end: '13:00', flexEnd: '09:30',
       breakEnabled: false, breakStart: '12:00', breakEnd: '13:00',
-      break2Enabled: false, break2Start: '17:30', break2End: '18:00',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
       break2AfterOvertime: true,
       standardMinutes: 240,
       overtimeThreshold: 0,
@@ -247,7 +247,7 @@ export function createDefaultSettings() {
       overtimeCountsInTotal: false,
       overtimeThreshold: 30,
       /* 加班口径三档：计入总工时 + 计薪倍率（0=义务不计薪 / 1 / 1.5 / 2 / 3 倍） */
-      workdayOtCounted: false,
+      workdayOtCounted: true,
       workdayOtRate: 0,
       restOtCounted: true,
       restOtRate: 2,
@@ -293,12 +293,16 @@ export function normalizeSettings(input = {}) {
     : [1, 2, 3, 4, 5];
   merged.work.standardMinutes = clampNumber(merged.work.standardMinutes, 30, 1440, 480);
   merged.work.overtimeThreshold = clampNumber(merged.work.overtimeThreshold ?? 30, 0, 240, 30);
-  /* 加班口径三档迁移：旧备份仅有全局开关 overtimeCountsInTotal 时，三档同值迁移 */
+  /* 加班口径三档迁移：旧备份仅有全局开关 overtimeCountsInTotal 时，三档同值迁移；
+     两者皆缺（远古备份）则保留新默认值 */
   const srcWork = s.work || {};
+  const hasLegacyOtSwitch = 'overtimeCountsInTotal' in srcWork;
   const legacyOtCount = Boolean(srcWork.overtimeCountsInTotal ?? merged.work.overtimeCountsInTotal);
-  if (!('workdayOtCounted' in srcWork)) merged.work.workdayOtCounted = legacyOtCount;
-  if (!('restOtCounted' in srcWork)) merged.work.restOtCounted = legacyOtCount;
-  if (!('holidayOtCounted' in srcWork)) merged.work.holidayOtCounted = legacyOtCount;
+  if (hasLegacyOtSwitch) {
+    if (!('workdayOtCounted' in srcWork)) merged.work.workdayOtCounted = legacyOtCount;
+    if (!('restOtCounted' in srcWork)) merged.work.restOtCounted = legacyOtCount;
+    if (!('holidayOtCounted' in srcWork)) merged.work.holidayOtCounted = legacyOtCount;
+  }
   merged.work.workdayOtCounted = Boolean(merged.work.workdayOtCounted);
   merged.work.restOtCounted = Boolean(merged.work.restOtCounted);
   merged.work.holidayOtCounted = Boolean(merged.work.holidayOtCounted);

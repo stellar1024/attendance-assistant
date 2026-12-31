@@ -696,6 +696,27 @@ html[data-theme="dark"] .text-btn { color: var(--accent-2); }
 .input-time { font-variant-numeric: tabular-nums; }
 input[type="time"] { cursor: pointer; }
 input[type="time"]::-webkit-calendar-picker-indicator { cursor: pointer; }
+/* 自绘时间选择浮层（桌面打包 WebView 无原生选择器时的统一入口） */
+.time-pop {
+  position: fixed; z-index: 220;
+  display: grid; gap: 10px; padding: 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+}
+.time-pop-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: 188px; }
+.time-pop-col {
+  overflow-y: auto; overscroll-behavior: contain;
+  display: grid; gap: 2px; align-content: start;
+  padding: 4px; border-radius: 11px; background: var(--card-2);
+}
+.time-pop-opt {
+  appearance: none; border: 0; cursor: pointer;
+  height: 30px; border-radius: 8px; background: transparent; color: var(--ink-2);
+  font-size: 13.5px; font-variant-numeric: tabular-nums;
+}
+.time-pop-opt:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--ink); }
+.time-pop-opt.active { background: var(--accent); color: #fff; font-weight: 600; }
+.time-pop-foot { display: flex; align-items: center; gap: 8px; }
 .textarea { height: auto; min-height: 66px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
 .select {
   appearance: none; -webkit-appearance: none; padding-right: 34px; cursor: pointer;
