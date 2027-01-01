@@ -380,7 +380,7 @@ async def run(url, args, data_dir=None):
         full_count = await page.locator('.changelog-full .changelog-item').count()
         c.ok(full_count >= 21, '独立版本记录页展示全部版本', full_count)
         c.eq(await page.locator('.changelog-full .changelog-node').count(), full_count, '完整版本记录页每个版本都带时间轴节点')
-        c.ok('v1.20.0' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.20.0')
+        c.ok('v1.20.1' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.20.1')
         await shot(page, '33-changelog.png')
         await page.click('.changelog-toolbar a[href="#/about"]')
         await page.wait_for_selector('.view-about:not(.view-changelog)')

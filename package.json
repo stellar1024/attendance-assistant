@@ -1,6 +1,6 @@
 {
   "name": "attendance-assistant",
-  "version": "1.20.0",
+  "version": "1.20.1",
   "private": true,
   "type": "module",
   "description": "考勤统计助手 —— 本地优先的个人考勤工作台：截图识别、表格导入、规则化工时计算、月度工时单、IndexedDB 存储、离线可用。",

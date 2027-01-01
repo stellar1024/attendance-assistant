@@ -404,13 +404,69 @@ test('请假：上午请假、下午到岗 13:00–18:00 记正常，不判迟�
   eq(r.balance, 0);
 });
 
-test('请假：下午请假，坐满 3 小时后推荐下班为 13:00（请假开始时刻）', () => {
+test('请假：下午请假，坐满 3 小时后推荐下班为 12:00（午休开始、请假前）', () => {
   const { engine } = makeEngine();
   const r = calc(engine, '2026-12-24', {
     type: 'leave', leaveType: 'annual', leaveMode: 'pm', clockIn: '09:00',
   });
   eq(r.expected, 180);
-  eq(r.recommendedEnd, timeToMinutes('13:00'));
+  eq(r.recommendedEnd, timeToMinutes('12:00'));
+});
+
+test('请假：下午请假、上午坐满 12:00 记正常，不判早退', () => {
+  const { engine } = makeEngine();
+  const r = calc(engine, '2026-12-23', {
+    type: 'leave', leaveType: 'sick', leaveMode: 'pm', clockIn: '09:00', clockOut: '12:00',
+  });
+  eq(r.worked, 180);
+  eq(r.expected, 180);
+  eq(r.counted, 180);
+  eq(r.balance, 0);
+  eq(r.late, 0);
+  eq(r.early, 0);
+  eq(r.status, 'normal');
+  eq(r.recommendedEnd, timeToMinutes('12:00'));
+  // 午休内离岗（12:30）仍按 12:00 完成应出勤，不判早退
+  const withinBreak = calc(engine, '2026-12-23', {
+    type: 'leave', leaveType: 'sick', leaveMode: 'pm', clockIn: '09:00', clockOut: '12:30',
+  });
+  eq(withinBreak.worked, 180);
+  eq(withinBreak.early, 0);
+  eq(withinBreak.status, 'normal');
+  // 11:30 离岗：少 30 分钟，仍判早退 30 分钟
+  const early = calc(engine, '2026-12-23', {
+    type: 'leave', leaveType: 'sick', leaveMode: 'pm', clockIn: '09:00', clockOut: '11:30',
+  });
+  eq(early.worked, 150);
+  eq(early.early, 30);
+  eq(early.status, 'early');
+});
+
+test('综合轮班早退基准：两段休息都在班次内，参照点为 20:00', () => {
+  const st = normalizeSettings(applySceneTemplate(createDefaultSettings(), 'shift'));
+  st.trackingStartDate = '2026-01-01';
+  const engine = createEngine(st);
+  const r = (clockOut) => calc(engine, '2026-12-24', { clockIn: '08:00', clockOut });
+  const onTime = r('20:00');
+  eq(onTime.worked, 600);
+  eq(onTime.early, 0);
+  eq(onTime.status, 'normal');
+  eq(onTime.recommendedEnd, timeToMinutes('20:00'));
+  // 19:00 下班：少 60 分钟，判早退 60 分钟（此前只显示少工时）
+  const out19 = r('19:00');
+  eq(out19.worked, 540);
+  eq(out19.early, 60);
+  eq(out19.status, 'early');
+  eq(out19.balance, -60);
+  // 18:00 下班：少 120 分钟，早退 120 分钟（此前只算 60）
+  const out18 = r('18:00');
+  eq(out18.worked, 510);
+  eq(out18.early, 120);
+  eq(out18.status, 'early');
+  // 19:30：早已过第二休息开始，仍按 20:00 参照（早退 30）
+  const out1930 = r('19:30');
+  eq(out1930.worked, 570);
+  eq(out1930.early, 30);
 });
 
 test('推荐下班：上班 + 标准工时 + 休息，且不早于正常下班参照点', () => {
@@ -1286,7 +1342,7 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.20.0');
+  eq(APP_VERSION, '1.20.1');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',

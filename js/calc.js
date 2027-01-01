@@ -16,7 +16,8 @@
  *    以及计薪倍率。计薪工时 = 工作日正常在岗（1 倍）+ 加班分钟 × 档位倍率；
  *    休息日 / 节假日整段工时按倍率计薪。义务加班倍率为 0（记时长不计薪）。
  * 6. 迟到：上班打卡晚于「弹性截止」。若请假覆盖弹性截止时刻，截止时刻顺延至请假结束。
- * 7. 早退：下班打卡早于「下班时间」。若请假覆盖下班时间，参照点提前至该请假开始时刻。
+ * 7. 早退：下班打卡早于「正常下班参照点」（从上班时间起累计标准工时、跳过班次内休息的时刻，不晚于设定下班时间）。
+ *    若请假覆盖该参照点，参照点提前至连续请假（含紧邻休息）的开始时刻。
  * 8. 结算口径：过去日期 + 今日已完成下班打卡（或全天请假 / 今日为休息日）才计入「已结算」；
  *    进行中的今天不计入应出勤与差额，避免白天误报欠工时。
  */
@@ -333,13 +334,12 @@ export function createEngine(settings) {
     return null;
   }
 
-  function leaveStartsAt(record, point) {
-    // 覆盖 point（含边界）且向左延伸的请假块起点
-    let start = null;
-    for (const [a, b] of unionIntervals(getLeaveIntervals(record))) {
-      if (a < point && b >= point) start = start === null ? a : Math.min(start, a);
+  /** 覆盖 point（含边界）且向左延伸的连续区间块起点；无则返回 null */
+  function blockStartsAt(intervals, point) {
+    for (const [a, b] of unionIntervals(intervals)) {
+      if (a < point && b >= point) return a;
     }
-    return start;
+    return null;
   }
 
   function lateDeadline(record) {
@@ -357,16 +357,31 @@ export function createEngine(settings) {
     return Math.min(workEnd, deadline);
   }
 
-  /** 当日的正常下班参照点：官方下班时间 与「上班 + 标准工时 + 休息」中较早者 */
-  function dayEndBaseline(standard) {
-    const breakLen = defaultBreak ? defaultBreak[1] - defaultBreak[0] : 0;
-    return Math.min(workEnd, workStart + Math.max(0, standard) + breakLen);
+  /**
+   * 当日的正常下班参照点：从上班时间起累计完成标准工时（跳过班次内全部休息时段）的时刻，
+   * 不晚于设定下班时间。两段休息都落在班次内时，两段都会计入（如综合轮班 8:00–20:00 休 1h+1h → 20:00）。
+   */
+  function dayEndBaseline(standard, record = null) {
+    let need = Math.max(0, Number(standard) || 0);
+    if (need <= 0) return workStart;
+    const breaks = getShiftBreakIntervals(record);
+    let cur = workStart;
+    let guard = 0;
+    while (need > 0 && cur < workEnd && guard < 1440 * 2) {
+      guard += 1;
+      const inBreak = breaks.some(([a, b]) => cur >= a && cur < b);
+      if (!inBreak) need -= 1;
+      cur += 1;
+    }
+    return Math.min(workEnd, cur);
   }
 
   function earlyDeadline(record, standard = standardDefault) {
-    const baseline = dayEndBaseline(standard);
+    const baseline = dayEndBaseline(standard, record);
     if (!record || record.type !== 'leave') return baseline;
-    const start = leaveStartsAt(record, baseline);
+    // 请假与紧邻休息（如 12:00–13:00 午休紧接 13:00 起的下午请假）合并为连续块，参照点取块起点
+    const blocked = unionIntervals([...getLeaveIntervals(record), ...getBreakIntervals(record)]);
+    const start = blockStartsAt(blocked, baseline);
     return start !== null ? start : baseline;
   }
 
