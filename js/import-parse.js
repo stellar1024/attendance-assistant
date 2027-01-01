@@ -559,7 +559,7 @@ export function buildImportRows(rows, mapping, opts = {}) {
     let status = 'ok';
     if (!leave) {
       if (clockIn && clockOut) {
-        if (clockOut <= clockIn) { status = 'pending'; reasons.push('timeOrder'); }
+        if (clockOut === clockIn) { status = 'pending'; reasons.push('timeOrder'); }
       } else if (clockIn && !clockOut) { status = 'pending'; reasons.push('missingOut'); }
       else { status = 'pending'; reasons.push('missingIn'); }
     }
@@ -595,7 +595,7 @@ export function buildImportRows(rows, mapping, opts = {}) {
     let status = 'ok';
     if (!leave) {
       if (clockIn && clockOut) {
-        if (clockOut <= clockIn) { status = 'pending'; reasons.push('timeOrder'); }
+        if (clockOut === clockIn) { status = 'pending'; reasons.push('timeOrder'); }
       } else if (clockIn && !clockOut) { status = 'pending'; reasons.push('missingOut'); }
       else if (!clockIn && clockOut) { status = 'pending'; reasons.push('missingIn'); }
       else { status = 'pending'; reasons.push('missingIn', 'missingOut'); }

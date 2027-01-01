@@ -362,7 +362,7 @@ export function assessOcrResult(parsed, ocrConfidence = 0, today = todayStr()) {
     lower('medium');
     reasons.push('missingClockOut');
   }
-  if (parsed.clockIn && parsed.clockOut && parsed.clockOut <= parsed.clockIn) {
+  if (parsed.clockIn && parsed.clockOut && parsed.clockOut === parsed.clockIn) {
     lower('low');
     reasons.push('timeOrder');
   }

@@ -194,12 +194,12 @@ test('迟到：超过弹性截止 09:30 的部分计入迟到分钟', () => {
   eq(r.status, 'late');
   eq(r.statusGroup, 'irregular');
   eq(r.flags.abnormal, true);
-  // 在岗 9h08m − 午休 1h = 8h08m（488 分钟），未达 30 分钟加班阈值 → 不计加班，计入工时按应出勤封顶
+  // 在岗 9h08m − 午休 1h = 8h08m（488 分钟），未达 30 分钟加班阈值 → 不计加班；晚走零头仍计入总工时
   eq(r.worked, 488);
   eq(r.rawOvertime, 8);
   eq(r.overtime, 0);
-  eq(r.counted, 480);
-  eq(r.balance, 0);
+  eq(r.counted, 488);
+  eq(r.balance, 8);
 });
 
 test('弹性上班：09:20 到岗不迟到，推荐下班顺延至 18:20', () => {
@@ -231,7 +231,10 @@ test('加班阈值：未达 30 分钟不计加班，达到阈值全额计入', (
   eq(below.rawOvertime, 20);
   eq(below.overtime, 0);
   eq(below.status, 'normal');
-  eq(below.counted, 480);
+  // 未达阈值只影响「加班」判定，多出的 20 分钟仍计入实际工时
+  eq(below.worked, 500);
+  eq(below.counted, 500);
+  eq(below.balance, 20);
 
   const hit = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '19:00' });
   eq(hit.rawOvertime, 60);
@@ -293,21 +296,21 @@ test('加班口径迁移：旧版全局开关迁移为三档同值，非法倍�
   const n3 = normalizeSettings({ work: { overtimeCountsInTotal: true, workdayOtCounted: false, restOtCounted: true, holidayOtCounted: false } });
   eq([n3.work.workdayOtCounted, n3.work.restOtCounted, n3.work.holidayOtCounted], [true, true, false]);
   // 已带 schemaRev 的新设置：显式关闭不会被迁移覆盖
-  const n3b = normalizeSettings({ schemaRev: 2, work: { workdayOtCounted: false, restOtCounted: true, holidayOtCounted: false } });
+  const n3b = normalizeSettings({ schemaRev: 3, work: { workdayOtCounted: false, restOtCounted: true, holidayOtCounted: false } });
   eq([n3b.work.workdayOtCounted, n3b.work.restOtCounted, n3b.work.holidayOtCounted], [false, true, false]);
   // 旧版本（无 schemaRev）保存的工作日加班关闭 → 升级后自动开启一次
   const n3c = normalizeSettings({ work: { workdayOtCounted: false, restOtCounted: false, holidayOtCounted: false } });
   eq(n3c.work.workdayOtCounted, true);
-  eq(n3c.schemaRev, 2);
+  eq(n3c.schemaRev, 3);
   // 倍率默认 0 / 2 / 3
   eq([n2.work.workdayOtRate, n2.work.restOtRate, n2.work.holidayOtRate], [0, 2, 3]);
   const n4 = normalizeSettings({ work: { workdayOtRate: 7, restOtRate: 1.5, holidayOtRate: 3 } });
   eq([n4.work.workdayOtRate, n4.work.restOtRate, n4.work.holidayOtRate], [0, 1.5, 3]);
 });
 
-test('第二休息时段：扣除两个休息时段，且可关闭「休息时段2后算加班」', () => {
-  const { engine } = makeEngine({ work: { break2Enabled: true, break2Start: '18:00', break2End: '18:30', break2AfterOvertime: true } });
-  // 09:00–20:00：在岗 11h，午休 1h + 晚餐 0.5h = 扣除 1.5h → 实际 9.5h，加班 1.5h
+test('第二休息时段：班次内扣除、下班后不扣，且可关闭「休息时段2后算加班」', () => {
+  // 班次内第二休息 17:00–17:30：09:00–20:00 在岗 11h，午休 1h + 晚餐 0.5h → 实际 9.5h，加班 1.5h
+  const { engine } = makeEngine({ work: { break2Enabled: true, break2Start: '17:00', break2End: '17:30', break2AfterOvertime: true } });
   const r = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '20:00' });
   eq(r.worked, 570);
   eq(r.breakMinutes, 90);
@@ -315,17 +318,26 @@ test('第二休息时段：扣除两个休息时段，且可关闭「休息时�
   eq(r.overtime, 90);
   eq(r.status, 'overtime');
 
+  // 下班后的第二休息（18:00–18:30，班次 18:00 结束）不扣：晚走全部计入
+  const { engine: after } = makeEngine({ work: { break2Enabled: true, break2Start: '18:00', break2End: '18:30', break2AfterOvertime: true } });
+  const ra = calc(after, '2026-12-24', { clockIn: '09:00', clockOut: '20:00' });
+  eq(ra.worked, 600);
+  eq(ra.breakMinutes, 60);
+  eq(ra.overtime, 120);
+  eq(ra.status, 'overtime');
+
   // 关闭开关：18:00 之后的在岗时间不再计入加班 → 加班 0，状态正常
   const { engine: e2 } = makeEngine({ work: { break2Enabled: true, break2Start: '18:00', break2End: '18:30', break2AfterOvertime: false } });
   const r2 = calc(e2, '2026-12-24', { clockIn: '09:00', clockOut: '20:00' });
-  eq(r2.worked, 570);
+  eq(r2.worked, 600);
   eq(r2.rawOvertime, 0);
   eq(r2.overtime, 0);
   eq(r2.status, 'normal');
 
   // 周末加班不受该开关影响，全部实际工时都算加班
   const sat = calc(e2, '2026-12-26', { clockIn: '09:00', clockOut: '20:00' });
-  eq(sat.overtime, 570);
+  eq(sat.worked, 600);
+  eq(sat.overtime, 600);
   eq(sat.status, 'overtime');
 
   // 单条记录可覆盖第二休息时段：全局关闭时，记录自身仍按 17:00–17:30 扣除并跳过
@@ -506,11 +518,18 @@ test('未结算 / 未来 / 缺勤 / 缺卡 / 时间倒置', () => {
   const missingIn = calc(engine, '2026-12-17', { clockOut: '18:00' });
   eq(missingIn.status, 'missing');
 
-  const invalid = calc(engine, '2026-12-17', { clockIn: '18:00', clockOut: '09:00' });
-  eq(invalid.invalidTime, true);
-  eq(invalid.status, 'missing');
-  eq(invalid.worked, 0);
-  eq(invalid.overtime, 0);
+  // 相同时间无法判断工时 → 时间无效；下班早于上班按跨午夜（次日）累计
+  const same = calc(engine, '2026-12-17', { clockIn: '09:00', clockOut: '09:00' });
+  eq(same.invalidTime, true);
+  eq(same.status, 'missing');
+  eq(same.worked, 0);
+  eq(same.overtime, 0);
+
+  const cross = calc(engine, '2026-12-17', { clockIn: '09:00', clockOut: '00:30' });
+  eq(cross.invalidTime, false);
+  eq(cross.worked, 870); // 15.5h 在岗 − 1h 午休
+  eq(cross.overtime, 390);
+  eq(cross.status, 'overtime');
 });
 
 test('进行中的今天：只打卡上班 → working / late，且不计缺勤', () => {
@@ -550,8 +569,8 @@ test('区间汇总：出勤、加班、异常、请假与平均上下班时间',
   const s = engine.summarizePeriod('2026-12-21', '2026-12-27', records, TODAY);
   eq(s.days.length, 7);
   eq(s.expected, 480 + 0 + 300 + 480 + 480);
-  eq(s.counted, 480 + 0 + 300 + 480 + 540); // 12-25 加班 60 分钟默认计入总量
-  eq(s.balance, 60);
+  eq(s.counted, 488 + 0 + 300 + 480 + 540); // 12-21 迟到但晚走 8 分钟零头仍计入；12-25 加班 60 分钟默认计入总量
+  eq(s.balance, 68);
   eq(s.overtime, 60);
   eq(s.overtimeDays, 1);
   eq(s.lateDays, 1);
@@ -569,7 +588,7 @@ test('区间汇总：出勤、加班、异常、请假与平均上下班时间',
   eq(s.leaveByType.sick, 480);
   eq(s.leaveByType.personal, 180);
   eq(s.statusCounts, { normal: 2, overtime: 1, irregular: 1, absent: 0, leave: 1, pending: 0 });
-  eq(s.avgDaily, 1800 / 4);
+  eq(s.avgDaily, 1808 / 4);
   eq(s.avgIn, 611); // (09:42 + 13:00 + 09:00 + 09:00) / 4
   eq(s.avgOut, 1108); // (18:50 + 18:00 + 18:00 + 19:00) / 4
   eq(s.latestOut, timeToMinutes('19:00'));
@@ -789,12 +808,19 @@ test('置信度分级：高 / 中 / 低与原因码', () => {
   const noIn = parseOcrText('2026-12-20\n下班 18:00', { today: TODAY });
   eq(assessOcrResult(noIn, 90, TODAY), { level: 'low', reasons: ['missingClockIn'], ocrConfidence: 90 });
 
+  // 下班早于上班按跨午夜处理，不再判低置信度
   const order = parseOcrText('2026-12-20\n上班 18:00\n下班 08:00', { today: TODAY });
   eq(order.clockIn, '18:00');
   eq(order.clockOut, '08:00');
   const ao = assessOcrResult(order, 90, TODAY);
-  eq(ao.level, 'low');
-  ok(ao.reasons.includes('timeOrder'));
+  ok(!ao.reasons.includes('timeOrder'));
+  // 上下班完全相同无法判断工时 → 低置信度
+  const samePunch = assessOcrResult(
+    { date: '2026-12-20', clockIn: '18:00', clockOut: '18:00', inExplicit: true, outExplicit: true, dateExplicit: true },
+    90, TODAY,
+  );
+  eq(samePunch.level, 'low');
+  ok(samePunch.reasons.includes('timeOrder'));
 
   const inferred = parseOcrText('2026-12-24\n09:03 18:09', { today: TODAY });
   eq(assessOcrResult(inferred, 90, TODAY), { level: 'medium', reasons: ['inferred'], ocrConfidence: 90 });
@@ -1136,7 +1162,8 @@ test('buildImportRows：正常 / 待核对 / 坏行隔离 / 未来日期拒绝',
     ['2026-12-01', '09:00', '18:00', '', '正常'],
     ['2026-12-02', '09:00', '', '', '缺下班'],
     ['2026-12-03', '', '18:00', '', '缺上班'],
-    ['2026-12-04', '18:00', '09:00', '', '时间倒置'],
+    ['2026-12-04', '09:00', '09:00', '', '时间相同'],
+    ['2026-12-07', '18:00', '00:30', '', '跨夜'],
     ['2026-12-05', '', '', '年假', '全天年假'],
     ['2026-12-06', '', '', '', '无信息'],
     ['坏日期', '09:00', '18:00', '', ''],
@@ -1145,7 +1172,7 @@ test('buildImportRows：正常 / 待核对 / 坏行隔离 / 未来日期拒绝',
   ];
   const mapping = { date: 0, clockIn: 1, clockOut: 2, leave: 3, note: 4 };
   const { items, rejected, blank } = buildImportRows(rows, mapping, { today: '2026-12-10', hasHeader: true });
-  eq(items.map((i) => i.date), ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']);
+  eq(items.map((i) => i.date), ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-07']);
   eq(items[0].status, 'ok');
   eq(items[0].note, '正常');
   eq(items[1].status, 'pending');
@@ -1154,6 +1181,9 @@ test('buildImportRows：正常 / 待核对 / 坏行隔离 / 未来日期拒绝',
   eq(items[3].reasons, ['timeOrder']);
   eq(items[4].leave, { leaveType: 'annual', leaveMode: 'full' });
   eq(items[4].status, 'ok');
+  eq(items[5].status, 'ok');
+  eq(items[5].clockIn, '18:00');
+  eq(items[5].clockOut, '00:30');
   eq(rejected.map((r) => r.reason), ['noData', 'badDate', 'futureDate']);
   eq(blank, 1);
 });
@@ -1256,7 +1286,7 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.19.0');
+  eq(APP_VERSION, '1.20.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -1270,7 +1300,7 @@ test('默认设置包含完整规则与内置节假日', () => {
   eq(s.payday, { day: 15, adjust: 'previous' });
   eq(s.locale, 'zh');
   eq(s.theme, 'light');
-  eq(s.schemaRev, 2);
+  eq(s.schemaRev, 3);
   ok(s.holidays.length > 60);
   eq(s.reminders.length, 2);
   eq(s.quickLinks.length, 4);
@@ -1317,6 +1347,12 @@ test('场景模板：8 套定义完整，套用后只改 work 规则', () => {
   // 朝九晚六半 / 十点弹性
   eq([getSceneTemplate('ninehalf').work.start, getSceneTemplate('ninehalf').work.end], ['09:00', '18:30']);
   eq([getSceneTemplate('flex10').work.start, getSceneTemplate('flex10').work.flexEnd], ['10:00', '10:30']);
+  // 模板作息与标准工时对齐：早点第二休息放到下班后，弹性场景 8 小时刚好在 end 结束
+  eq([SCENE_TEMPLATES[0].work.end, SCENE_TEMPLATES[0].work.break2Start, SCENE_TEMPLATES[0].work.break2End], ['18:00', '18:00', '18:30']);
+  eq([getSceneTemplate('flexible').work.end, getSceneTemplate('flexible').work.break2Start], ['18:30', '18:30']);
+  eq([getSceneTemplate('flex9').work.end, getSceneTemplate('flex9').work.break2Start], ['18:30', '18:30']);
+  eq([getSceneTemplate('flex10').work.end, getSceneTemplate('flex10').work.break2Start, getSceneTemplate('flex10').work.break2End], ['19:30', '19:30', '20:00']);
+  eq([getSceneTemplate('shift').work.break2Start, getSceneTemplate('shift').work.break2End], ['17:30', '18:30']);
   eq(SCENE_TEMPLATES[2].work.flexEnd, '10:00');
   eq(SCENE_TEMPLATES[6].work.workdays, [1, 2, 3, 4, 5, 6]);
   eq(SCENE_TEMPLATES[7].work.standardMinutes, 240);
@@ -1330,8 +1366,10 @@ test('场景模板：8 套定义完整，套用后只改 work 规则', () => {
   base.profile = { name: '知夏' };
   const applied = applySceneTemplate(base, 'flexible');
   eq(applied.work.start, '09:00');
+  eq(applied.work.end, '18:30');
   eq(applied.work.flexEnd, '10:00');
   eq(applied.work.breakEnd, '13:30');
+  eq(applied.work.break2Start, '18:30');
   eq(applied.work.standardMinutes, 480);
   eq(applied.payday.day, 20, '套用模板不改发薪日');
   eq(applied.trackingStartDate, '2026-12-01', '套用模板不改统计起始日');
@@ -1347,6 +1385,98 @@ test('场景模板：8 套定义完整，套用后只改 work 规则', () => {
   eq(normalized.sceneTemplate, 'shift');
   eq(normalized.snapshotAuto, false);
   eq(normalizeSettings({ sceneTemplate: 'bogus' }).sceneTemplate, null);
+});
+
+test('场景模板：按模板正常上下班，8 套均恰好等于标准工时', () => {
+  for (const tpl of SCENE_TEMPLATES) {
+    const st = normalizeSettings(applySceneTemplate(createDefaultSettings(), tpl.id));
+    const engine = createEngine(st);
+    const r = engine.calcRecord({ date: '2026-12-24', clockIn: st.work.start, clockOut: st.work.end }, TODAY, 0);
+    eq(r.worked, st.work.standardMinutes, `${tpl.id} 正常打卡工时=标准`);
+    eq(r.balance, 0, `${tpl.id} 无差额`);
+    eq(r.status, 'normal', `${tpl.id} 状态正常`);
+    const recEnd = engine.recommendedEnd({ date: '2026-12-24', clockIn: st.work.start }, st.work.standardMinutes, st.work.standardMinutes);
+    eq(minutesToTime(recEnd), st.work.end, `${tpl.id} 推荐下班=模板下班时间`);
+  }
+});
+
+test('工时口径：工作日早到不计、晚走全计（零头与跨午夜都算）', () => {
+  const { engine } = makeEngine(); // 09:00–18:00，午休 1h，无第二休息，阈值 30
+  // 早到 1.5 小时不计：从 09:00 起算
+  const early = calc(engine, '2026-12-24', { clockIn: '07:30', clockOut: '18:00' });
+  eq(early.presence, 540);
+  eq(early.worked, 480);
+  eq(early.counted, 480);
+  eq(early.balance, 0);
+  eq(early.overtime, 0);
+
+  // 晚走 10 分钟：未达阈值不计加班，但计入总工时
+  const late10 = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '18:10' });
+  eq(late10.worked, 490);
+  eq(late10.rawOvertime, 10);
+  eq(late10.overtime, 0);
+  eq(late10.counted, 490);
+  eq(late10.balance, 10);
+
+  // 晚走跨午夜：按次日累计，全部计入
+  const cross = calc(engine, '2026-12-24', { clockIn: '09:00', clockOut: '00:30' });
+  eq(cross.invalidTime, false);
+  eq(cross.worked, 870);
+  eq(cross.overtime, 390);
+  eq(cross.status, 'overtime');
+
+  // 休息日加班不截早到：按实际打卡全段计算
+  const sat = calc(engine, '2026-12-26', { clockIn: '07:30', clockOut: '11:30' });
+  eq(sat.worked, 240);
+  eq(sat.overtime, 240);
+
+  // 班次内第二休息照常扣除（不因晚走而免扣）
+  const { engine: withBreak2 } = makeEngine({ work: { break2Enabled: true, break2Start: '17:00', break2End: '17:30' } });
+  const r2 = calc(withBreak2, '2026-12-24', { clockIn: '09:00', clockOut: '18:00' });
+  eq(r2.worked, 450);
+  eq(r2.breakMinutes, 90);
+});
+
+test('旧场景模板迁移（schemaRev 3）：仅在规则与旧模板完全一致时修正', () => {
+  const oldWork = (over = {}) => ({
+    start: '09:00', end: '18:00', flexEnd: '09:00',
+    breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
+    break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+    standardMinutes: 480, ...over,
+  });
+  const std = normalizeSettings({ schemaRev: 2, work: oldWork() });
+  eq([std.work.break2Start, std.work.break2End, std.schemaRev], ['18:00', '18:30', 3]);
+
+  const flex = normalizeSettings({ schemaRev: 2, work: oldWork({ flexEnd: '10:00', breakEnd: '13:30' }) });
+  eq([flex.work.end, flex.work.break2Start, flex.work.break2End], ['18:30', '18:30', '19:00']);
+
+  const flex9 = normalizeSettings({ schemaRev: 2, work: oldWork({ flexEnd: '09:30', breakEnd: '13:30' }) });
+  eq([flex9.work.end, flex9.work.break2Start, flex9.work.break2End], ['18:30', '18:30', '19:00']);
+
+  const flex10 = normalizeSettings({ schemaRev: 2, work: oldWork({
+    start: '10:00', end: '19:00', flexEnd: '10:30', breakEnd: '13:30', break2Start: '18:00', break2End: '18:30',
+  }) });
+  eq([flex10.work.end, flex10.work.break2Start, flex10.work.break2End], ['19:30', '19:30', '20:00']);
+
+  const shift = normalizeSettings({ schemaRev: 2, work: oldWork({
+    start: '08:00', end: '20:00', flexEnd: '08:30', standardMinutes: 600, workdays: [1, 2, 3, 4, 5, 6],
+  }) });
+  eq([shift.work.break2Start, shift.work.break2End], ['17:30', '18:30']);
+
+  // 用户手动改过下班时间 → 不自动改
+  const custom = normalizeSettings({ schemaRev: 2, work: oldWork({ end: '18:15' }) });
+  eq([custom.work.break2Start, custom.work.break2End], ['17:30', '18:00']);
+
+  // 已经是 schemaRev 3 的设置不再迁移
+  const keep = normalizeSettings({ schemaRev: 3, work: oldWork() });
+  eq([keep.work.break2Start, keep.work.break2End], ['17:30', '18:00']);
+
+  // 旧版默认设置（8:00–17:30，第二休息 17:30–18:00）不在修复范围，保持原样
+  const def = normalizeSettings({
+    schemaRev: 2,
+    work: { start: '08:00', end: '17:30', flexEnd: '09:00', breakStart: '12:00', breakEnd: '13:30', break2Start: '17:30', break2End: '18:00', standardMinutes: 480 },
+  });
+  eq([def.work.start, def.work.end, def.work.break2Start, def.work.break2End], ['08:00', '17:30', '17:30', '18:00']);
 });
 
 test('快照策略：自动触发与份数/体积淘汰', async () => {

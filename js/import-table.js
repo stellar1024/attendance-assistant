@@ -83,7 +83,7 @@ export function openImportTableModal(ctx) {
     item.clockOut = b || '';
     if (!item.leave) {
       if (item.clockIn && item.clockOut) {
-        if (item.clockOut <= item.clockIn) {
+        if (item.clockOut === item.clockIn) {
           item.status = 'pending';
           item.reasons.push('timeOrder');
         } else item.status = 'ok';

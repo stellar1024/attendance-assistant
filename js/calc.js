@@ -3,9 +3,14 @@
  *
  * 计算口径（与界面「计算明细」完全一致）：
  * 1. 标准工时 = 分时段工时标准（若日期命中）或默认标准；休息日 / 法定节假日为 0。
- * 2. 实际工时 = 在岗时长 − 休息时段 − 与请假时段重叠的部分（按分钟计，同一分钟只扣一次）。
+ * 2. 实际工时 = 有效在岗时长 − 班次内休息时段 − 与请假时段重叠的部分（按分钟计，同一分钟只扣一次）。
+ *    工作日早于上班时间的打卡不计入在岗（从上班时间起算）；下班晚于下班时间全部计入；
+ *    下班时间早于上班时间按跨午夜（次日）累计。休息日 / 法定节假日加班按实际打卡全段计算。
+ *    休息时段只在正常班次（上班～下班）内扣除：下班后的加班时段不再扣午休 / 第二休息。
  * 3. 应出勤 = 标准工时 − 当日已批准的请假分钟数（仅工作日生效，最低为 0）。
  * 4. 加班：工作日 = max(0, 实际工时 − 应出勤)；休息日 / 节假日 = 全部实际工时。
+ *    加班起算阈值只决定是否「计为加班」（及计薪倍率）；未达阈值的在岗时间仍计入实际工时，
+ *    只要工作日加班开关开启，总工时就按实际工时累计。
  * 5. 差额 = 计入工时 − 应出勤。加班口径按「工作日 / 休息日 / 法定节假日」三档独立配置：
  *    各档可分别决定加班是否计入总工时（否则工作日计入 = min(实际, 应出勤)，非工作日计入 = 0）
  *    以及计薪倍率。计薪工时 = 工作日正常在岗（1 倍）+ 加班分钟 × 档位倍率；
@@ -314,6 +319,13 @@ export function createEngine(settings) {
     return list;
   }
 
+  /** 只保留落在正常班次（上班～下班）内的休息时段；下班后的加班时间不扣休息 */
+  function getShiftBreakIntervals(record) {
+    return getBreakIntervals(record)
+      .map(([a, b]) => [Math.max(a, workStart), Math.min(b, workEnd)])
+      .filter(([a, b]) => b > a);
+  }
+
   function leaveEndsAt(record, point) {
     for (const [a, b] of getLeaveIntervals(record)) {
       if (a <= point && point < b) return b;
@@ -366,10 +378,11 @@ export function createEngine(settings) {
     if (!record) return null;
     const inMin = timeToMinutes(record.clockIn);
     if (inMin === null || expected <= 0) return null;
-    const breaks = getBreakIntervals(record);
+    const breaks = getShiftBreakIntervals(record);
     const leave = unionIntervals(getLeaveIntervals(record));
     const baseline = earlyDeadline(record, standard);
-    let cur = inMin;
+    /* 工作日早于上班时间到岗不计入工时，从上班时间开始累计 */
+    let cur = Math.max(inMin, workStart);
     let need = expected;
     let guard = 0;
     while (need > 0 && guard < 1440 * 2) {
@@ -423,13 +436,18 @@ export function createEngine(settings) {
     const expected = Math.max(0, standard - leaveApplied);
 
     const inMin = timeToMinutes(record?.clockIn || '');
-    const outMin = timeToMinutes(record?.clockOut || '');
+    const rawOutMin = timeToMinutes(record?.clockOut || '');
     const hasIn = inMin !== null;
-    const hasOut = outMin !== null;
+    const hasOut = rawOutMin !== null;
+    /* 下班时间早于上班时间：按跨午夜（次日）处理；完全相同无法区分 0 与 24 小时，视为时间无效 */
+    let outMin = rawOutMin;
+    if (hasIn && hasOut && rawOutMin < inMin) outMin = rawOutMin + 1440;
     const validPunchOrder = hasIn && hasOut && outMin > inMin;
-    const invalidTime = hasIn && hasOut && outMin <= inMin;
+    const invalidTime = hasIn && hasOut && outMin === inMin;
+    /* 工作日早到不计：在岗从上班时间起算；休息日 / 节假日加班按实际打卡全段计算 */
+    const effIn = hasIn ? (scheduled ? Math.max(inMin, workStart) : inMin) : 0;
 
-    const breakIntervals = getBreakIntervals(record);
+    const breakIntervals = getShiftBreakIntervals(record);
     const leaveIntervals = isLeave ? getLeaveIntervals(record) : [];
     const deductionIntervals = unionIntervals([...(validPunchOrder ? breakIntervals : []), ...leaveIntervals]);
 
@@ -438,10 +456,10 @@ export function createEngine(settings) {
     let leaveDeducted = 0;
     let worked = 0;
     if (validPunchOrder) {
-      presence = outMin - inMin;
-      breakDeducted = overlapUnion(breakIntervals, inMin, outMin);
-      leaveDeducted = leaveIntervals.length ? overlapUnion(leaveIntervals, inMin, outMin) : 0;
-      worked = Math.max(0, presence - overlapUnion(deductionIntervals, inMin, outMin));
+      presence = Math.max(0, outMin - effIn);
+      breakDeducted = overlapUnion(breakIntervals, effIn, outMin);
+      leaveDeducted = leaveIntervals.length ? overlapUnion(leaveIntervals, effIn, outMin) : 0;
+      worked = Math.max(0, presence - overlapUnion(deductionIntervals, effIn, outMin));
     }
 
     const isPast = date < today;
@@ -462,14 +480,16 @@ export function createEngine(settings) {
         const b2Cap = getBreak2Interval(record);
         if (!break2AfterOvertime && b2Cap) {
           const capEnd = b2Cap[0];
-          const presenceCap = Math.max(0, Math.min(outMin, capEnd) - inMin);
-          const deductionCap = overlapUnion(deductionIntervals, inMin, Math.min(outMin, capEnd));
+          const presenceCap = Math.max(0, Math.min(outMin, capEnd) - effIn);
+          const deductionCap = overlapUnion(deductionIntervals, effIn, Math.min(outMin, capEnd));
           otWorked = Math.max(0, presenceCap - deductionCap);
         }
         rawOvertime = Math.max(0, otWorked - expected);
         // 工作日加班满起算阈值才计入加班；休息日 / 法定节假日的全部实际工时都算加班
         overtime = rawOvertime > 0 && rawOvertime >= overtimeThreshold ? rawOvertime : 0;
-        if (dayPolicy.counted) counted = overtime > 0 ? worked : Math.min(worked, expected);
+        /* 开启「计入总工时」时，按实际工时累计：未达阈值的晚走零头也计入总工时，
+           阈值只影响 overtime（是否计为加班/计薪），不再把零头从工时里扣掉 */
+        if (dayPolicy.counted) counted = worked;
         else counted = expected > 0 ? Math.min(worked, expected) : 0;
         /* 计薪工时 = 正常在岗（1 倍）+ 工作日加班 × 倍率（义务加班倍率为 0，记时长不计薪） */
         payMinutes = Math.min(worked, expected) + Math.round(overtime * dayPolicy.rate);

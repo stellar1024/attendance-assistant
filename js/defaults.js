@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.19.0';
+export const APP_VERSION = '1.20.0';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -25,11 +25,11 @@ export const SCENE_TEMPLATES = [
   {
     id: 'standard',
     icon: 'briefcase',
-    /* 标准朝九晚六 · 午休 1 小时 · 双休 */
+    /* 标准朝九晚六 · 午休 1 小时 · 双休（第二休息放在下班之后，仅加班时扣晚餐） */
     work: {
       start: '09:00', end: '18:00', flexEnd: '09:00',
       breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
-      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      break2Enabled: true, break2Start: '18:00', break2End: '18:30',
       break2AfterOvertime: true,
       standardMinutes: 480,
       overtimeThreshold: 30,
@@ -61,11 +61,11 @@ export const SCENE_TEMPLATES = [
   {
     id: 'flexible',
     icon: 'sunrise',
-    /* 弹性到岗 · 10 点前不算迟到 · 午休 1.5 小时 · 双休 */
+    /* 弹性到岗 · 10 点前不算迟到 · 午休 1.5 小时 · 双休（9:00–18:30 正好 8 小时） */
     work: {
-      start: '09:00', end: '18:00', flexEnd: '10:00',
+      start: '09:00', end: '18:30', flexEnd: '10:00',
       breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
-      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      break2Enabled: true, break2Start: '18:30', break2End: '19:00',
       break2AfterOvertime: true,
       standardMinutes: 480,
       overtimeThreshold: 30,
@@ -79,11 +79,11 @@ export const SCENE_TEMPLATES = [
   {
     id: 'flex9',
     icon: 'clock',
-    /* 九点弹性 · 9:30 前到不算迟到 · 午休 1.5 小时 · 双休 */
+    /* 九点弹性 · 9:30 前到不算迟到 · 午休 1.5 小时 · 双休（9:00–18:30 正好 8 小时） */
     work: {
-      start: '09:00', end: '18:00', flexEnd: '09:30',
+      start: '09:00', end: '18:30', flexEnd: '09:30',
       breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
-      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      break2Enabled: true, break2Start: '18:30', break2End: '19:00',
       break2AfterOvertime: true,
       standardMinutes: 480,
       overtimeThreshold: 30,
@@ -115,11 +115,11 @@ export const SCENE_TEMPLATES = [
   {
     id: 'flex10',
     icon: 'timer',
-    /* 十点弹性 · 10:30 前到不算迟到 · 午休 1.5 小时 · 双休 */
+    /* 十点弹性 · 10:30 前到不算迟到 · 午休 1.5 小时 · 双休（10:00–19:30 正好 8 小时） */
     work: {
-      start: '10:00', end: '19:00', flexEnd: '10:30',
+      start: '10:00', end: '19:30', flexEnd: '10:30',
       breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
-      break2Enabled: true, break2Start: '18:00', break2End: '18:30',
+      break2Enabled: true, break2Start: '19:30', break2End: '20:00',
       break2AfterOvertime: true,
       standardMinutes: 480,
       overtimeThreshold: 30,
@@ -133,11 +133,11 @@ export const SCENE_TEMPLATES = [
   {
     id: 'shift',
     icon: 'timer',
-    /* 综合工时 / 轮班 · 12 小时长白班 · 做六休一 · 双段休息 */
+    /* 综合工时 / 轮班 · 12 小时长白班 · 做六休一 · 双段休息共 2 小时（在岗 12h − 休息 2h = 10h） */
     work: {
       start: '08:00', end: '20:00', flexEnd: '08:30',
       breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
-      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:30',
       break2AfterOvertime: true,
       standardMinutes: 600,
       overtimeThreshold: 60,
@@ -312,7 +312,7 @@ function normalizeQuickActionOrder(input) {
 export function createDefaultSettings() {
   return {
     version: 1,
-    schemaRev: 2,
+    schemaRev: 3,
     profile: { name: '' },
     locale: 'zh',
     theme: 'light',
@@ -403,7 +403,10 @@ export function normalizeSettings(input = {}) {
      升级后统一按新默认开启一次；用户之后手动关闭不受影响（已带 schemaRev） */
   const srcRev = Number(s.schemaRev) || 0;
   if (srcRev < 2 && srcWork.workdayOtCounted === false) merged.work.workdayOtCounted = true;
-  merged.schemaRev = 2;
+  /* 一次性迁移（schemaRev < 3）：修正旧场景模板里第二休息与正常班次重叠的问题。
+     仅当当前规则与旧模板配置逐项完全一致时才修正，用户手动改过的规则不动。 */
+  if (srcRev < 3) applyOldSceneFixes(merged.work);
+  merged.schemaRev = 3;
   const otRate = (v, dflt) => { const n = Number(v); return [0, 1, 1.5, 2, 3].includes(n) ? n : dflt; };
   merged.work.workdayOtRate = otRate(merged.work.workdayOtRate, 0);
   merged.work.restOtRate = otRate(merged.work.restOtRate, 2);
@@ -438,6 +441,73 @@ export function normalizeSettings(input = {}) {
   if (typeof merged.lastSnapshotAt !== 'string' || !merged.lastSnapshotAt) merged.lastSnapshotAt = null;
   merged.snapshotAuto = merged.snapshotAuto !== false;
   return merged;
+}
+
+/**
+ * 旧版场景模板的工时修正（schemaRev < 3）。
+ * 旧模板把第二休息放在下班前（17:30–18:00）或班次中间，导致正常上下班被多扣 30–60 分钟。
+ * 逐项完全匹配旧模板组合才修正，避免覆盖用户手动调整过的规则。
+ */
+const OLD_SCENE_FIXES = [
+  {
+    from: {
+      start: '09:00', end: '18:00', flexEnd: '09:00',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      standardMinutes: 480,
+    },
+    patch: { break2Start: '18:00', break2End: '18:30' },
+  },
+  {
+    from: {
+      start: '09:00', end: '18:00', flexEnd: '10:00',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      standardMinutes: 480,
+    },
+    patch: { end: '18:30', break2Start: '18:30', break2End: '19:00' },
+  },
+  {
+    from: {
+      start: '09:00', end: '18:00', flexEnd: '09:30',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      standardMinutes: 480,
+    },
+    patch: { end: '18:30', break2Start: '18:30', break2End: '19:00' },
+  },
+  {
+    from: {
+      start: '10:00', end: '19:00', flexEnd: '10:30',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
+      break2Enabled: true, break2Start: '18:00', break2End: '18:30',
+      standardMinutes: 480,
+    },
+    patch: { end: '19:30', break2Start: '19:30', break2End: '20:00' },
+  },
+  {
+    from: {
+      start: '08:00', end: '20:00', flexEnd: '08:30',
+      breakEnabled: true, breakStart: '12:00', breakEnd: '13:00',
+      break2Enabled: true, break2Start: '17:30', break2End: '18:00',
+      standardMinutes: 600,
+    },
+    patch: { break2End: '18:30' },
+  },
+];
+
+function applyOldSceneFixes(work) {
+  for (const { from, patch } of OLD_SCENE_FIXES) {
+    const hit = Object.keys(from).every((key) => {
+      if (key === 'standardMinutes') return Number(work[key]) === from[key];
+      if (typeof from[key] === 'boolean') return Boolean(work[key]) === from[key];
+      return String(work[key] ?? '') === from[key];
+    });
+    if (hit) {
+      Object.assign(work, patch);
+      return;
+    }
+  }
 }
 
 function normalizeImportMap(input) {

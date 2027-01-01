@@ -404,7 +404,7 @@ export function openRecordEditor(ctx, opts = {}) {
     if (cand.date > todayStr(ctx.now())) return t('editor.noFutureDate');
     const i = timeToMinutes(cand.clockIn);
     const o = timeToMinutes(cand.clockOut);
-    if (i !== null && o !== null && o <= i) return t('editor.invalidTime');
+    if (i !== null && o !== null && o === i) return t('editor.invalidTime');
     const bs = timeToMinutes(cand.breakStart);
     const be = timeToMinutes(cand.breakEnd);
     if ((cand.breakStart || cand.breakEnd) && (bs === null || be === null || be <= bs)) return t('editor.invalidTime');
