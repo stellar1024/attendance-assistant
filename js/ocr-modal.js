@@ -345,7 +345,7 @@ export function openOcrModal(ctx) {
       const a = timeToMinutes(it.clockIn);
       const b = timeToMinutes(it.clockOut);
       if (a !== null && b !== null && b <= a) {
-        toast(`${fmtDate(it.date, 'monthDay')}：${t('editor.invalidTime')}`, 'error');
+        toast(`${fmtDate(it.date, 'monthDay')}${t('punct.colon')}${t('editor.invalidTime')}`, 'error');
         const card = wrap.querySelector(`[data-card="${it.id}"]`);
         card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;

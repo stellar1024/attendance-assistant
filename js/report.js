@@ -108,7 +108,7 @@ async function exportReportPdf({ pageEl, name, monthKey, now }) {
     title: `${t('report.title')} · ${name} · ${monthKey}`,
     subject: t('report.sub'),
     author: name,
-    creator: `Attendance Assistant v${APP_VERSION}`,
+    creator: `${t('app.name')} v${APP_VERSION}`,
   });
 
   const pageW = 210;
@@ -149,7 +149,7 @@ async function exportReportPdf({ pageEl, name, monthKey, now }) {
     y = end;
   }
 
-  const safeName = String(name || '').replace(/[\\/:*?"<>|\s]+/g, '') || 'user';
+  const safeName = String(name || '').replace(/[\\/:*?"<>|\s]+/g, '') || t('report.fallbackName');
   const fileName = t('report.pdfFileName', { name: safeName, month: monthKey, stamp: pdfStamp(now) });
   pdf.save(fileName);
   return fileName;
@@ -184,7 +184,7 @@ function noteFor(rec, c) {
     const seg = c.leaveMode && c.leaveMode !== 'full'
       ? ` · ${leaveModeLabel(c.leaveMode)}` : '';
     const amt = c.leaveApplied || c.leaveMinutes
-      ? `（−${fmtDuration(c.leaveApplied || c.leaveMinutes)}）` : '';
+      ? `${t('punct.lparen')}−${fmtDuration(c.leaveApplied || c.leaveMinutes)}${t('punct.rparen')}` : '';
     parts.push(`${leaveTypeLabel(rec?.leaveType)}${seg}${amt}`);
   }
   if (c.meta.kind === 'holiday' && c.meta.holidayName) parts.push(holidayName(c.meta.holidayName));

@@ -748,6 +748,6 @@ function reminderDaysText(days, locale) {
   const arr = [...new Set(days || [])].sort((a, b) => a - b);
   if (arr.length === 7) return t('tools.remindersEveryday');
   if (arr.length === 5 && arr.every((d) => d >= 1 && d <= 5)) return t('tools.remindersWeekdays');
-  const sep = locale === 'zh' ? '、' : ', ';
+  const sep = t('punct.list');
   return arr.map((d) => weekdayName(d, true)).join(sep);
 }

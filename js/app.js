@@ -243,9 +243,20 @@ function applyServiceUi() {
 
 function translateStatic() {
   applyI18n(document);
+  applyMetaLocale();
   if (els.localeBadge) els.localeBadge.textContent = state.locale === 'en' ? 'EN' : '中';
   applyServiceUi();
   applyShell();
+}
+
+/** 文档级元信息随语言同步：摘要、iOS 主屏名称与 PWA manifest */
+function applyMetaLocale() {
+  const desc = document.getElementById('meta-description');
+  if (desc) desc.setAttribute('content', t('meta.description'));
+  const apple = document.getElementById('meta-apple-title');
+  if (apple) apple.setAttribute('content', t('meta.appShort'));
+  const mf = document.getElementById('manifest-link');
+  if (mf) mf.setAttribute('href', state.locale === 'en' ? './manifest.en.webmanifest' : './manifest.webmanifest');
 }
 
 /* ========================================================================== */

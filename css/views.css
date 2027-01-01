@@ -1264,7 +1264,12 @@ html[data-theme="dark"] .calc-rec-time { color: var(--accent-2); }
   .cal-cell.rec-cal-cell { min-height: 78px; }
   .cal-cell-top { min-height: 15px; gap: 2px; }
   .cal-day { font-size: 12px; }
-  .cal-badge { height: 15px; padding: 0 3px; font-size: 9px; border-radius: 5px; max-width: 34px; }
+  .cal-badge { height: 15px; padding: 0 3px; font-size: 9px; border-radius: 5px; max-width: 100%; }
+  /* 英文徽章文案较长：手机窄格改用圆点标记，避免截断成半个单词（完整名称见 title 与单元格底部标签） */
+  html[lang="en"] .cal-cell .cal-badge {
+    width: 7px; height: 7px; padding: 0; border-radius: 50%; flex: none; margin-top: 4px;
+    font-size: 0; color: transparent;
+  }
   .cal-time { font-size: 9px; letter-spacing: -0.05em; }
   .cal-leave-time { font-size: 10px; }
   .cal-tag { height: 17px; padding: 0 4px; font-size: 9.5px; border-radius: 5px; }

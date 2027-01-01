@@ -2,7 +2,7 @@
 import { icon } from '../icons.js';
 import {
   t, fmtDate, fmtDuration, fmtSigned, fmtMinutesToClock, statusLabel, leaveTypeLabel, leaveModeLabel,
-  holidayName, weekdayNarrow, weekdayShort, weekdayLong, greetingKey, fmtDateRangeShort,
+  holidayName, holidayShortName, weekdayNarrow, weekdayShort, weekdayLong, greetingKey, fmtDateRangeShort,
 } from '../i18n.js';
 import {
   todayStr, monthRange, addMonths, daysBetween, minutesToTime,
@@ -193,8 +193,8 @@ export function renderDashboard(ctx) {
     const isToday = dateStr === today;
     const meta = c.meta;
     const badges = [];
-    if (meta.kind === 'holiday') badges.push(`<span class="cal-badge off" title="${escapeHtml(holidayName(meta.holidayName))}">${escapeHtml(holidayName(meta.holidayName))}</span>`);
-    else if (meta.kind === 'makeup') badges.push(`<span class="cal-badge work">${t('dayKind.makeup')}</span>`);
+    if (meta.kind === 'holiday') badges.push(`<span class="cal-badge off" title="${escapeHtml(holidayName(meta.holidayName))}">${escapeHtml(holidayShortName(meta.holidayName))}</span>`);
+    else if (meta.kind === 'makeup') badges.push(`<span class="cal-badge work" title="${escapeHtml(t('dayKind.makeup'))}">${escapeHtml(t('dayKind.makeupShort'))}</span>`);
     else if (!c.tracked && meta.kind === 'weekend') badges.push(`<span class="cal-badge rest">${t('status.rest')}</span>`);
 
     let timeHtml = '';

@@ -114,7 +114,7 @@ open launchers/macos/AttendanceAssistant.command       # 或双击
 | --- | --- | --- |
 | **发链接** | 最快上手，即开即用 | 把 <https://stellar1024.github.io/attendance-assistant/> 发给对方；「关于 → 安装到设备」可一键复制链接 |
 | **PWA 安装** | 当成日常应用，桌面图标 + 离线 | Chrome / Edge 点「一键安装」；iPhone 用 Safari「分享 → 添加到主屏幕」；安卓 Chrome「添加到主屏幕」 |
-| **桌面安装包** | 不想开浏览器、给同事发安装文件 | [GitHub Releases](https://github.com/stellar1024/attendance-assistant/releases) 下载 macOS `.dmg`（Intel + Apple Silicon 通用）或 Windows `.msi`（文件名带版本号，如 `AttendanceAssistant-1.20.1-macOS-universal.dmg`），双击即用、离线运行 |
+| **桌面安装包** | 不想开浏览器、给同事发安装文件 | [GitHub Releases](https://github.com/stellar1024/attendance-assistant/releases) 下载 macOS `.dmg`（Intel + Apple Silicon 通用）或 Windows `.msi`（文件名带版本号，如 `AttendanceAssistant-1.20.2-macOS-universal.dmg`），双击即用、离线运行 |
 
 桌面安装包用 [Pake](https://github.com/tw93/Pake)（Tauri）把本应用打包为独立程序，与网页版同一套代码、同一套本地数据逻辑：
 
@@ -215,7 +215,8 @@ python3 tests/make-ocr-fixtures.py   # 生成 5 张合成打卡截图到 tests/f
 ```text
 attendance-assistant/
 ├── index.html                  # 应用外壳（静态骨架 + 图标占位 + i18n 标记）
-├── manifest.webmanifest        # PWA 清单
+├── manifest.webmanifest        # PWA 清单（中文）
+├── manifest.en.webmanifest     # PWA 清单（英文，界面切换语言时同步切换）
 ├── sw.js                       # Service Worker：预缓存、缓存优先、离线回退
 ├── css/
 │   ├── base.css                # 设计令牌、基础组件、壳层、弹窗、锁屏

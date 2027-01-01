@@ -260,7 +260,7 @@ export function openRecordEditor(ctx, opts = {}) {
       </div>
       <div class="calc-rule">
         <span class="calc-rule-ic">${icon('flag', 14)}</span>
-        <span>${escapeHtml(t('editor.ruleSource'))}：${escapeHtml(t('editor.ruleLine', { kind: kindText, std: fmtDuration(c.standard), rule: ruleText }))}</span>
+        <span>${escapeHtml(t('editor.ruleSource'))}${escapeHtml(t('punct.colon'))}${escapeHtml(t('editor.ruleLine', { kind: kindText, std: fmtDuration(c.standard), rule: ruleText }))}</span>
       </div>
       ${c.invalidTime ? `<div class="calc-warning">${icon('alert', 15)} ${t('editor.invalidTime')}</div>` : ''}
       <div class="calc-rows">
@@ -322,7 +322,7 @@ export function openRecordEditor(ctx, opts = {}) {
     const c = ctx.engine.calcRecord(cand, today, 0, { forceTrack: true });
     if (!c) { leaveHint.textContent = ''; return; }
     if (!c.meta.scheduled && cand.type === 'leave') { leaveHint.textContent = t('editor.leaveOnRest'); return; }
-    leaveHint.textContent = `${t('editor.expected')}：${fmtDuration(c.expected)} · ${t('editor.leaveType')}：${leaveTypeLabel(cand.leaveType)}（${leaveModeLabel(selectedLeaveMode)}，-${fmtDuration(c.leaveApplied)}）`;
+    leaveHint.textContent = `${t('editor.expected')}${t('punct.colon')}${fmtDuration(c.expected)} · ${t('editor.leaveType')}${t('punct.colon')}${leaveTypeLabel(cand.leaveType)}${t('punct.lparen')}${leaveModeLabel(selectedLeaveMode)}${t('punct.comma')}-${fmtDuration(c.leaveApplied)}${t('punct.rparen')}`;
   }
 
   function updateAll() {
@@ -331,7 +331,7 @@ export function openRecordEditor(ctx, opts = {}) {
     refreshHints();
     const src = modal.querySelector('[data-source-line]');
     const srcKey = original.source || 'manual';
-    src.innerHTML = `${icon(srcKey === 'ocr' ? 'scan' : 'edit', 14)} <span>${escapeHtml(t('editor.source'))}：${escapeHtml(sourceLabel(srcKey))}</span>${srcKey === 'ocr' && original.ocrConfidence ? `<span class="chip chip-gray">${escapeHtml(t('editor.ocrSource', { n: original.ocrConfidence }))}</span>` : ''}`;
+    src.innerHTML = `${icon(srcKey === 'ocr' ? 'scan' : 'edit', 14)} <span>${escapeHtml(t('editor.source'))}${escapeHtml(t('punct.colon'))}${escapeHtml(sourceLabel(srcKey))}</span>${srcKey === 'ocr' && original.ocrConfidence ? `<span class="chip chip-gray">${escapeHtml(t('editor.ocrSource', { n: original.ocrConfidence }))}</span>` : ''}`;
   }
 
   function addDefaultSegment() {
@@ -455,7 +455,7 @@ export function openRecordEditor(ctx, opts = {}) {
     if (collision) {
       confirmDialog({
         title: t('editor.titleEdit'),
-        message: `${fmtDate(cand.date, 'long')} ${t('ocr.conflict')}，${t('editor.subtitle')}`,
+        message: `${fmtDate(cand.date, 'long')} ${t('ocr.conflict')}${t('punct.comma')}${t('editor.subtitle')}`,
         confirmText: t('editor.saveEdit'),
         danger: false,
         onConfirm: doSave,

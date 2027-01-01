@@ -36,7 +36,7 @@ function notifyStatusRowHtml(svc, url) {
     return `<div class="svc-status-row online" data-notify-status-row>
       <span class="svc-status-dot"></span>
       <div class="svc-status-text">
-        <div class="svc-status-title">${t('notify.status')}：${t('notify.desktopOn')}</div>
+        <div class="svc-status-title">${t('notify.status')}${t('punct.colon')}${t('notify.desktopOn')}</div>
         <div class="svc-status-sub">${escapeHtml(t('notify.desktopOnDesc'))}</div>
       </div>
       <div class="svc-actions">
@@ -47,7 +47,7 @@ function notifyStatusRowHtml(svc, url) {
   return `<div class="svc-status-row ${svc.connected ? 'online' : 'offline'}" data-notify-status-row>
     <span class="svc-status-dot"></span>
     <div class="svc-status-text">
-      <div class="svc-status-title">${t('notify.status')}：${t(svc.connected ? 'notify.online' : 'notify.offline')}</div>
+      <div class="svc-status-title">${t('notify.status')}${t('punct.colon')}${t(svc.connected ? 'notify.online' : 'notify.offline')}</div>
       <div class="svc-status-sub">${svc.connected ? `${escapeHtml((svc.platform || 'node').toString().toUpperCase())} · v${escapeHtml(svc.version || '1.0.0')} · ${escapeHtml(url)}` : escapeHtml(t('notify.security'))}</div>
     </div>
     <div class="svc-actions">
@@ -864,7 +864,12 @@ export function renderSettings(ctx) {
       const next = clone(ctx.settings);
       next.quickLinks = next.quickLinks || [];
       if (isEdit) {
-        next.quickLinks = next.quickLinks.map((l) => l.id === link.id ? { ...l, name, nameEn: l.builtin ? name : l.nameEn, url } : l);
+        /* 双语链接（内置项）只改当前语言的那一栏，避免中文界面覆盖英文名 / 英文界面覆盖中文名 */
+        next.quickLinks = next.quickLinks.map((l) => {
+          if (l.id !== link.id) return l;
+          const patch = ctx.locale === 'en' && l.nameEn ? { nameEn: name } : { name };
+          return { ...l, ...patch, url };
+        });
       } else {
         next.quickLinks.push({ id: `link-${uidSafe()}`, name, url });
       }
@@ -1358,7 +1363,7 @@ export function renderSettings(ctx) {
     row.classList.toggle('online', svc.connected);
     row.classList.toggle('offline', !svc.connected);
     const title = row.querySelector('.svc-status-title');
-    if (title) title.textContent = `${t('notify.status')}：${t(svc.connected ? 'notify.online' : 'notify.offline')}`;
+    if (title) title.textContent = `${t('notify.status')}${t('punct.colon')}${t(svc.connected ? 'notify.online' : 'notify.offline')}`;
     const sub = row.querySelector('.svc-status-sub');
     if (sub) {
       sub.textContent = svc.connected

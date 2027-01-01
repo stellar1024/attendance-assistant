@@ -15,6 +15,7 @@ const OUT = path.join(ROOT, 'dist-desktop');
 const COPY = [
   'index.html',
   'manifest.webmanifest',
+  'manifest.en.webmanifest',
   'sw.js',
   'LICENSE',
   'css',

@@ -3,13 +3,14 @@
  * 策略：同源静态资源缓存优先并后台更新；导航请求回退到缓存的 index.html；
  * 绝不拦截本地提醒服务的 /api/* 接口。
  */
-const VERSION = '1.20.1';
+const VERSION = '1.20.2';
 const CACHE = `attendance-assistant-v${VERSION}`;
 
 const PRECACHE = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './manifest.en.webmanifest',
   './css/base.css',
   './css/views.css',
   './css/report.css',

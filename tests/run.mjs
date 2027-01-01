@@ -37,7 +37,7 @@ import {
 import {
   LOGO_PRESETS, LOGO_PRESET_IDS, getLogoPreset, brandMark, brandFavicon, logoPresetDataUrl, BRAND_FAVICON,
 } from '../js/icons.js';
-import { setLocale, getLocale, t, fmtDuration, fmtHourValue, setDurationDecimal, setDurationPrecision, getDurationPrecision } from '../js/i18n.js';
+import { setLocale, getLocale, t, fmtDuration, fmtHourValue, setDurationDecimal, setDurationPrecision, getDurationPrecision, holidayName, holidayShortName } from '../js/i18n.js';
 import { parseOcrText, parseOcrRecords, assessOcrResult, normalizeOcrText, extractDate } from '../js/ocr-parser.js';
 import {
   parseDelimited, parseDateCell, parseTimeCell, parseLeaveCell, parseClockPair, parseStampDate, formatCellDisplay,
@@ -1342,7 +1342,7 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.20.1');
+  eq(APP_VERSION, '1.20.2');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -1832,6 +1832,57 @@ test('时长中文化：中文显示小时/分钟，英文保留 h/m', () => {
     eq(fmtHourValue(1.5), '1.5h');
     eq(t('tools.minutes'), 'min');
     eq(t('records.pageSize'), 'Per page');
+  } finally {
+    setLocale(prev);
+  }
+});
+
+test('词典：中英键一一对应，标点 / 节假日短名 / 元信息随语言切换', () => {
+  const prev = getLocale();
+  try {
+    const src = fs.readFileSync(path.join(ROOT, 'js', 'i18n.js'), 'utf8');
+    const start = src.indexOf('const dict = {');
+    const enAt = src.indexOf('\n  en: {');
+    const end = src.indexOf('\n};', enAt);
+    ok(start > 0 && enAt > start && end > enAt);
+    const keysOf = (s) => new Set([...s.matchAll(/^\s{4}'([^']+)':/gm)].map((m) => m[1]));
+    const zhKeys = keysOf(src.slice(start, enAt));
+    const enKeys = keysOf(src.slice(enAt, end));
+    eq([...zhKeys].filter((k) => !enKeys.has(k)), []);
+    eq([...enKeys].filter((k) => !zhKeys.has(k)), []);
+    ok(zhKeys.size > 1050);
+    /* 英文词典除语言本名（简体中文）外不含中文字符 */
+    const enPart = src.slice(enAt, end);
+    const cjk = [...enPart.matchAll(/^\s{4}'([^']+)':\s*(['"])(.*?)\2,/gm)]
+      .filter((m) => m[1] !== 'lang.zh' && /[\u4e00-\u9fff]/.test(m[3]))
+      .map((m) => m[1]);
+    eq(cjk, []);
+
+    setLocale('zh');
+    eq(t('punct.colon'), '：');
+    eq(t('punct.comma'), '，');
+    eq(t('punct.lparen'), '（');
+    eq(t('punct.rparen'), '）');
+    eq(t('punct.list'), '、');
+    eq(holidayShortName('国庆节、中秋节'), '国庆·中秋');
+    eq(holidayShortName('自定义节日'), '自定义节日');
+    eq(t('meta.appShort'), '考勤助手');
+    ok(t('meta.description').includes('考勤统计助手'));
+    eq(t('report.fallbackName'), '用户');
+
+    setLocale('en');
+    eq(t('punct.colon'), ': ');
+    eq(t('punct.comma'), ', ');
+    eq(t('punct.lparen'), ' (');
+    eq(t('punct.rparen'), ')');
+    eq(t('punct.list'), ', ');
+    eq(holidayShortName('元旦'), 'New Year');
+    eq(holidayShortName('国庆节、中秋节'), 'National Day');
+    eq(holidayName('国庆节、中秋节'), 'National Day & Mid-Autumn Festival');
+    eq(holidayShortName('自定义节日'), '自定义节日');
+    eq(t('meta.appShort'), 'Attendance');
+    ok(t('meta.description').includes('Attendance Assistant'));
+    eq(t('report.fallbackName'), 'user');
   } finally {
     setLocale(prev);
   }

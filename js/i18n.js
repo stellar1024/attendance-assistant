@@ -8,6 +8,8 @@ const dict = {
     'app.name': '考勤统计助手',
     'app.tagline': '从截图识别到月度工时单，一站式本地考勤',
     'app.version': '版本 {v}',
+    'meta.description': '考勤统计助手：从截图识别到月度工时单，一站式本地考勤。截图识别、表格导入、规则化工时、月度工时单与多维统计，IndexedDB 本地存储，离线可用，数据不上传。',
+    'meta.appShort': '考勤助手',
 
     'nav.dashboard': '首页',
     'nav.records': '考勤',
@@ -78,6 +80,12 @@ const dict = {
     'common.times': '次',
     'common.next': '下一个',
 
+    'punct.colon': '：',
+    'punct.comma': '，',
+    'punct.lparen': '（',
+    'punct.rparen': '）',
+    'punct.list': '、',
+
     'weekday.mon': '周一', 'weekday.tue': '周二', 'weekday.wed': '周三', 'weekday.thu': '周四',
     'weekday.fri': '周五', 'weekday.sat': '周六', 'weekday.sun': '周日',
     'weekdayNarrow.mon': '一', 'weekdayNarrow.tue': '二', 'weekdayNarrow.wed': '三', 'weekdayNarrow.thu': '四',
@@ -141,6 +149,7 @@ const dict = {
     'dayKind.weekend': '周末',
     'dayKind.holiday': '法定节假日',
     'dayKind.makeup': '调休工作日',
+    'dayKind.makeupShort': '调休',
 
     'source.manual': '手动填写',
     'source.ocr': '截图识别',
@@ -1004,6 +1013,7 @@ const dict = {
     'report.pdfFailed': '生成 PDF 失败，请重试',
     'report.pdfDone': 'PDF 已开始下载',
     'report.pdfFileName': '月度工时单-{name}-{month}-{stamp}.pdf',
+    'report.fallbackName': '用户',
     'report.sealAria': '电子印章',
     'report.sealTop': '考勤统计助手',
     'report.sealBottom': '工时单专用章',
@@ -1081,12 +1091,23 @@ const dict = {
     'holiday.中秋节': '中秋节',
     'holiday.国庆节': '国庆节',
     'holiday.国庆节、中秋节': '国庆节、中秋节',
+
+    'holidayShort.元旦': '元旦',
+    'holidayShort.春节': '春节',
+    'holidayShort.清明节': '清明',
+    'holidayShort.劳动节': '劳动节',
+    'holidayShort.端午节': '端午',
+    'holidayShort.中秋节': '中秋',
+    'holidayShort.国庆节': '国庆',
+    'holidayShort.国庆节、中秋节': '国庆·中秋',
   },
 
   en: {
     'app.name': 'Attendance Assistant',
     'app.tagline': 'From screenshots to monthly timesheets, local-first attendance',
     'app.version': 'Version {v}',
+    'meta.description': 'Attendance Assistant: from screenshot OCR and spreadsheet import to monthly timesheets and analytics, all local-first. Rule-based hours, monthly PDF timesheets, multi-dimensional stats, IndexedDB storage, works offline, nothing uploaded.',
+    'meta.appShort': 'Attendance',
 
     'nav.dashboard': 'Home',
     'nav.records': 'Attendance',
@@ -1157,6 +1178,12 @@ const dict = {
     'common.times': 'times',
     'common.next': 'Next',
 
+    'punct.colon': ': ',
+    'punct.comma': ', ',
+    'punct.lparen': ' (',
+    'punct.rparen': ')',
+    'punct.list': ', ',
+
     'weekday.mon': 'Mon', 'weekday.tue': 'Tue', 'weekday.wed': 'Wed', 'weekday.thu': 'Thu',
     'weekday.fri': 'Fri', 'weekday.sat': 'Sat', 'weekday.sun': 'Sun',
     'weekdayNarrow.mon': 'M', 'weekdayNarrow.tue': 'T', 'weekdayNarrow.wed': 'W', 'weekdayNarrow.thu': 'T',
@@ -1220,6 +1247,7 @@ const dict = {
     'dayKind.weekend': 'Weekend',
     'dayKind.holiday': 'Public holiday',
     'dayKind.makeup': 'Makeup workday',
+    'dayKind.makeupShort': 'Makeup',
 
     'source.manual': 'Manual entry',
     'source.ocr': 'Screenshot OCR',
@@ -2083,6 +2111,7 @@ const dict = {
     'report.pdfFailed': 'Failed to generate PDF. Please try again.',
     'report.pdfDone': 'PDF download started',
     'report.pdfFileName': 'Timesheet-{name}-{month}-{stamp}.pdf',
+    'report.fallbackName': 'user',
     'report.sealAria': 'Electronic seal',
     'report.sealTop': 'ATTENDANCE ASSISTANT',
     'report.sealBottom': 'VERIFIED',
@@ -2160,6 +2189,15 @@ const dict = {
     'holiday.中秋节': 'Mid-Autumn Festival',
     'holiday.国庆节': 'National Day',
     'holiday.国庆节、中秋节': 'National Day & Mid-Autumn Festival',
+
+    'holidayShort.元旦': 'New Year',
+    'holidayShort.春节': 'Spring',
+    'holidayShort.清明节': 'Qingming',
+    'holidayShort.劳动节': 'Labour',
+    'holidayShort.端午节': 'Dragon Boat',
+    'holidayShort.中秋节': 'Mid-Autumn',
+    'holidayShort.国庆节': 'National Day',
+    'holidayShort.国庆节、中秋节': 'National Day',
   },
 };
 
@@ -2395,6 +2433,13 @@ export function holidayName(name) {
   const key = `holiday.${name}`;
   const v = t(key);
   return v === key ? name : v;
+}
+
+/** 日历小徽章用的短名（内置节假日）：无短名时回退完整名称 */
+export function holidayShortName(name) {
+  const key = `holidayShort.${name}`;
+  const v = t(key);
+  return v === key ? holidayName(name) : v;
 }
 
 export function reminderLabel(reminder) {

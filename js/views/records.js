@@ -2,7 +2,7 @@
 import { icon } from '../icons.js';
 import {
   t, fmtDate, fmtDuration, fmtSigned, statusLabel, typeLabel, leaveTypeLabel, leaveModeLabel,
-  holidayName, weekdayNarrow, weekdayShort, fmtDateRangeShort,
+  holidayName, holidayShortName, weekdayNarrow, weekdayShort, fmtDateRangeShort,
 } from '../i18n.js';
 import {
   todayStr, monthRange, addMonths, daysBetween, STATUS_META, LEAVE_TYPES,
@@ -96,8 +96,8 @@ export function renderRecords(ctx) {
       tags.push(`<span class="cal-tag muted">${escapeHtml(holidayName(meta.holidayName))}</span>`);
     }
     let badge = '';
-    if (meta.kind === 'holiday') badge = `<span class="cal-badge off">${escapeHtml(holidayName(meta.holidayName))}</span>`;
-    else if (meta.kind === 'makeup') badge = `<span class="cal-badge work">${t('dayKind.makeup')}</span>`;
+    if (meta.kind === 'holiday') badge = `<span class="cal-badge off" title="${escapeHtml(holidayName(meta.holidayName))}">${escapeHtml(holidayShortName(meta.holidayName))}</span>`;
+    else if (meta.kind === 'makeup') badge = `<span class="cal-badge work" title="${escapeHtml(t('dayKind.makeup'))}">${escapeHtml(t('dayKind.makeupShort'))}</span>`;
     const title = `${fmtDate(dateStr, 'long')} · ${statusLabel(c.status)}${c.worked ? ` · ${fmtDuration(c.worked)}` : ''}`;
     return `<button type="button" class="cal-cell rec-cal-cell tone-${tone} ${inMonth ? '' : 'other'} ${isToday ? 'today' : ''}" data-date="${dateStr}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">
       <div class="cal-cell-top">
