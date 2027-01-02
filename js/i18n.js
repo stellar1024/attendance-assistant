@@ -744,6 +744,19 @@ const dict = {
     'rules.paydayNone': '不调整',
     'rules.paydayHint': '选择 29–31 日时，小月自动取当月最后一天；工作台会显示下一次发薪倒计时。',
     'rules.periodsTitle': '分时段工时标准',
+    'demo.summerHours': '夏季作息',
+    'demo.profileName': '知夏',
+    'demo.note.clientVisit': '外出拜访客户',
+    'demo.note.releaseNight': '版本发布，晚走了一会儿',
+    'demo.note.personalErrand': '家里有事，提前处理',
+    'demo.note.coverTeammate': '帮同事顶班',
+    'demo.note.sickDay': '身体不适，休息一天',
+    'demo.note.pmErrand': '下午办理个人事务',
+    'demo.note.amErrand': '上午外出办事',
+    'demo.note.annual': '年假出行',
+    'demo.note.comp': '调休一天',
+    'demo.note.forgotOut': '下班忘打卡',
+    'demo.note.traffic': '早高峰堵车',
     'rules.periodsSub': '为不同日期范围设置不同的每日标准工时，例如夏季作息。',
     'rules.periodsEmpty': '还没有分时段标准，全部日期使用默认标准 {d}。',
     'rules.periodAdd': '添加时段',
@@ -2066,6 +2079,19 @@ const dict = {
     'rules.paydayNone': 'No adjustment',
     'rules.paydayHint': 'Days 29–31 fall back to the last day of shorter months. The dashboard shows the next payday countdown.',
     'rules.periodsTitle': 'Date-range standards',
+    'demo.summerHours': 'Summer hours',
+    'demo.profileName': 'Alex',
+    'demo.note.clientVisit': 'Client visit',
+    'demo.note.releaseNight': 'Release night — stayed a bit later',
+    'demo.note.personalErrand': 'Wrapped up early for a personal errand',
+    'demo.note.coverTeammate': 'Covered for a teammate',
+    'demo.note.sickDay': 'Rest and recovery',
+    'demo.note.pmErrand': 'Personal errand in the afternoon',
+    'demo.note.amErrand': 'Morning errand',
+    'demo.note.annual': 'Annual leave',
+    'demo.note.comp': 'Time off in lieu',
+    'demo.note.forgotOut': 'Forgot to clock out',
+    'demo.note.traffic': 'Traffic delay',
     'rules.periodsSub': 'Set a different daily standard for specific date ranges, e.g. summer hours.',
     'rules.periodsEmpty': 'No date-range overrides — every date uses the default {d}.',
     'rules.periodAdd': 'Add period',
@@ -2875,6 +2901,47 @@ export function dayKindLabel(kind) {
 
 export function sourceLabel(source) {
   return t(`source.${source || 'manual'}`);
+}
+
+/** 演示数据内的备注 / 姓名随界面语言显示（仅限 source 为 demo 的示例内容，用户自己填写的保持原文） */
+const DEMO_NOTE_KEYS = {
+  '外出拜访客户': 'demo.note.clientVisit',
+  'Client visit': 'demo.note.clientVisit',
+  '版本发布，晚走了一会儿': 'demo.note.releaseNight',
+  'Release night — stayed a bit later': 'demo.note.releaseNight',
+  '家里有事，提前处理': 'demo.note.personalErrand',
+  'Wrapped up early for a personal errand': 'demo.note.personalErrand',
+  '帮同事顶班': 'demo.note.coverTeammate',
+  'Covered for a teammate': 'demo.note.coverTeammate',
+  '身体不适，休息一天': 'demo.note.sickDay',
+  'Rest and recovery': 'demo.note.sickDay',
+  '下午办理个人事务': 'demo.note.pmErrand',
+  'Personal errand in the afternoon': 'demo.note.pmErrand',
+  '上午外出办事': 'demo.note.amErrand',
+  'Morning errand': 'demo.note.amErrand',
+  '年假出行': 'demo.note.annual',
+  'Annual leave': 'demo.note.annual',
+  '调休一天': 'demo.note.comp',
+  'Time off in lieu': 'demo.note.comp',
+  '下班忘打卡': 'demo.note.forgotOut',
+  'Forgot to clock out': 'demo.note.forgotOut',
+  '早高峰堵车': 'demo.note.traffic',
+  'Traffic delay': 'demo.note.traffic',
+};
+
+export function recordNote(rec) {
+  if (!rec) return '';
+  if (rec.noteKey) return t(rec.noteKey);
+  const n = String(rec.note || '');
+  if (rec.source === 'demo' && n && DEMO_NOTE_KEYS[n]) return t(DEMO_NOTE_KEYS[n]);
+  return n;
+}
+
+export function profileName(profile) {
+  const p = profile || {};
+  const name = String(p.name || '').trim();
+  if (p.demoName && (name === '知夏' || name === 'Alex' || !name)) return t('demo.profileName');
+  return name;
 }
 
 export function holidayName(name) {

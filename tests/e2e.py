@@ -380,7 +380,7 @@ async def run(url, args, data_dir=None):
         full_count = await page.locator('.changelog-full .changelog-item').count()
         c.ok(full_count >= 21, '独立版本记录页展示全部版本', full_count)
         c.eq(await page.locator('.changelog-full .changelog-node').count(), full_count, '完整版本记录页每个版本都带时间轴节点')
-        c.ok('v1.21.1' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.1')
+        c.ok('v1.21.2' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.2')
         await shot(page, '33-changelog.png')
         await page.click('.changelog-toolbar a[href="#/about"]')
         await page.wait_for_selector('.view-about:not(.view-changelog)')
@@ -1076,11 +1076,20 @@ async def run(url, args, data_dir=None):
         await page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
         await page.wait_for_timeout(350)
         sticky = await page.evaluate("""() => {
-          const bar = document.querySelector('.settings-tabs').getBoundingClientRect();
+          const bar = document.querySelector('.settings-tabs-bar');
+          const br = bar.getBoundingClientRect();
           const top = document.querySelector('.topbar').getBoundingClientRect();
-          return { top: Math.round(bar.top), topbarBottom: Math.round(top.bottom), scrollY: window.scrollY, pos: getComputedStyle(document.querySelector('.settings-tabs')).position };
+          const cs = getComputedStyle(bar);
+          const y = top.bottom + 4;
+          const x1 = Math.round(br.left + 4);
+          const x2 = Math.round(br.left + br.width / 2);
+          const x3 = Math.round(br.right - 4);
+          const mask = [x1, x2, x3].map((x) => { const el = document.elementsFromPoint(x, y)[0]; return { x, ok: !!(el && el.closest('.settings-tabs-bar')) }; });
+          return { top: Math.round(br.top), topbarBottom: Math.round(top.bottom), scrollY: window.scrollY,
+                   pos: cs.position, bg: cs.backgroundColor, mask };
         }""")
-        c.ok(sticky['scrollY'] > 200 and sticky['pos'] == 'sticky' and sticky['topbarBottom'] - 1 <= sticky['top'] <= sticky['topbarBottom'] + 20, '设置标签栏吸顶：滚动到底部仍固定在顶栏下方', sticky)
+        c.ok(sticky['scrollY'] > 200 and sticky['pos'] == 'sticky' and sticky['top'] >= sticky['topbarBottom'] - 1 and sticky['top'] <= sticky['topbarBottom'] + 2, '设置标签栏吸顶：滚动到底部仍固定在顶栏下方', sticky)
+        c.ok(sticky['bg'] not in ('rgba(0, 0, 0, 0)', 'transparent') and all(m['ok'] for m in sticky['mask']), '设置标签栏吸顶条以不透明底色遮蔽滚动内容，卡片文字不穿透', sticky)
         await page.click('.settings-tab[data-tab="appearance"]')
         await page.wait_for_selector('.settings-tab[data-tab="appearance"].active')
         c.ok(True, '吸顶状态下可直接切换设置标签')
@@ -1613,9 +1622,13 @@ async def run(url, args, data_dir=None):
         await page.click('.settings-tab[data-tab="data"]')
         await page.wait_for_selector('[data-data-act="import-table"]')
         c.ok('导入考勤表' in await page.inner_text('.view-settings'), '数据与备份提供「导入考勤表」卡片')
+        btn_ic = await page.evaluate("""() => document.querySelector('[data-data-act="import-table"] svg')?.innerHTML || ''""")
+        c.ok('M12 4v11.5' in btn_ic and '7.3 10.8 12 15.5' in btn_ic, '「导入考勤表」按钮图标为朝下箭头', btn_ic[:60])
         await page.click('[data-data-act="import-table"]')
         await page.wait_for_selector('.import-modal')
         c.ok(await page.locator('[data-imp-drop]').count() == 1, '导入弹窗提供拖拽选区')
+        drop_ic = await page.evaluate("""() => document.querySelector('[data-imp-drop] .ocr-drop-ic svg')?.innerHTML || ''""")
+        c.ok('M12 4v11.5' in drop_ic and '7.3 10.8 12 15.5' in drop_ic, '导入弹窗拖拽区图标为朝下箭头（落入托盘）', drop_ic[:60])
         await page.set_input_files('#imp-file-input', imp_csv)
         await page.wait_for_selector('[data-imp-col]')
         colmap = await page.evaluate("""() => [...document.querySelectorAll('[data-imp-col]')].map((s) => s.value)""")
@@ -2232,6 +2245,32 @@ async def run(url, args, data_dir=None):
         await shot(page, '24-english-dashboard.png', full_page=True)
         badges_en = await page.evaluate("""() => [...document.querySelectorAll('.view-dashboard .cal-badge')].map(b => ({ t: b.textContent.trim(), over: b.scrollWidth > b.clientWidth + 1 }))""")
         c.ok(all(not b['over'] for b in badges_en), '英文日历徽章不截断（短名 / 圆点）', str(badges_en[:4]))
+        # 英文界面首页：演示数据（中文界面载入）的姓名按当前语言显示，不残留中文
+        en_dash = await page.evaluate("""() => ({
+          greet: document.querySelector('.hero-greeting')?.textContent.trim() || '',
+          cjk: (document.querySelector('.view-dashboard').innerText.match(/[\u3000-\u9fff\uff00-\uffef]/g) || []).slice(0, 5),
+        })""")
+        c.eq(en_dash['cjk'], [], '英文首页不出现中文（含演示姓名）', str(en_dash))
+        c.ok('Alex' in en_dash['greet'], '英文界面下演示姓名显示为 Alex', en_dash['greet'])
+        # 英文设置：演示分时段名称按英文显示
+        await page.goto(f'{url}#/settings/rules')
+        await page.wait_for_selector('.view-settings')
+        await page.wait_for_timeout(700)
+        en_rules = await page.evaluate("""() => ({
+          names: [...document.querySelectorAll('.period-name')].map((e) => e.textContent.trim()),
+          cjk: (document.querySelector('.settings-tab-body').innerText.match(/[\u3000-\u9fff\uff00-\uffef]/g) || []).slice(0, 5),
+        })""")
+        c.ok(any('Summer hours' in n for n in en_rules['names']), '英文界面下演示分时段名称显示为 Summer hours', en_rules['names'])
+        c.eq(en_rules['cjk'], [], '英文考勤规则页不出现中文', str(en_rules['cjk']))
+        # 英文工时单：演示备注按英文显示
+        await page.goto(f'{url}#/report/2026-12')
+        await page.wait_for_selector('.view-report')
+        await page.wait_for_timeout(700)
+        en_report = await page.evaluate("""() => ({
+          cjk: (document.querySelector('.view-report').innerText.match(/[\u3000-\u9fff\uff00-\uffef]/g) || []).slice(0, 5),
+          notes: [...document.querySelectorAll('.report-note')].map((e) => e.textContent.trim()).filter(Boolean).slice(0, 3),
+        })""")
+        c.eq(en_report['cjk'], [], '英文工时单不出现中文（含演示备注）', str(en_report))
         # 英文界面对账页：标题、状态与处理日志均为英文，不出现中文或全角字符
         await page.goto(f'{url}#/reconcile/2026-12')
         await page.wait_for_selector('.view-reconcile')

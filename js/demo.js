@@ -29,7 +29,7 @@ export function createDemoData(baseSettings, now = new Date()) {
   const locale = baseSettings?.locale || getLocale() || 'zh';
 
   const settings = normalizeSettings(clone(baseSettings || {}));
-  settings.profile = { name: locale === 'en' ? 'Alex' : '知夏' };
+  settings.profile = { name: locale === 'en' ? 'Alex' : '知夏', demoName: true };
   settings.onboarded = true;
   /* 演示记录按 09:00–18:00、午休 12:00–13:00（无第二休息）的典型作息生成，避免与用户自定义作息错位 */
   settings.work = {
@@ -43,6 +43,7 @@ export function createDemoData(baseSettings, now = new Date()) {
   settings.periods = [
     {
       id: 'demo-summer',
+      nameKey: 'demo.summerHours',
       name: locale === 'en' ? 'Summer hours' : '夏季作息',
       start: `${curYear}-07-01`,
       end: `${curYear}-08-31`,
@@ -52,12 +53,35 @@ export function createDemoData(baseSettings, now = new Date()) {
   // 演示数据不改动用户的节假日配置；若为空则保留默认
   const engine = createEngine(settings);
 
-  const notes = locale === 'en'
-    ? ['Client visit', 'Release night — stayed a bit later', 'Wrapped up early for a personal errand', 'Covered for a teammate']
-    : ['外出拜访客户', '版本发布，晚走了一会儿', '家里有事，提前处理', '帮同事顶班'];
-  const noteFullLeave = locale === 'en' ? 'Rest and recovery' : '身体不适，休息一天';
-  const notePmLeave = locale === 'en' ? 'Personal errand in the afternoon' : '下午办理个人事务';
-  const noteAmLeave = locale === 'en' ? 'Morning errand' : '上午外出办事';
+  /* 备注同时写入 noteKey：切换界面语言后示例备注仍按当前语言显示 */
+  const demoNote = (key) => ({ noteKey: `demo.note.${key}`, note: locale === 'en' ? {
+    clientVisit: 'Client visit',
+    releaseNight: 'Release night — stayed a bit later',
+    personalErrand: 'Wrapped up early for a personal errand',
+    coverTeammate: 'Covered for a teammate',
+    sickDay: 'Rest and recovery',
+    pmErrand: 'Personal errand in the afternoon',
+    amErrand: 'Morning errand',
+    annual: 'Annual leave',
+    comp: 'Time off in lieu',
+    forgotOut: 'Forgot to clock out',
+    traffic: 'Traffic delay',
+  }[key] : {
+    clientVisit: '外出拜访客户',
+    releaseNight: '版本发布，晚走了一会儿',
+    personalErrand: '家里有事，提前处理',
+    coverTeammate: '帮同事顶班',
+    sickDay: '身体不适，休息一天',
+    pmErrand: '下午办理个人事务',
+    amErrand: '上午外出办事',
+    annual: '年假出行',
+    comp: '调休一天',
+    forgotOut: '下班忘打卡',
+    traffic: '早高峰堵车',
+  }[key] });
+  const notes = [demoNote('clientVisit'), demoNote('releaseNight'), demoNote('personalErrand'), demoNote('coverTeammate')];
+  const noteFullLeave = demoNote('sickDay');
+  const notePmLeave = demoNote('pmErrand');
 
   const records = [];
   let cur = startDate;
@@ -97,7 +121,7 @@ export function createDemoData(baseSettings, now = new Date()) {
       if (isCurrentMonth && day === 15) {
         records.push({
           date: cur, type: 'leave', clockIn: '', clockOut: '', breakStart: '', breakEnd: '',
-          leaveType: 'sick', leaveMode: 'full', leaveSegments: [], note: noteFullLeave,
+          leaveType: 'sick', leaveMode: 'full', leaveSegments: [], note: noteFullLeave.note, noteKey: noteFullLeave.noteKey,
           source: 'demo', ocrConfidence: null, createdAt: now.toISOString(), updatedAt: now.toISOString(),
         });
         cur = addDays(cur, 1);
@@ -106,7 +130,7 @@ export function createDemoData(baseSettings, now = new Date()) {
       if (isCurrentMonth && day === 22) {
         records.push({
           date: cur, type: 'leave', clockIn: '09:00', clockOut: '18:00', breakStart: '', breakEnd: '',
-          leaveType: 'personal', leaveMode: 'pm', leaveSegments: [{ start: '13:00', end: '18:00' }], note: notePmLeave,
+          leaveType: 'personal', leaveMode: 'pm', leaveSegments: [{ start: '13:00', end: '18:00' }], note: notePmLeave.note, noteKey: notePmLeave.noteKey,
           source: 'demo', ocrConfidence: null, createdAt: now.toISOString(), updatedAt: now.toISOString(),
         });
         cur = addDays(cur, 1);
@@ -116,7 +140,7 @@ export function createDemoData(baseSettings, now = new Date()) {
         if (day === 18 && month % 2 === 0) {
           records.push({
             date: cur, type: 'leave', clockIn: '', clockOut: '', breakStart: '', breakEnd: '',
-            leaveType: 'annual', leaveMode: 'full', leaveSegments: [], note: locale === 'en' ? 'Annual leave' : '年假出行',
+            leaveType: 'annual', leaveMode: 'full', leaveSegments: [], note: demoNote('annual').note, noteKey: demoNote('annual').noteKey,
             source: 'demo', ocrConfidence: null, createdAt: now.toISOString(), updatedAt: now.toISOString(),
           });
           cur = addDays(cur, 1);
@@ -125,7 +149,7 @@ export function createDemoData(baseSettings, now = new Date()) {
         if (day === 25 && month % 3 === 1) {
           records.push({
             date: cur, type: 'leave', clockIn: '', clockOut: '', breakStart: '', breakEnd: '',
-            leaveType: 'comp', leaveMode: 'full', leaveSegments: [], note: locale === 'en' ? 'Time off in lieu' : '调休一天',
+            leaveType: 'comp', leaveMode: 'full', leaveSegments: [], note: demoNote('comp').note, noteKey: demoNote('comp').noteKey,
             source: 'demo', ocrConfidence: null, createdAt: now.toISOString(), updatedAt: now.toISOString(),
           });
           cur = addDays(cur, 1);
@@ -155,21 +179,21 @@ export function createDemoData(baseSettings, now = new Date()) {
 
       // 上个月 24 日：只有上班打卡，用于展示「缺卡」
       let clockOut = minutesToTime(outMin);
-      let note = '';
+      let noteObj = null;
       if (isPrevMonth && day === 24) {
         clockOut = '';
-        note = locale === 'en' ? 'Forgot to clock out' : '下班忘打卡';
+        noteObj = demoNote('forgotOut');
       } else if (p2 >= 97) {
-        note = notes[2];
+        noteObj = notes[2];
       } else if (p2 >= 86 && p2 < 92) {
-        note = notes[pick(hashStr(`n${cur}`), notes.length)];
+        noteObj = notes[pick(hashStr(`n${cur}`), notes.length)];
       } else if (p1 < 7) {
-        note = locale === 'en' ? 'Traffic delay' : '早高峰堵车';
+        noteObj = demoNote('traffic');
       }
 
       records.push({
         date: cur, type: 'auto', clockIn: minutesToTime(inMin), clockOut, breakStart: '', breakEnd: '',
-        leaveType: 'personal', leaveMode: 'full', leaveSegments: [], note,
+        leaveType: 'personal', leaveMode: 'full', leaveSegments: [], note: noteObj ? noteObj.note : '', noteKey: noteObj ? noteObj.noteKey : '',
         source: 'demo', ocrConfidence: null, createdAt: now.toISOString(), updatedAt: now.toISOString(),
       });
     }

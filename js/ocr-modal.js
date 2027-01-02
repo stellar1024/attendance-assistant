@@ -155,7 +155,7 @@ export function openOcrModal(ctx) {
 
   function dropzoneHtml() {
     return `<div class="ocr-drop" data-ocr-drop tabindex="0" role="button" aria-label="${escapeHtml(t('ocr.choose'))}">
-      <div class="ocr-drop-ic">${icon('upload', 28)}</div>
+      <div class="ocr-drop-ic">${icon('import', 28)}</div>
       <div class="ocr-drop-title">${t('ocr.dropTitle')}</div>
       <p class="ocr-drop-sub">${t('ocr.dropSub')}</p>
       <div class="ocr-drop-actions">

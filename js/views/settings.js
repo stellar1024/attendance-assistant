@@ -22,6 +22,14 @@ import {
 import { browserPermission, requestBrowserPermission, resolveServiceUrl, onServiceChange, inDesktopShell } from '../notify.js';
 import { openImportTableModal } from '../import-table.js';
 
+/** 内置演示期间的名称按当前界面语言显示（旧数据按 id 兜底），其余期间原样显示用户填写的名称 */
+function periodDisplayName(p) {
+  if (!p) return '';
+  if (p.nameKey) return t(p.nameKey);
+  if (p.id === 'demo-summer') return t('demo.summerHours');
+  return p.name || '';
+}
+
 const TABS = [
   { key: 'rules', label: 'settings.tabRules', icon: 'clock' },
   { key: 'appearance', label: 'settings.tabAppearance', icon: 'sun' },
@@ -84,8 +92,10 @@ export function renderSettings(ctx) {
     flashTimer = setTimeout(() => el.classList.remove('show'), 1800);
   }
 
-  const tabsHtml = `<div class="settings-tabs" role="tablist">
-    ${TABS.map((tb) => `<button type="button" class="settings-tab ${tab === tb.key ? 'active' : ''}" data-tab="${tb.key}" role="tab" aria-selected="${tab === tb.key}">${icon(tb.icon, 17)} <span>${t(tb.label)}</span></button>`).join('')}
+  const tabsHtml = `<div class="settings-tabs-bar">
+    <div class="settings-tabs" role="tablist">
+      ${TABS.map((tb) => `<button type="button" class="settings-tab ${tab === tb.key ? 'active' : ''}" data-tab="${tb.key}" role="tab" aria-selected="${tab === tb.key}">${icon(tb.icon, 17)} <span>${t(tb.label)}</span></button>`).join('')}
+    </div>
   </div>`;
 
   let bodyHtml = '';
@@ -277,7 +287,7 @@ export function renderSettings(ctx) {
               return `<div class="period-row">
                 <span class="period-ic">${icon('calendar', 18)}</span>
                 <div class="period-info">
-                  <div class="period-name">${escapeHtml(p.name)} <span class="chip chip-xs ${st === 'active' ? 'chip-green' : st === 'upcoming' ? 'chip-blue' : 'chip-gray'}">${t(`rules.period${st === 'active' ? 'Active' : st === 'upcoming' ? 'Upcoming' : 'Ended'}`)}</span></div>
+                  <div class="period-name">${escapeHtml(periodDisplayName(p))} <span class="chip chip-xs ${st === 'active' ? 'chip-green' : st === 'upcoming' ? 'chip-blue' : 'chip-gray'}">${t(`rules.period${st === 'active' ? 'Active' : st === 'upcoming' ? 'Upcoming' : 'Ended'}`)}</span></div>
                   <div class="period-range">${escapeHtml(t('rules.periodRange', { start: fmtDate(p.start, 'medium'), end: fmtDate(p.end, 'medium') }))} · ${escapeHtml(t('rules.periodDailyValue', { d: fmtDuration(p.dailyMinutes) }))}</div>
                 </div>
                 <button type="button" class="icon-btn icon-btn-sm" data-period-edit="${escapeHtml(p.id)}" aria-label="${t('common.edit')}">${icon('edit', 15)}</button>
@@ -389,7 +399,7 @@ export function renderSettings(ctx) {
     const isEdit = Boolean(period);
     const body = `
       <div class="form-stack">
-        <label class="field"><span class="field-label">${t('rules.periodName')}</span><input type="text" class="input" data-pf="name" maxlength="30" placeholder="${escapeHtml(t('rules.periodNamePh'))}" value="${escapeHtml(period?.name || '')}" autofocus></label>
+        <label class="field"><span class="field-label">${t('rules.periodName')}</span><input type="text" class="input" data-pf="name" maxlength="30" placeholder="${escapeHtml(t('rules.periodNamePh'))}" value="${escapeHtml(periodDisplayName(period))}" autofocus></label>
         <div class="form-grid two">
           <label class="field"><span class="field-label">${t('rules.periodStart')}</span><input type="date" class="input" data-pf="start" value="${escapeHtml(period?.start || today)}"></label>
           <label class="field"><span class="field-label">${t('rules.periodEnd')}</span><input type="date" class="input" data-pf="end" value="${escapeHtml(period?.end || today)}"></label>
@@ -922,7 +932,7 @@ export function renderSettings(ctx) {
             </div>
             <div class="data-actions">
               <button type="button" class="btn btn-primary" data-data-act="export-json">${icon('download', 16)} ${t('data.exportJson')}</button>
-              <button type="button" class="btn btn-soft" data-data-act="import-json">${icon('upload', 16)} ${t('data.importJson')}</button>
+              <button type="button" class="btn btn-soft" data-data-act="import-json">${icon('import', 16)} ${t('data.importJson')}</button>
             </div>
           </div>
         </section>
@@ -956,7 +966,7 @@ export function renderSettings(ctx) {
           <div class="sc-head"><div><h2 class="sc-title">${t('data.importTableTitle')}</h2><p class="sc-sub">${t('data.importTableSub')}</p></div></div>
           <div class="sc-body">
             <div class="data-actions">
-              <button type="button" class="btn btn-soft" data-data-act="import-table">${icon('upload', 16)} ${t('data.importTableBtn')}</button>
+              <button type="button" class="btn btn-soft" data-data-act="import-table">${icon('import', 16)} ${t('data.importTableBtn')}</button>
             </div>
           </div>
         </section>
@@ -1083,7 +1093,7 @@ export function renderSettings(ctx) {
         </div>
       </div>`;
     const ctrl = openModal({
-      title: t('data.importTitle'), size: 'sm', icon: 'upload', body,
+      title: t('data.importTitle'), size: 'sm', icon: 'import', body,
       footer: `<button type="button" class="btn btn-ghost" data-modal-close>${t('common.cancel')}</button><button type="button" class="btn btn-primary" data-imp-confirm>${t('data.importConfirm')}</button>`,
     });
     ctrl.footer.querySelector('[data-imp-confirm]').addEventListener('click', async () => {

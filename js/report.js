@@ -6,7 +6,7 @@
 import { icon } from './icons.js';
 import {
   t, fmtDate, fmtDateTime, fmtDuration, fmtSigned, weekdayShort, weekdayNarrow,
-  statusLabel, leaveTypeLabel, leaveModeLabel, holidayName, sourceLabel,
+  statusLabel, leaveTypeLabel, leaveModeLabel, holidayName, sourceLabel, profileName, recordNote,
 } from './i18n.js';
 import { monthRange, todayStr } from './calc.js';
 import { escapeHtml, toast, confirmDialog } from './ui.js';
@@ -214,7 +214,7 @@ function noteFor(rec, c) {
     parts.push(`${leaveTypeLabel(rec?.leaveType)}${seg}${amt}`);
   }
   if (c.meta.kind === 'holiday' && c.meta.holidayName) parts.push(holidayName(c.meta.holidayName));
-  if (rec?.note) parts.push(rec.note);
+  if (rec?.note) parts.push(recordNote(rec));
   return parts.join(' · ');
 }
 
@@ -234,7 +234,7 @@ export function renderReport(ctx) {
   const summary = engine.summarizePeriod(range.start, range.end, ctx.records, today);
   const monthTitle = fmtDate(`${month.label}-01`, 'monthYear');
 
-  const name = (settings.profile?.name || '').trim() || t('common.unknown');
+  const name = profileName(settings.profile) || t('common.unknown');
   const generatedAt = fmtDateTime(now.toISOString());
   const breakText = w.breakEnabled
     ? `${w.breakStart}–${w.breakEnd}`

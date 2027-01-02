@@ -110,7 +110,7 @@ export function openImportTableModal(ctx) {
 
   function pickHtml() {
     return `<div class="ocr-drop imp-drop" data-imp-drop tabindex="0" role="button" aria-label="${escapeHtml(t('imp.choose'))}">
-      <div class="ocr-drop-ic">${icon('upload', 28)}</div>
+      <div class="ocr-drop-ic">${icon('import', 28)}</div>
       <div class="ocr-drop-title">${t('imp.dropTitle')}</div>
       <p class="ocr-drop-sub">${t('imp.dropSub')}</p>
       <div class="ocr-drop-actions">

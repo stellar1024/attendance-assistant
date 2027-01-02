@@ -19,7 +19,7 @@ import {
 import { snapshotFileName, shouldAutoSnapshot } from './snapshots.js';
 import {
   t, setLocale, setDurationDecimal, applyI18n, fmtDate, fmtDuration, fileStamp, weekdayShort, statusLabel, leaveTypeLabel, leaveModeLabel,
-  typeLabel, dayKindLabel, sourceLabel,
+  typeLabel, dayKindLabel, sourceLabel, recordNote,
 } from './i18n.js';
 import { createEngine, todayStr, isoWeekday, addDays, timeToMinutes, minutesToTime } from './calc.js';
 import { escapeHtml, openModal, toast, downloadText, qsa, enableDragSort } from './ui.js';
@@ -1271,7 +1271,7 @@ async function exportCsvFile(scope = 'all') {
         c.type === 'leave' ? leaveTypeLabel(c.leaveType) : '',
         c.type === 'leave' ? (c.leaveApplied || c.leaveMinutes || 0) : 0,
         statusLabel(c.status),
-        rec?.note || '',
+        rec ? recordNote(rec) : '',
         rec ? sourceLabel(rec.source) : '',
       ]);
     }

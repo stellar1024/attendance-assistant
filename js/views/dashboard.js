@@ -2,7 +2,7 @@
 import { icon } from '../icons.js';
 import {
   t, fmtDate, fmtDuration, fmtSigned, fmtMinutesToClock, statusLabel, leaveTypeLabel, leaveModeLabel,
-  holidayName, holidayShortName, weekdayNarrow, weekdayShort, weekdayLong, greetingKey, fmtDateRangeShort,
+  holidayName, holidayShortName, weekdayNarrow, weekdayShort, weekdayLong, greetingKey, fmtDateRangeShort, profileName,
 } from '../i18n.js';
 import {
   todayStr, monthRange, addMonths, daysBetween, minutesToTime,
@@ -38,7 +38,7 @@ export function renderDashboard(ctx) {
 
   /* ---------------------------- 顶部问候与备份提醒 ---------------------------- */
   const greeting = t(greetingKey(now));
-  const name = (settings.profile?.name || '').trim();
+  const name = profileName(settings.profile);
   const greetingText = name ? t('dash.hello', { greeting, name }) : t('dash.helloAnon', { greeting });
   const weekdayTxt = weekdayLong(today);
   const curHm = minutesToTime(nowMin);
@@ -334,7 +334,7 @@ export function renderDashboard(ctx) {
             <div class="hero-quick">
               <button type="button" class="hero-link" data-act="ocr">${icon('scan', 15)} ${t('dash.recognize')}</button>
               <button type="button" class="hero-link" data-act="add-any">${icon('plus', 15)} ${t('dash.addRecord')}</button>
-              <button type="button" class="hero-link" data-act="import-table">${icon('upload', 15)} ${t('dash.importTable')}</button>
+              <button type="button" class="hero-link" data-act="import-table">${icon('import', 15)} ${t('dash.importTable')}</button>
             </div>
           </div>
           <div class="hero-side">

@@ -3,7 +3,7 @@ import { openModal, confirmDialog, toast, escapeHtml, uidSafe } from './ui.js';
 import { icon } from './icons.js';
 import {
   t, fmtDate, fmtDuration, fmtSigned, fmtMinutesToClock, statusLabel, typeLabel, dayKindLabel,
-  leaveTypeLabel, leaveModeLabel, holidayName, sourceLabel, weekdayLong,
+  leaveTypeLabel, leaveModeLabel, holidayName, sourceLabel, weekdayLong, recordNote,
 } from './i18n.js';
 import {
   LEAVE_TYPES, STATUS_META, timeToMinutes, minutesToTime, isValidDateStr, todayStr, formatHM,
@@ -150,7 +150,7 @@ export function openRecordEditor(ctx, opts = {}) {
 
         <label class="field">
           <span class="field-label">${t('editor.note')} <span class="muted">(${t('common.optional')})</span></span>
-          <textarea class="input textarea" rows="2" data-f="note" placeholder="${escapeHtml(t('editor.notePh'))}">${escapeHtml(original.note || '')}</textarea>
+          <textarea class="input textarea" rows="2" data-f="note" placeholder="${escapeHtml(t('editor.notePh'))}">${escapeHtml(recordNote(original))}</textarea>
         </label>
         <div class="source-line" data-source-line></div>
       </div>

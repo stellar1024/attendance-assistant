@@ -7,7 +7,7 @@
 import { icon } from '../icons.js';
 import {
   t, fmtDate, fmtDateTime, fmtDuration, sourceLabel, statusLabel, leaveTypeLabel, leaveModeLabel,
-  weekdayShort, weekdayNarrow, weekdayName, holidayName,
+  weekdayShort, weekdayNarrow, weekdayName, holidayName, recordNote,
 } from '../i18n.js';
 import { minutesToTime, todayStr } from '../calc.js';
 import { escapeHtml, openModal, toast } from '../ui.js';
@@ -372,7 +372,7 @@ export function renderReconcile(ctx) {
         <div class="recon-issue-detail">
           <div class="recon-calc-row"><span class="recon-calc-k">${t('recon.detailPunch')}</span><span class="recon-calc-v">${escapeHtml(punchSummary(day))}</span></div>
           <div class="recon-calc-row"><span class="recon-calc-k">${t('recon.detailRule')}</span><span class="recon-calc-v">${escapeHtml(issueDerive(issue))}</span></div>
-          <div class="recon-calc-row"><span class="recon-calc-k">${t('recon.detailSource')}</span><span class="recon-calc-v">${escapeHtml(evidenceText(day))}${day.rec?.note ? ` · ${escapeHtml(day.rec.note)}` : ''}</span></div>
+          <div class="recon-calc-row"><span class="recon-calc-k">${t('recon.detailSource')}</span><span class="recon-calc-v">${escapeHtml(evidenceText(day))}${day.rec?.note ? ` · ${escapeHtml(recordNote(day.rec))}` : ''}</span></div>
           <div class="recon-calc-row"><span class="recon-calc-k">${t('recon.detailAfter')}</span><span class="recon-calc-v">${escapeHtml(issueAfter(issue))}</span></div>
           <div class="recon-detail-link">
             <button type="button" class="text-btn" data-recon-open-day="${issue.date}">${escapeHtml(t('recon.viewInDay'))}</button>
@@ -509,7 +509,7 @@ export function renderReconcile(ctx) {
           </div>
           <div class="recon-dd-block">
             <h4>${t('recon.dayNoteTitle')}</h4>
-            <p>${escapeHtml(rec?.note || t('recon.dayNoNote'))}</p>
+            <p>${escapeHtml(rec?.note ? recordNote(rec) : t('recon.dayNoNote'))}</p>
             <p class="recon-dd-muted">${escapeHtml(issueNote)}</p>
             <p class="recon-dd-muted">${escapeHtml([created, updated].filter(Boolean).join(' · '))}</p>
             <button type="button" class="btn btn-ghost btn-sm recon-edit-btn" data-recon-edit="${day.date}">${icon('edit', 13)} ${escapeHtml(t(rec ? 'recon.act.open' : 'recon.act.fill'))}</button>
@@ -715,7 +715,7 @@ export function renderReconcile(ctx) {
           <div class="recon-empty-title">${t('recon.emptyTitle')}</div>
           <div class="recon-empty-sub">${t('recon.emptySub')}</div>
           <div class="recon-empty-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-recon-empty="import">${icon('upload', 14)} ${t('recon.emptyImport')}</button>
+            <button type="button" class="btn btn-primary btn-sm" data-recon-empty="import">${icon('import', 14)} ${t('recon.emptyImport')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-recon-empty="add">${icon('plus', 14)} ${t('recon.emptyAdd')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-recon-empty="records">${icon('calendar', 14)} ${t('recon.emptyRecords')}</button>
           </div>

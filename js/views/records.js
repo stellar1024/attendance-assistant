@@ -2,7 +2,7 @@
 import { icon } from '../icons.js';
 import {
   t, fmtDate, fmtDuration, fmtSigned, statusLabel, typeLabel, leaveTypeLabel, leaveModeLabel,
-  holidayName, holidayShortName, weekdayNarrow, weekdayShort, fmtDateRangeShort,
+  holidayName, holidayShortName, weekdayNarrow, weekdayShort, fmtDateRangeShort, recordNote,
 } from '../i18n.js';
 import {
   todayStr, monthRange, addMonths, daysBetween, STATUS_META, LEAVE_TYPES,
@@ -84,7 +84,7 @@ export function renderRecords(ctx) {
           tone = 'amber';
           const txt = c.late > 0 || c.early > 0 ? fmtSigned(c.balance) : t('status.short');
           tags.push(`<span class="cal-tag amber">${escapeHtml(txt)}</span>`);
-          if (rec?.note) tags.push(`<span class="note-dot" title="${escapeHtml(rec.note)}">${icon('edit', 12)}</span>`);
+          if (rec?.note) tags.push(`<span class="note-dot" title="${escapeHtml(recordNote(rec))}">${icon('edit', 12)}</span>`);
         } else {
           tone = 'green';
           tags.push(`<span class="cal-tag green">${fmtDuration(c.counted)}</span>`);
@@ -167,7 +167,8 @@ export function renderRecords(ctx) {
     const balCell = c.clockIn && c.clockOut && c.settled
       ? `<span class="${c.balance > 0 ? 'pos' : c.balance < 0 ? 'neg' : ''}">${fmtSigned(c.balance)}</span>`
       : '<span class="muted">—</span>';
-    const note = rec?.note ? `<span class="row-note" title="${escapeHtml(rec.note)}">${escapeHtml(rec.note)}</span>` : '<span class="muted">—</span>';
+    const noteText = rec?.note ? recordNote(rec) : '';
+    const note = noteText ? `<span class="row-note" title="${escapeHtml(noteText)}">${escapeHtml(noteText)}</span>` : '<span class="muted">—</span>';
     const extraFlag = c.overtime > 0 ? `<span class="row-ot">+${fmtDuration(c.overtime)}</span>` : '';
     return `<tr data-row-date="${dateStr}">
       <td>
@@ -244,7 +245,7 @@ export function renderRecords(ctx) {
         <p class="page-sub">${t('records.subtitle')}</p>
         <div class="page-actions">
           <button type="button" class="btn btn-ghost" data-act="report">${icon('file', 16)} ${t('records.report')}</button>
-          <button type="button" class="btn btn-ghost" data-act="import-table">${icon('upload', 16)} ${t('records.importTable')}</button>
+          <button type="button" class="btn btn-ghost" data-act="import-table">${icon('import', 16)} ${t('records.importTable')}</button>
           <button type="button" class="btn btn-ghost" data-act="add">${icon('plus', 16)} ${t('records.add')}</button>
           <button type="button" class="btn btn-primary" data-act="ocr">${icon('scan', 16)} ${t('records.ocr')}</button>
         </div>

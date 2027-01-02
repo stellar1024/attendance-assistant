@@ -598,14 +598,28 @@ html[data-theme="dark"] .preset-chip.active { color: var(--accent-2); }
   opacity: 0; transform: translateY(2px); transition: opacity 0.2s ease, transform 0.2s ease;
 }
 .save-state.show { opacity: 1; transform: none; }
-/* 标签栏吸顶：页面滚动到底部时仍固定在顶栏下方，可随时切换标签 */
+/* 标签栏吸顶：页面滚动到底部时仍固定在顶栏下方，可随时切换标签。
+   外层吸顶条覆盖顶栏下方整条区域，并用与页面一致的底色（含固定的背景光晕）遮蔽滚动内容，
+   避免卡片、文字从标签栏与顶栏之间或胶囊两侧透出；内层胶囊仍横向可滚动 */
+.settings-tabs-bar {
+  position: sticky; top: var(--topbar-h, 60px); z-index: 30;
+  margin: -8px -28px -6px; padding: 8px 28px 6px;
+  background-color: var(--bg);
+  background-image: var(--page-bg-glow);
+  background-attachment: fixed;
+}
 .settings-tabs {
-  position: sticky; top: calc(var(--topbar-h, 60px) + 8px); z-index: 30;
-  display: flex; gap: 4px; align-self: flex-start; max-width: 100%; padding: 4px; border-radius: 15px;
+  display: flex; gap: 4px; width: fit-content; max-width: 100%; padding: 4px; border-radius: 15px;
   background: var(--card-3); overflow-x: auto; scrollbar-width: none;
   box-shadow: 0 1px 0 transparent;
 }
 .settings-tabs::-webkit-scrollbar { display: none; }
+@media (max-width: 1080px) {
+  .settings-tabs-bar { margin-left: -22px; margin-right: -22px; padding-left: 22px; padding-right: 22px; }
+}
+@media (max-width: 920px) {
+  .settings-tabs-bar { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
+}
 .settings-tab {
   display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 11px;
   font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap;
