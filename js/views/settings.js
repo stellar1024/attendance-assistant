@@ -21,6 +21,7 @@ import {
 } from '../db.js';
 import { browserPermission, requestBrowserPermission, resolveServiceUrl, onServiceChange, inDesktopShell } from '../notify.js';
 import { openImportTableModal } from '../import-table.js';
+import { demoRange, demoRangeVars } from '../demo.js';
 
 /** 内置演示期间的名称按当前界面语言显示（旧数据按 id 兜底），其余期间原样显示用户填写的名称 */
 function periodDisplayName(p) {
@@ -918,6 +919,7 @@ export function renderSettings(ctx) {
   /* ======================================================================== */
   function dataTabHtml(c, sc, n, td) {
     const year = n.getFullYear();
+    const demoVars = demoRangeVars(demoRange(n));
     const recCount = ctx.records.length;
     const yearCount = ctx.records.filter((r) => r.date.startsWith(`${year}-`)).length;
     return `
@@ -1015,6 +1017,7 @@ export function renderSettings(ctx) {
         <section class="card settings-card">
           <div class="sc-head"><div><h2 class="sc-title">${t('data.demoTitle')}</h2><p class="sc-sub">${t('data.demoSub')}</p></div></div>
           <div class="sc-body">
+            <div class="data-line"><span class="data-note" data-demo-range>${icon('calendar', 15)} ${escapeHtml(t('data.demoRangeLine', demoVars))}</span></div>
             <div class="data-actions">
               <button type="button" class="btn btn-soft" data-data-act="demo">${icon('sparkles', 16)} ${t('data.demoBtn')}</button>
             </div>
@@ -1216,9 +1219,14 @@ export function renderSettings(ctx) {
       return;
     }
     if (act === 'demo') {
+      const range = demoRange(ctx.now());
+      const vars = demoRangeVars(range);
       confirmDialog({
-        title: t('data.demoTitle'), message: t('data.demoConfirm'), confirmText: t('data.demoBtn'), danger: false, iconName: 'sparkles',
-        onConfirm: async () => { await ctx.loadDemo(); toast(t('data.demoDone'), 'success'); },
+        title: t('data.demoTitle'), message: escapeHtml(t('data.demoConfirmRange', vars)), confirmText: t('data.demoBtn'), danger: false, iconName: 'sparkles',
+        onConfirm: async () => {
+          const loaded = await ctx.loadDemo();
+          toast(t('data.demoDoneRange', demoRangeVars(loaded || range)), 'success');
+        },
       });
       return;
     }

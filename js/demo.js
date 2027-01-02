@@ -1,10 +1,35 @@
 /**
- * 演示数据生成器：按当前日期动态生成一整年贴近真实节奏的记录，便于快速体验完整功能。
+ * 演示数据生成器：覆盖「上一年 + 当年」两个完整自然年（共 24 个月）贴近真实节奏的记录，
+ * 便于快速体验完整功能与跨年对比；载入时会把起止月份与月数告诉用户。
  * 仅当用户主动点击「载入演示数据」时才会写入。
  */
 import { createEngine, todayStr, addDays, minutesToTime } from './calc.js';
 import { clone, normalizeSettings } from './defaults.js';
-import { getLocale } from './i18n.js';
+import { getLocale, fmtDate } from './i18n.js';
+
+/** 演示数据范围：上一年 1 月 1 日 — 当年 12 月 31 日（共 24 个月） */
+export function demoRange(now = new Date()) {
+  const year = now.getFullYear();
+  const startYear = year - 1;
+  return {
+    startYear,
+    endYear: year,
+    startMonth: `${startYear}-01`,
+    endMonth: `${year}-12`,
+    startDate: `${startYear}-01-01`,
+    endDate: `${year}-12-31`,
+    months: 24,
+  };
+}
+
+/** 供界面文案使用的本地化范围参数：{start: '2026年1月', end: '2027年12月', n: 24} */
+export function demoRangeVars(range = demoRange()) {
+  return {
+    start: fmtDate(`${range.startMonth}-01`, 'monthYear'),
+    end: fmtDate(`${range.endMonth}-01`, 'monthYear'),
+    n: range.months,
+  };
+}
 
 function hashStr(s) {
   let h = 2166136261;
@@ -21,11 +46,11 @@ function pick(seed, n) {
 
 export function createDemoData(baseSettings, now = new Date()) {
   const today = todayStr(now);
-  const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-  const curYear = todayDate.getFullYear();
-  const curMonth = todayDate.getMonth();
-  const startYear = curMonth === 0 ? curYear - 1 : curYear;
-  const startDate = `${startYear}-01-01`;
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth();
+  const range = demoRange(now);
+  const startDate = range.startDate;
+  const endDate = range.endDate;
   const locale = baseSettings?.locale || getLocale() || 'zh';
 
   const settings = normalizeSettings(clone(baseSettings || {}));
@@ -86,7 +111,7 @@ export function createDemoData(baseSettings, now = new Date()) {
   const records = [];
   let cur = startDate;
   let guard = 0;
-  while (cur <= today && guard < 800) {
+  while (cur <= endDate && guard < 800) {
     guard += 1;
     const meta = engine.getDayMeta(cur);
     const [y, m] = cur.split('-').map(Number);
@@ -200,5 +225,5 @@ export function createDemoData(baseSettings, now = new Date()) {
     cur = addDays(cur, 1);
   }
 
-  return { settings, records };
+  return { settings, records, range };
 }

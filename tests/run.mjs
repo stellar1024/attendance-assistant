@@ -49,6 +49,7 @@ import {
   detectInstallPlatform, getInstallState, onInstallStateChange, triggerInstall, captureInstallPrompt, isStandalone,
 } from '../js/install.js';
 import { buildBackupPayload, validateBackup } from '../js/db.js';
+import { createDemoData, demoRange, demoRangeVars } from '../js/demo.js';
 import {
   ISSUE_ORDER, recordSig, issueKey, currentMonthOf, shiftMonthLabel,
   buildReconcileModel, reconcileDigest, appendResolutionLog, formatDigest,
@@ -1559,7 +1560,7 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.21.4');
+  eq(APP_VERSION, '1.21.5');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -2165,6 +2166,73 @@ test('时长小数小时精度：1 / 2 / 3 位可选，末尾 0 省略', () => {
     setDurationDecimal(false, 3);
     setLocale(prev);
   }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                       4b. 演示数据范围与示例日期结算                        */
+/* -------------------------------------------------------------------------- */
+section('演示数据范围与示例日期结算');
+
+test('演示数据范围：覆盖上一年与当年两个完整年度（24 个月），中英文范围文案正确', () => {
+  const prev = getLocale();
+  try {
+    setLocale('zh');
+    const r = demoRange(new Date('2027-01-02T10:00:00'));
+    eq(r.startDate, '2026-01-01');
+    eq(r.endDate, '2027-12-31');
+    eq(r.startMonth, '2026-01');
+    eq(r.endMonth, '2027-12');
+    eq(r.months, 24);
+    const v = demoRangeVars(r);
+    eq(v.start, '2026年1月');
+    eq(v.end, '2027年12月');
+    eq(v.n, 24);
+    setLocale('en');
+    const ve = demoRangeVars(r);
+    ok(/2026/.test(ve.start) && /2027/.test(ve.end) && ve.n === 24, '英文范围参数含年份与月数');
+    const st = createDefaultSettings({ locale: 'zh' });
+    ok(st && createDemoData(st, new Date('2027-01-02T10:00:00')).range.endMonth === '2027-12');
+  } finally {
+    setLocale(prev);
+  }
+});
+
+test('演示数据：2027 年初载入也包含 2027 全年月份，未来示例日期按已记录结算', () => {
+  const now = new Date('2027-01-02T09:30:00');
+  const { settings, records, range } = createDemoData({ locale: 'zh' }, now);
+  eq(range.startDate, '2026-01-01');
+  eq(range.endDate, '2027-12-31');
+  ok(records.length > 400, `演示记录覆盖两年（实际 ${records.length} 条）`);
+  const months = new Set(records.map((r) => r.date.slice(0, 7)));
+  eq(months.size, 24);
+  ok(months.has('2026-01') && months.has('2027-01') && months.has('2027-12'), '月份集合覆盖 2026-01 至 2027-12');
+  ok(records.every((r) => r.date >= range.startDate && r.date <= range.endDate), '所有记录均在演示范围内');
+  ok(records.filter((r) => r.date.startsWith('2027-')).length > 150, '包含完整的 2027 年示例记录');
+
+  const engine = createEngine(settings);
+  const june = records.find((r) => r.date.startsWith('2027-06') && r.type === 'auto');
+  ok(june, '存在 2027-06 的示例记录');
+  const c = engine.calcRecord(june, '2027-01-02', 0);
+  eq(c.settled, true);
+  ok(c.status !== 'upcoming' && c.counted > 0, '未来月份的演示记录按已记录结算');
+  const sum = engine.summarizePeriod('2027-06-01', '2027-06-30', records, '2027-01-02');
+  ok(sum.counted > 0 && sum.attendanceDays >= 15 && sum.workdaysElapsed >= 20, '统计汇总包含未来月份的演示记录');
+  const jan = engine.summarizePeriod('2027-01-01', '2027-01-31', records, '2027-01-02');
+  ok(jan.counted > 0 && jan.settledWorkdays >= 15, '当月演示记录按整月结算，首页 KPI 不再近乎为空');
+
+  const model = buildReconcileModel({
+    engine, settings,
+    recordsByDate: new Map(records.map((r) => [r.date, r])),
+    month: '2027-06', today: '2027-01-02', nowMin: 0,
+  });
+  ok(model.hasData && model.totalDays >= 20 && model.summary.counted > 0, '未来月份演示数据可参与对账汇总');
+
+  /* 非演示记录的未来日期仍按未到来处理 */
+  const manual = engine.calcRecord({ date: '2027-06-15', type: 'auto', clockIn: '09:00', clockOut: '18:00', source: 'manual' }, '2027-01-02', 0);
+  eq(manual.status, 'upcoming');
+  eq(manual.settled, false);
+  const sumManual = engine.summarizePeriod('2027-06-01', '2027-06-30', [{ date: '2027-06-15', type: 'auto', clockIn: '09:00', clockOut: '18:00', source: 'manual' }], '2027-01-02');
+  eq(sumManual.counted, 0);
 });
 
 /* -------------------------------------------------------------------------- */

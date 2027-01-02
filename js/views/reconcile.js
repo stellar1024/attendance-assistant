@@ -97,7 +97,15 @@ export function renderReconcile(ctx) {
   });
   const monthTitle = fmtDate(`${month}-01`, 'monthYear');
   const issueById = new Map(model.issues.map((it) => [it.id, it]));
-  const canNext = month < curMonth;
+  /* 演示数据覆盖完整年度时，允许翻到后续月份查看示例对账；真实数据仍限制到当月 */
+  const hasDemoMonth = (m) => {
+    for (const [date, rec] of ctx.recordsByDate) {
+      if (rec?.source === 'demo' && date.startsWith(`${m}-`)) return true;
+    }
+    return false;
+  };
+  const nextMonth = shiftMonthLabel(month, 1);
+  const canNext = month < curMonth || hasDemoMonth(nextMonth);
 
   const start = w.start;
   const end = w.end;
@@ -877,7 +885,7 @@ export function renderReconcile(ctx) {
     if (monthBtn) {
       if (monthBtn.disabled) return;
       const target = shiftMonthLabel(month, Number(monthBtn.dataset.reconMonth));
-      if (target > curMonth) return;
+      if (target > curMonth && !hasDemoMonth(target)) return;
       ctx.navigate(`#/reconcile/${target}`);
       return;
     }

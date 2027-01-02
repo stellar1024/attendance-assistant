@@ -401,7 +401,10 @@ export function openRecordEditor(ctx, opts = {}) {
 
   function validate(cand) {
     if (!isValidDateStr(cand.date)) return t('editor.dateRequired');
-    if (cand.date > todayStr(ctx.now())) return t('editor.noFutureDate');
+    const nowToday = todayStr(ctx.now());
+    /* 演示数据覆盖完整年度：允许编辑既有演示记录的日期内内容，但不允许把记录改到另一个未来日期 */
+    const demoFutureEdit = Boolean(existing && existing.source === 'demo' && cand.date === existing.date && cand.date > nowToday);
+    if (cand.date > nowToday && !demoFutureEdit) return t('editor.noFutureDate');
     const i = timeToMinutes(cand.clockIn);
     const o = timeToMinutes(cand.clockOut);
     if (i !== null && o !== null && o === i) return t('editor.invalidTime');

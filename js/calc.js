@@ -479,8 +479,10 @@ export function createEngine(settings) {
 
     const isPast = date < today;
     const isToday = date === today;
-    const isFuture = date > today;
-    const settled = isPast || (isToday && (!scheduled || fullLeave || validPunchOrder || record?.type === 'rest'));
+    /* 演示数据覆盖「上一年 + 当年」两个完整年度：今天的未来日期仍按示例记录结算，便于体验完整年度 */
+    const isDemoFuture = date > today && record?.source === 'demo';
+    const isFuture = date > today && !isDemoFuture;
+    const settled = isPast || isDemoFuture || (isToday && (!scheduled || fullLeave || validPunchOrder || record?.type === 'rest'));
 
     let rawOvertime = 0;
     let overtime = 0;
@@ -697,7 +699,7 @@ export function createEngine(settings) {
       if (!d.tracked) continue;
       expectedFull += d.expected;
       if (d.meta.scheduled) workdaysTotal += 1;
-      if (d.date <= today) {
+      if (d.date <= today || d.source === 'demo') {
         if (d.meta.scheduled) workdaysElapsed += 1;
         if (d.settled) {
           rawWorked += d.rawWorked;
@@ -756,7 +758,7 @@ export function createEngine(settings) {
       expected,
       balance: counted - expected,
       overtime,
-      rawOvertime: days.reduce((sum, d) => sum + (d.date <= today && d.settled ? d.rawOvertime || 0 : 0), 0),
+      rawOvertime: days.reduce((sum, d) => sum + ((d.date <= today || d.source === 'demo') && d.settled ? d.rawOvertime || 0 : 0), 0),
       overtimeCounted,
       payMinutes,
       expectedFull,

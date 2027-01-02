@@ -380,7 +380,7 @@ async def run(url, args, data_dir=None):
         full_count = await page.locator('.changelog-full .changelog-item').count()
         c.ok(full_count >= 21, '独立版本记录页展示全部版本', full_count)
         c.eq(await page.locator('.changelog-full .changelog-node').count(), full_count, '完整版本记录页每个版本都带时间轴节点')
-        c.ok('v1.21.4' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.4')
+        c.ok('v1.21.5' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.5')
         await shot(page, '33-changelog.png')
         await page.click('.changelog-toolbar a[href="#/about"]')
         await page.wait_for_selector('.view-about:not(.view-changelog)')
@@ -1652,12 +1652,27 @@ async def run(url, args, data_dir=None):
         c.eq(await page.locator('[data-data-act="report"]').count(), 1, '数据与备份提供月度工时单入口')
         c.ok('工时单' in await page.inner_text('.view-settings'), '数据页展示月度工时单说明')
 
-        # 载入演示数据
+        # 演示数据范围：设置页卡片提前说明月份范围（固定日期 2026-12-31 → 2025-01 至 2026-12，共 24 个月）
+        demo_range_txt = (await page.inner_text('[data-demo-range]')).strip()
+        c.ok('2025年1月—2026年12月' in demo_range_txt and '24 个月' in demo_range_txt, '设置页演示卡片显示演示数据月份范围与月数', demo_range_txt)
+
+        # 载入演示数据：确认框与载入完成提示都显示起止月份与月数
         await page.click('[data-data-act="demo"]')
         await page.wait_for_selector('.modal')
+        demo_confirm = await page.inner_text('.modal')
+        c.ok('2025年1月—2026年12月' in demo_confirm and '24 个月' in demo_confirm, '载入演示数据确认框显示月份范围与月数', demo_confirm)
         await page.click('.modal [data-act="ok"]')
-        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n > 200), timeout=10, desc='demo loaded')
-        c.ok(await page.evaluate('window.__attendance.records') > 200, '载入演示数据（覆盖一年记录）')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n > 450), timeout=10, desc='demo loaded')
+        await page.wait_for_function("(document.querySelector('#toast-root')?.innerText || '').includes('2025年1月—2026年12月')", timeout=5000)
+        demo_toast = (await page.inner_text('#toast-root')).strip()
+        c.ok('2025年1月—2026年12月' in demo_toast and '24 个月' in demo_toast, '演示数据载入提示显示月份范围与月数', demo_toast)
+        demo_data = await page.evaluate("""() => {
+          const r = window.__attendance.recordList || [];
+          const months = new Set(r.map((x) => x.date.slice(0, 7)));
+          return { n: r.length, min: r[0]?.date || '', max: r[r.length - 1]?.date || '', months: months.size,
+            all: [...months].every((m) => m >= '2025-01' && m <= '2026-12') };
+        }""")
+        c.ok(demo_data['n'] > 450 and demo_data['months'] == 24 and demo_data['all'] and demo_data['min'].startswith('2025-01') and demo_data['max'].startswith('2026-12'), '演示数据覆盖上一年与当年共 24 个月（超过 450 条）', demo_data)
         c.ok(await page.evaluate('window.__attendance.settings.periods.length') >= 1, '演示数据包含分时段工时标准')
 
         # 恢复出厂设置（载入演示数据后设置页回到默认标签，需要重新进入「数据」标签）
@@ -2006,7 +2021,7 @@ async def run(url, args, data_dir=None):
         await page.click('[data-data-act="demo"]')
         await page.wait_for_selector('.modal')
         await page.click('.modal [data-act="ok"]')
-        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n > 200), timeout=10, desc='demo reloaded')
+        await wait_until(lambda: Then(lambda: page.evaluate('window.__attendance.records'), lambda n: n > 450), timeout=10, desc='demo reloaded')
         await page.wait_for_timeout(600)
 
         await page.goto(f'{url}#/dashboard')
@@ -2270,7 +2285,7 @@ async def run(url, args, data_dir=None):
         await page.click('[data-recon-month="1"]')
         await page.wait_for_timeout(700)
         c.eq(await page.evaluate('location.hash'), '#/reconcile/2026-12', '月份切换回当月')
-        await page.goto(f'{url}#/reconcile/2025-12')
+        await page.goto(f'{url}#/reconcile/2024-12')
         await page.wait_for_timeout(700)
         c.eq(await page.locator('.recon-empty-card').count(), 1, '无记录月份显示空态')
         c.eq(await page.locator('[data-recon-empty]').count(), 3, '空态提供导入表格 / 补录 / 查看记录入口')

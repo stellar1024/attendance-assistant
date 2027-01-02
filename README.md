@@ -54,7 +54,7 @@
 - IndexedDB 本地存储；Service Worker 预缓存全部外壳与依赖，离线可用。
 - **本地快照**：自动保留最近 5 份完整数据快照（记录数明显变化、清空 / 覆盖前、约每 7 天），设置 → 数据可一键恢复 / 导出 / 删除；快照防误删误覆盖，**不防清理浏览器数据**——重要数据请另存文件夹备份或导出 JSON。
 - **备份到文件夹**（Chrome / Edge）：可选授权一个本地文件夹，导出与快照同步写入磁盘文件，清站点数据后仍可找回。
-- JSON 备份导出（含设置与记录）与恢复（合并 / 覆盖）、CSV / Excel 考勤表导入、CSV 导出（UTF-8 BOM，19 列，含判定文本）、清空记录、恢复出厂设置、一键载入演示数据、申请持久化存储。
+- JSON 备份导出（含设置与记录）与恢复（合并 / 覆盖）、CSV / Excel 考勤表导入、CSV 导出（UTF-8 BOM，19 列，含判定文本）、清空记录、恢复出厂设置、一键载入演示数据（覆盖上一年与当年共 24 个月，设置页卡片、确认框与完成提示都写明起止月份与月数，2027 年载入同样包含 2027 全年示例；演示示例日期按已记录结算）、申请持久化存储。
 - 无账号、无遥测、无第三方请求；OCR 语言包、ECharts 与 XLSX 解析（SheetJS）均随项目本地托管，XLSX 按需懒加载。
 
 **体验**
@@ -115,7 +115,7 @@ open launchers/macos/AttendanceAssistant.command       # 或双击
 | --- | --- | --- |
 | **发链接** | 最快上手，即开即用 | 把 <https://stellar1024.github.io/attendance-assistant/> 发给对方；「关于 → 安装到设备」可一键复制链接 |
 | **PWA 安装** | 当成日常应用，桌面图标 + 离线 | Chrome / Edge 点「一键安装」；iPhone 用 Safari「分享 → 添加到主屏幕」；安卓 Chrome「添加到主屏幕」 |
-| **桌面安装包** | 不想开浏览器、给同事发安装文件 | [GitHub Releases](https://github.com/stellar1024/attendance-assistant/releases) 下载 macOS `.dmg`（Intel + Apple Silicon 通用）或 Windows `.msi`（文件名带版本号，如 `AttendanceAssistant-1.21.4-macOS-universal.dmg`），双击即用、离线运行 |
+| **桌面安装包** | 不想开浏览器、给同事发安装文件 | [GitHub Releases](https://github.com/stellar1024/attendance-assistant/releases) 下载 macOS `.dmg`（Intel + Apple Silicon 通用）或 Windows `.msi`（文件名带版本号，如 `AttendanceAssistant-1.21.5-macOS-universal.dmg`），双击即用、离线运行 |
 
 桌面安装包用 [Pake](https://github.com/tw93/Pake)（Tauri）把本应用打包为独立程序，与网页版同一套代码、同一套本地数据逻辑：
 
@@ -240,7 +240,7 @@ attendance-assistant/
 │   ├── db.js                   # IndexedDB 封装、备份载荷与校验、快照存储、文件夹备份
 │   ├── defaults.js             # 默认设置、场景模板 SCENE_TEMPLATES、自定义 Logo / 链接、归一化
 │   ├── holidays-data.js        # 内置 2025–2027 节假日与调休（holiday-cn）
-│   ├── demo.js                 # 演示数据生成（覆盖一年、含分时段标准）
+│   ├── demo.js                 # 演示数据生成（上一年 + 当年共 24 个月、含分时段标准与范围文案）
 │   ├── i18n.js / icons.js / ui.js
 │   └── views/                  # dashboard / records / reconcile / analytics / tools / settings / about
 ├── vendor/                     # 本地化的 ECharts 5.6、Tesseract.js 6（含语言包）与 SheetJS (XLSX)

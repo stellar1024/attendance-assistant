@@ -23,7 +23,7 @@ import {
 } from './i18n.js';
 import { createEngine, todayStr, isoWeekday, addDays, timeToMinutes, minutesToTime } from './calc.js';
 import { escapeHtml, openModal, toast, downloadText, qsa, enableDragSort } from './ui.js';
-import { createDemoData } from './demo.js';
+import { createDemoData, demoRange, demoRangeVars } from './demo.js';
 import * as notify from './notify.js';
 import {
   loadRuntime, saveRuntime, defaultRuntime, tickRuntime, playChime, RUNTIME_KEY,
@@ -474,6 +474,7 @@ const ctx = {
     translateStatic();
     syncJobsSoon();
     renderView();
+    return demo.range;
   },
 
   /* ---------------------------- 本地快照（D） ---------------------------- */
@@ -1206,8 +1207,8 @@ function openOnboarding() {
     }
     if (action === 'demo') {
       ctrl.close();
-      await ctx.loadDemo();
-      toast(t('data.demoDone'), 'success');
+      const range = await ctx.loadDemo();
+      toast(t('data.demoDoneRange', demoRangeVars(range || demoRange(ctx.now()))), 'success');
       return;
     }
     if (action === 'begin') {

@@ -98,8 +98,9 @@ export function buildReconcileModel({ engine, settings, recordsByDate, month, to
 
   for (let d = 1; d <= dim; d += 1) {
     const date = `${month}-${pad2(d)}`;
-    if (date > today) break;
     const rec = recordsByDate.get(date) || null;
+    /* 未来日期：只有演示数据（完整年度示例）参与对账，真实记录仍不进入未来日期 */
+    if (date > today && rec?.source !== 'demo') continue;
     const c = engine.calcRecord(rec || { date, type: 'auto' }, today, nowMin);
     if (!c) continue;
     /* 无记录的日期只纳入已经过去的计划工作日：今天尚未打卡不当作异常，未来日期不参与对账 */

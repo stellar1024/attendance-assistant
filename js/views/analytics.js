@@ -45,8 +45,10 @@ export function renderAnalytics(ctx) {
   const summary = engine.summarizePeriod(range.start, range.end, ctx.records, today);
   const isCurrentPeriod = isMonth ? a.month === curMonth : a.year === now.getFullYear();
   const periodLabel = isMonth ? fmtDate(`${a.month}-01`, 'monthYear') : String(a.year);
+  /* 计入统计的日期：今天及以前，或演示数据的示例日期（完整年度示例可能落在未来月份） */
+  const isActiveDay = (d) => Boolean(d) && (d.date <= today || d.source === 'demo');
 
-  const hasData = summary.days.some((d) => d.tracked && d.date <= today);
+  const hasData = summary.days.some((d) => d.tracked && isActiveDay(d));
   const totalDays = summary.workdayStatusBase;
   const groups = Object.keys(STATUS_GROUP_META).filter((k) => (summary.statusCounts[k] || 0) > 0);
 
@@ -82,7 +84,7 @@ export function renderAnalytics(ctx) {
   }).join('');
 
   /* ------------------------------ 洞察 ------------------------------ */
-  const settledWithOut = summary.days.filter((d) => d.settled && d.date <= today && d.clockOut && timeToMinutes(d.clockOut) !== null);
+  const settledWithOut = summary.days.filter((d) => d.settled && isActiveDay(d) && d.clockOut && timeToMinutes(d.clockOut) !== null);
   let latestDay = null;
   for (const d of settledWithOut) {
     const m = timeToMinutes(d.clockOut);
@@ -239,15 +241,15 @@ export function renderAnalytics(ctx) {
         const dateStr = `${a.month}-${String(d).padStart(2, '0')}`;
         const day = summary.days[d - 1];
         categories.push(String(d));
-        countedData.push(day && day.tracked && day.date <= today && day.settled ? Number((day.counted / 60).toFixed(2)) : 0);
-        expectedData.push(day && day.tracked && day.date <= today ? Number((day.expected / 60).toFixed(2)) : null);
+        countedData.push(day && day.tracked && isActiveDay(day) && day.settled ? Number((day.counted / 60).toFixed(2)) : 0);
+        expectedData.push(day && day.tracked && isActiveDay(day) ? Number((day.expected / 60).toFixed(2)) : null);
       }
     } else {
       for (let m = 0; m < 12; m += 1) {
         categories.push(fmtDate(`${a.year}-${String(m + 1).padStart(2, '0')}-01`, 'monthShort'));
         const days = summary.days.filter((d) => Number(d.date.slice(5, 7)) === m + 1);
-        const settledDays = days.filter((d) => d.tracked && d.date <= today && d.settled);
-        const elapsedDays = days.filter((d) => d.tracked && d.date <= today);
+        const settledDays = days.filter((d) => d.tracked && isActiveDay(d) && d.settled);
+        const elapsedDays = days.filter((d) => d.tracked && isActiveDay(d));
         countedData.push(Number((settledDays.reduce((s, d) => s + d.counted, 0) / 60).toFixed(2)));
         expectedData.push(elapsedDays.length ? Number((elapsedDays.reduce((s, d) => s + d.expected, 0) / 60).toFixed(2)) : null);
       }
@@ -271,8 +273,8 @@ export function renderAnalytics(ctx) {
               if (!day) return '';
               const rows = [
                 ['dot-green', t('editor.counted'), day.tracked && day.settled ? fmtDuration(day.counted) : '—'],
-                ['dot-line', t('editor.expected'), day.tracked && day.date <= today ? fmtDuration(day.expected) : '—'],
-                ['dot-blue', t('analytics.seriesActual'), day.date <= today ? fmtDuration(day.worked) : '—'],
+                ['dot-line', t('editor.expected'), day.tracked && isActiveDay(day) ? fmtDuration(day.expected) : '—'],
+                ['dot-blue', t('analytics.seriesActual'), isActiveDay(day) ? fmtDuration(day.worked) : '—'],
                 ['dot-amber', t('editor.overtime'), fmtDuration(day.overtime)],
                 ['dot-violet', t('editor.balance'), day.settled ? fmtSigned(day.balance) : '—'],
               ];
