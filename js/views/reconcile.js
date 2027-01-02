@@ -14,6 +14,7 @@ import { escapeHtml, openModal, toast } from '../ui.js';
 import { clone } from '../defaults.js';
 import { openRecordEditor } from '../record-editor.js';
 import { openImportTableModal } from '../import-table.js';
+import { openOcrModal } from '../ocr-modal.js';
 import {
   buildReconcileModel, appendResolutionLog, recordSig, currentMonthOf, shiftMonthLabel, ISSUE_ORDER,
 } from '../reconcile.js';
@@ -723,7 +724,8 @@ export function renderReconcile(ctx) {
           <div class="recon-empty-title">${t('recon.emptyTitle')}</div>
           <div class="recon-empty-sub">${t('recon.emptySub')}</div>
           <div class="recon-empty-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-recon-empty="import">${icon('import', 14)} ${t('recon.emptyImport')}</button>
+            <button type="button" class="btn btn-primary btn-sm" data-recon-empty="ocr">${icon('scan', 14)} ${t('recon.emptyOcr')}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-recon-empty="import">${icon('import', 14)} ${t('recon.emptyImport')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-recon-empty="add">${icon('plus', 14)} ${t('recon.emptyAdd')}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-recon-empty="records">${icon('calendar', 14)} ${t('recon.emptyRecords')}</button>
           </div>
@@ -933,7 +935,9 @@ export function renderReconcile(ctx) {
     const emptyBtn = e.target.closest('[data-recon-empty]');
     if (emptyBtn) {
       const kind = emptyBtn.dataset.reconEmpty;
-      if (kind === 'import') {
+      if (kind === 'ocr') {
+        openOcrModal(ctx);
+      } else if (kind === 'import') {
         openImportTableModal(ctx);
       } else if (kind === 'add') {
         const date = month === curMonth ? today : `${month}-01`;
