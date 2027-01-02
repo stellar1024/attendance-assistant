@@ -49,6 +49,10 @@ import {
   detectInstallPlatform, getInstallState, onInstallStateChange, triggerInstall, captureInstallPrompt, isStandalone,
 } from '../js/install.js';
 import { buildBackupPayload, validateBackup } from '../js/db.js';
+import {
+  ISSUE_ORDER, recordSig, issueKey, currentMonthOf, shiftMonthLabel,
+  buildReconcileModel, reconcileDigest, appendResolutionLog, formatDigest,
+} from '../js/reconcile.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -649,6 +653,219 @@ test('区间汇总：出勤、加班、异常、请假与平均上下班时间',
   eq(s.avgOut, 1108); // (18:50 + 18:00 + 18:00 + 19:00) / 4
   eq(s.latestOut, timeToMinutes('19:00'));
   eq(s.longestDay, { date: '2026-12-25', worked: 540 });
+});
+
+/* -------------------------------------------------------------------------- */
+/*                              本月对账（Reconcile）                          */
+/* -------------------------------------------------------------------------- */
+section('本月对账');
+
+/** 2026-12 工作日 12-01~12-25 共 19 天（12-27 周日为 today，12-28 周一尚未到）；另加 12-26 周六加班记录 */
+function makeReconcileFixture() {
+  const { engine, settings } = makeEngine();
+  const records = [];
+  for (let d = 1; d <= 18; d += 1) {
+    const date = `2026-12-${String(d).padStart(2, '0')}`;
+    if (engine.calcRecord({ date, type: 'auto' }, '2026-12-27').meta.scheduled) {
+      records.push({ date, type: 'auto', clockIn: '09:00', clockOut: '18:00', source: 'ocr' });
+    }
+  }
+  records.push(
+    { date: '2026-12-21', type: 'auto', clockIn: '09:42', clockOut: '18:50', source: 'ocr' }, // 迟到 12 分钟
+    { date: '2026-12-22', type: 'leave', leaveType: 'sick', leaveMode: 'full', clockIn: '09:00', clockOut: '18:00', source: 'manual' }, // 全天请假 + 打卡冲突
+    { date: '2026-12-23', type: 'auto', clockOut: '18:00', source: 'table' }, // 只打下班：缺上班卡
+    { date: '2026-12-24', type: 'auto', clockIn: '09:00', clockOut: '17:30', source: 'ocr' }, // 早退 30 分钟
+    { date: '2026-12-25', type: 'auto', clockIn: '09:00', clockOut: '18:00', breakStart: '12:00', breakEnd: '13:30', source: 'manual' }, // 午休 90 分钟 → 工时不足 30 分钟
+    { date: '2026-12-26', type: 'auto', clockIn: '10:00', clockOut: '15:00', source: 'manual' }, // 周六打卡 → 休息日打卡
+  );
+  const map = new Map(records.map((r) => [r.date, r]));
+  return { engine, settings, records, map };
+}
+const REC_TODAY = '2026-12-27';
+const buildRec = (ctx, patch = {}) => buildReconcileModel({
+  engine: ctx.engine,
+  settings: patch.settings || ctx.settings,
+  recordsByDate: patch.map || ctx.map,
+  month: patch.month || '2026-12',
+  today: patch.today || REC_TODAY,
+  nowMin: 0,
+});
+const recAcks = (ctx, acks) => normalizeSettings({ ...ctx.settings, reconcile: { ...ctx.settings.reconcile, acks } });
+
+test('对账：逐日异常推导（缺卡 / 迟到 / 早退 / 工时不足 / 请假冲突 / 休息日打卡）', () => {
+  const ctx = makeReconcileFixture();
+  const m = buildRec(ctx);
+  eq(m.hasData, true);
+  eq(m.totalDays, 20);
+  eq(m.pending, 6);
+  eq(m.pendingDays, 6);
+  eq(m.reviewedDays, 14);
+  eq(m.progressPct, 70);
+  const byDate = new Map(m.days.map((d) => [d.date, d]));
+  // 12-21 迟到
+  eq(byDate.get('2026-12-21').issues.map((i) => [i.type, i.variant]), [['late', 'late']]);
+  eq(byDate.get('2026-12-21').issues[0].data.minutes, 12);
+  eq(byDate.get('2026-12-21').issues[0].data.deadline, timeToMinutes('09:30'));
+  eq(byDate.get('2026-12-21').issues[0].actions, ['ack', 'open']);
+  // 12-22 全天请假与打卡并存：不可确认，只能二选一，且不叠加迟到 / 早退 / 不足
+  eq(byDate.get('2026-12-22').issues.map((i) => [i.type, i.variant]), [['leaveClash', 'fullLeave']]);
+  eq(byDate.get('2026-12-22').issues[0].ackable, false);
+  eq(byDate.get('2026-12-22').issues[0].actions, ['leave', 'work']);
+  eq(byDate.get('2026-12-22').issues[0].data.leaveApplied, 480);
+  // 12-23 缺上班卡
+  eq(byDate.get('2026-12-23').issues.map((i) => [i.type, i.variant]), [['missing', 'missingIn']]);
+  eq(byDate.get('2026-12-23').issues[0].actions, ['fixIn', 'ack']);
+  eq(byDate.get('2026-12-23').issues[0].data.fixInTime, '09:00');
+  eq(byDate.get('2026-12-23').issues[0].data.deficit, 480);
+  // 12-24 早退
+  eq(byDate.get('2026-12-24').issues.map((i) => [i.type, i.variant]), [['early', 'early']]);
+  eq(byDate.get('2026-12-24').issues[0].data.minutes, 30);
+  eq(byDate.get('2026-12-24').issues[0].data.clockOut, '17:30');
+  // 12-25 工时不足（午休扣除导致 450 < 480）
+  eq(byDate.get('2026-12-25').issues.map((i) => [i.type, i.variant]), [['short', 'short']]);
+  eq(byDate.get('2026-12-25').issues[0].data.deficit, 30);
+  eq(byDate.get('2026-12-25').issues[0].data.counted, 450);
+  // 12-26 休息日打卡：按加班档位计算，提示确认
+  eq(byDate.get('2026-12-26').issues.map((i) => [i.type, i.variant]), [['restPunch', 'rest']]);
+  eq(byDate.get('2026-12-26').issues[0].data.worked, 240);
+  eq(byDate.get('2026-12-26').issues[0].data.overtimeCounted, 240);
+  eq(byDate.get('2026-12-26').issues[0].actions, ['ot', 'open']);
+  // 已核对 / 未核对
+  eq(byDate.get('2026-12-01').reviewed, true);
+  eq(byDate.get('2026-12-21').reviewed, false);
+  // 今天无记录不纳入、未来日期与周日无记录不纳入
+  ok(!byDate.has('2026-12-27'));
+  ok(!byDate.has('2026-12-28'));
+  // 来源统计按固定顺序展示
+  eq(m.sources, [{ key: 'ocr', count: 16 }, { key: 'table', count: 1 }, { key: 'manual', count: 3 }]);
+  eq(m.totals.expected, m.summary.expected);
+  eq(m.totals.overtime, m.summary.overtime);
+  ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(m.digest), `digest: ${m.digest}`);
+  // 异常排序：按日期，每天内按 ISSUE_ORDER 顺序
+  eq(m.issues.map((i) => i.id), [
+    '2026-12-21|late', '2026-12-22|leaveClash', '2026-12-23|missing', '2026-12-24|early', '2026-12-25|short', '2026-12-26|restPunch',
+  ]);
+  eq(ISSUE_ORDER, ['missing', 'leaveClash', 'late', 'early', 'short', 'restPunch']);
+});
+
+test('对账：核对确认按记录签名绑定，记录改动后旧确认自动失效', () => {
+  const ctx = makeReconcileFixture();
+  const base = buildRec(ctx);
+  const sig = recordSig(ctx.map.get('2026-12-21'));
+  eq(sig, 'auto|09:42|18:50|||');
+  const settings2 = recAcks(ctx, { [issueKey('2026-12-21', 'late')]: { action: 'ack', at: '2026-12-27T10:00:00.000Z', sig } });
+  const m2 = buildRec(ctx, { settings: settings2 });
+  eq(m2.pending, 5);
+  eq(m2.resolvedIssues.length, 1);
+  eq(m2.resolvedIssues[0].resolution, 'ack');
+  const day21 = m2.days.find((d) => d.date === '2026-12-21');
+  eq(day21.issues[0].resolved, true);
+  eq(day21.issues[0].ack.action, 'ack');
+  eq(day21.reviewed, true);
+  eq(m2.reviewedDays, 15);
+  ok(m2.digest !== base.digest, '确认后校验码应变化');
+  // 记录改动（09:42 → 09:50）：签名变化 → 旧确认失效，异常按新时间重算
+  const map2 = new Map(ctx.map);
+  map2.set('2026-12-21', { ...ctx.map.get('2026-12-21'), clockIn: '09:50' });
+  const m3 = buildRec(ctx, { settings: settings2, map: map2 });
+  const issue3 = m3.days.find((d) => d.date === '2026-12-21').issues[0];
+  eq(issue3.resolved, false);
+  eq(issue3.data.minutes, 20);
+  eq(m3.pending, 6);
+  // 签名不匹配的旧确认不生效
+  const stale = recAcks(ctx, { [issueKey('2026-12-21', 'late')]: { action: 'ack', sig: 'auto|09:40|18:50|||' } });
+  eq(buildRec(ctx, { settings: stale }).pending, 6);
+});
+
+test('对账：全天请假冲突不可确认，补记打卡后异常按引擎结果重算', () => {
+  const ctx = makeReconcileFixture();
+  const sigLeave = recordSig(ctx.map.get('2026-12-22'));
+  eq(sigLeave, 'leave|09:00|18:00|sick|full|');
+  const settings = recAcks(ctx, { [issueKey('2026-12-22', 'leaveClash')]: { action: 'ack', sig: sigLeave } });
+  const m = buildRec(ctx, { settings });
+  eq(m.issues.find((i) => i.type === 'leaveClash').resolved, false);
+  eq(m.pending, 6);
+  // 给 12-23 补记上班卡 09:00：缺卡消失，当天转为正常
+  const map2 = new Map(ctx.map);
+  map2.set('2026-12-23', { date: '2026-12-23', type: 'auto', clockIn: '09:00', clockOut: '18:00', source: 'table' });
+  const m2 = buildRec(ctx, { map: map2 });
+  eq(m2.days.find((d) => d.date === '2026-12-23').issues.length, 0);
+  eq(m2.days.find((d) => d.date === '2026-12-23').reviewed, true);
+  eq(m2.pending, 5);
+  // 给 12-24 补记到 18:00：早退消失
+  const map3 = new Map(ctx.map);
+  map3.set('2026-12-24', { ...ctx.map.get('2026-12-24'), clockOut: '18:00' });
+  const m3 = buildRec(ctx, { map: map3 });
+  eq(m3.days.find((d) => d.date === '2026-12-24').issues.length, 0);
+});
+
+test('对账：数据指纹稳定、对记录变化敏感，缺省设置与空月份安全', () => {
+  const ctx = makeReconcileFixture();
+  const m1 = buildRec(ctx);
+  const m2 = buildRec(ctx);
+  eq(m1.digest, m2.digest);
+  eq(reconcileDigest(m1), m1.digest);
+  // 任一记录变化 → 指纹变化
+  const map2 = new Map(ctx.map);
+  map2.set('2026-12-01', { ...ctx.map.get('2026-12-01'), clockOut: '18:05' });
+  ok(buildRec(ctx, { map: map2 }).digest !== m1.digest);
+  // 无数据月份：hasData 为 false，仍给出合法指纹
+  const empty = buildRec(ctx, { map: new Map(), month: '2026-11' });
+  eq(empty.hasData, false);
+  ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(empty.digest));
+  // 设置里没有 reconcile 字段也能构建
+  const bare = { ...ctx.settings, reconcile: undefined };
+  eq(buildRec(ctx, { settings: bare }).pending, 6);
+});
+
+test('对账：处理日志追加、设置兜底、月份工具与校验码格式化', () => {
+  const log1 = appendResolutionLog({}, '2026-12', {
+    date: '2026-12-21', type: 'late', action: 'ack', detail: '确认迟到 12 分钟', at: '2026-12-27T10:00:00.000Z',
+  });
+  eq(Object.keys(log1), ['2026-12']);
+  eq(log1['2026-12'], [{
+    date: '2026-12-21', type: 'late', action: 'ack', detail: '确认迟到 12 分钟', at: '2026-12-27T10:00:00.000Z',
+  }]);
+  // 追加不修改原对象；detail / at 可省略
+  const src = { log: { '2026-12': log1['2026-12'] } };
+  const log2 = appendResolutionLog(src, '2026-12', { date: '2026-12-23', type: 'missing', action: 'fixIn' });
+  eq(src.log['2026-12'].length, 1, '原对象不应被修改');
+  eq(log2['2026-12'].length, 2);
+  eq(log2['2026-12'][1].detail, '');
+  ok(!Number.isNaN(Date.parse(log2['2026-12'][1].at)));
+  // 只保留最近 400 条
+  const big = {
+    log: {
+      '2026-12': Array.from({ length: 400 }, (_, i) => ({
+        date: '2026-12-01', type: 'late', action: 'ack', detail: String(i), at: '2026-12-27T10:00:00.000Z',
+      })),
+    },
+  };
+  const log3 = appendResolutionLog(big, '2026-12', { date: '2026-12-02', type: 'short', action: 'ack', detail: 'last' });
+  eq(log3['2026-12'].length, 400);
+  eq(log3['2026-12'][0].detail, '1');
+  eq(log3['2026-12'][399].detail, 'last');
+  // 月份工具与校验码
+  eq(currentMonthOf(new Date(2026, 11, 31)), '2026-12');
+  eq(shiftMonthLabel('2026-01', -1), '2025-12');
+  eq(shiftMonthLabel('2026-12', 1), '2027-01');
+  eq(shiftMonthLabel('2026-12', 0), '2026-12');
+  eq(formatDigest('ab12-cd34'), 'AB12CD34');
+  // 默认设置含对账结构；非法值归一为空对象
+  const def = createDefaultSettings();
+  eq(def.reconcile, { acks: {}, reports: {}, log: {} });
+  const norm = normalizeSettings({ reconcile: { acks: [], reports: 'x', log: null } });
+  eq(norm.reconcile, { acks: {}, reports: {}, log: {} });
+  const keep = normalizeSettings({
+    reconcile: {
+      acks: { '2026-12-21|late': { action: 'ack' } },
+      reports: { '2026-12': { status: 'draft' } },
+      log: { '2026-12': [] },
+    },
+  });
+  eq(keep.reconcile.acks['2026-12-21|late'], { action: 'ack' });
+  eq(keep.reconcile.reports['2026-12'], { status: 'draft' });
+  eq(keep.reconcile.log['2026-12'], []);
 });
 
 test('发薪日：周末提前到最近工作日，且支持「不调整」', () => {
@@ -1342,7 +1559,7 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.20.2');
+  eq(APP_VERSION, '1.21.0');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',

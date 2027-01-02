@@ -162,3 +162,25 @@
   .report-table th { position: static; }
   .report-seal { right: -6mm; bottom: -4mm; width: 150px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* ------------------------------ 对账摘要 ------------------------------ */
+.report-recon-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.report-recon-item { padding: 9px 11px; border-radius: 11px; background: var(--card-2); border: 1px solid var(--line); min-width: 0; }
+.report-recon-k { font-size: 10.5px; color: var(--ink-3); line-height: 1.35; }
+.report-recon-v { margin-top: 3px; font-size: 12.5px; font-weight: 650; color: var(--ink); line-height: 1.4; overflow-wrap: anywhere; }
+.report-recon-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
+.report-recon-pill.verified { background: var(--green-soft); color: var(--green-ink); }
+.report-recon-pill.draft { background: var(--orange-soft); color: var(--orange-ink); }
+.report-recon-pill.none { background: var(--gray-soft); color: var(--gray-ink); }
+.report-recon-warn {
+  margin-top: 8px; padding: 6px 9px; border-radius: 8px; font-size: 11px; line-height: 1.5;
+  color: var(--orange-ink); background: var(--orange-soft);
+}
+.report-recon-log { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; line-height: 1.55; color: var(--ink-2); }
+.report-recon-log b { font-weight: 650; color: var(--ink); }
+.report-recon-log-empty { margin-top: 8px; font-size: 11px; color: var(--ink-3); }
+
+@media (max-width: 560px) {
+  .report-recon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .report-recon-item { padding: 8px 9px; }
+}

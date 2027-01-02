@@ -6,11 +6,12 @@
 import { icon } from './icons.js';
 import {
   t, fmtDate, fmtDateTime, fmtDuration, fmtSigned, weekdayShort, weekdayNarrow,
-  statusLabel, leaveTypeLabel, leaveModeLabel, holidayName,
+  statusLabel, leaveTypeLabel, leaveModeLabel, holidayName, sourceLabel,
 } from './i18n.js';
 import { monthRange, todayStr } from './calc.js';
 import { escapeHtml, toast, confirmDialog } from './ui.js';
 import { APP_VERSION } from './defaults.js';
+import { buildReconcileModel } from './reconcile.js';
 
 /* --------------------------- PDF 导出（本地依赖懒加载） --------------------------- */
 const scriptCache = new Map();
@@ -169,6 +170,7 @@ function parseFromParam(sub) {
   const q = String(sub || '').split('?')[1] || '';
   if (/(?:^|&)from=settings(?:&|$)/.test(q)) return 'settings';
   if (/(?:^|&)from=records(?:&|$)/.test(q)) return 'records';
+  if (/(?:^|&)from=reconcile(?:&|$)/.test(q)) return 'reconcile';
   return 'dashboard';
 }
 
@@ -258,6 +260,67 @@ export function renderReport(ctx) {
       <div class="report-sum-v">${escapeHtml(v)}</div>
     </div>`).join('');
 
+  /* ------------------------------ 对账摘要 ------------------------------ */
+  const reconModel = buildReconcileModel({
+    engine, settings, recordsByDate: ctx.recordsByDate, month: month.label, today,
+    nowMin: now.getHours() * 60 + now.getMinutes(),
+  });
+  const reconMeta = settings.reconcile?.reports?.[month.label] || null;
+  const reconLog = Array.isArray(settings.reconcile?.log?.[month.label]) ? settings.reconcile.log[month.label] : [];
+  const reconStale = Boolean(reconMeta && reconMeta.digest && reconMeta.digest !== reconModel.digest);
+  const reconStatus = reconMeta
+    ? (reconMeta.status === 'reviewed'
+      ? { cls: 'verified', text: t('report.reconVerified') }
+      : { cls: 'draft', text: t('report.reconDraft') })
+    : { cls: 'none', text: t('report.reconNotGenerated') };
+  const reconSourceMap = Object.fromEntries(reconModel.sources.map((x) => [x.key, x.count]));
+  const reconSourceParts = ['ocr', 'table', 'manual'].map((k) => `${sourceLabel(k)} ${reconSourceMap[k] || 0}`);
+  if (reconSourceMap.demo) reconSourceParts.push(`${sourceLabel('demo')} ${reconSourceMap.demo}`);
+  const reconSourceText = reconSourceParts.join(' · ');
+  const reconLogLabel = (entry) => {
+    if (entry.action === 'ot') return t('recon.res.restPunch');
+    if (entry.action === 'ack') return t(`recon.res.${entry.type}`);
+    return t(`recon.res.${entry.action}`);
+  };
+  const reconLogHtml = reconLog.length
+    ? `<div class="report-recon-log">${reconLog.slice(-10).reverse().map((entry) => `
+        <div><b>${escapeHtml(fmtDate(entry.date, 'monthDay'))}</b> · ${escapeHtml(t(`recon.type.${entry.type}`))} · ${escapeHtml(reconLogLabel(entry))}</div>`).join('')}</div>`
+    : `<div class="report-recon-log-empty">${escapeHtml(t('report.reconLogEmpty'))}</div>`;
+  const reconSectionHtml = `
+        <section class="report-section report-recon-section">
+          <h2 class="report-h2">${t('report.reconcile')}</h2>
+          <div class="report-recon-grid">
+            <div class="report-recon-item">
+              <div class="report-recon-k">${t('report.reconStatus')}</div>
+              <div class="report-recon-v"><span class="report-recon-pill ${reconStatus.cls}">${escapeHtml(reconStatus.text)}</span></div>
+            </div>
+            <div class="report-recon-item">
+              <div class="report-recon-k">${t('report.reconGenerated')}</div>
+              <div class="report-recon-v">${escapeHtml(reconMeta ? fmtDateTime(reconMeta.generatedAt) : '—')}</div>
+            </div>
+            <div class="report-recon-item">
+              <div class="report-recon-k">${t('report.reconChecksum')}</div>
+              <div class="report-recon-v recon-mono">${escapeHtml(reconModel.digest)}</div>
+            </div>
+            <div class="report-recon-item">
+              <div class="report-recon-k">${t('report.reconResolved')}</div>
+              <div class="report-recon-v">${reconLog.length}</div>
+            </div>
+            <div class="report-recon-item">
+              <div class="report-recon-k">${t('report.reconPending')}</div>
+              <div class="report-recon-v">${reconModel.pending}</div>
+            </div>
+            <div class="report-recon-item">
+              <div class="report-recon-k">${t('report.reconSources')}</div>
+              <div class="report-recon-v">${escapeHtml(reconSourceText)}</div>
+            </div>
+          </div>
+          ${reconStale ? `<div class="report-recon-warn">${escapeHtml(t('report.reconStaleNote'))}</div>` : ''}
+          ${!reconMeta ? `<p class="report-note-line">${icon('info', 13)} ${escapeHtml(t('report.reconLiveNote'))}</p>` : ''}
+          <h2 class="report-h2" style="margin-top:12px">${t('report.reconLog')}</h2>
+          ${reconLogHtml}
+        </section>`;
+
   /* ------------------------------ 逐日明细 ------------------------------ */
   const rowsHtml = summary.days.map((c) => {
     const rec = ctx.recordsByDate.get(c.date) || null;
@@ -303,7 +366,7 @@ export function renderReport(ctx) {
   view.innerHTML = `
     <div class="view view-report">
       <div class="report-toolbar">
-        <button type="button" class="btn btn-ghost btn-sm" data-report-back>${icon('chevronLeft', 15)} ${from === 'settings' ? t('report.backSettings') : from === 'records' ? t('report.backRecords') : t('report.back')}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-report-back>${icon('chevronLeft', 15)} ${from === 'settings' ? t('report.backSettings') : from === 'records' ? t('report.backRecords') : from === 'reconcile' ? t('report.backReconcile') : t('report.back')}</button>
         <div class="report-month-nav">
           <button type="button" class="icon-btn" data-report-month="${prev}" aria-label="${t('cal.prev')}">${icon('chevronLeft', 17)}</button>
           <span class="report-month-label">${escapeHtml(monthTitle)}</span>
@@ -338,6 +401,8 @@ export function renderReport(ctx) {
           <p class="report-note-line">${icon('info', 13)} ${escapeHtml(t('dash.settledNote', { n: summary.settledWorkdays }))}</p>
         </section>
 
+        ${reconSectionHtml}
+
         <section class="report-section">
           <h2 class="report-h2">${t('report.detail')}</h2>
           <div class="report-table-wrap">
@@ -364,6 +429,7 @@ export function renderReport(ctx) {
     if (target.hasAttribute('data-report-back')) {
       if (from === 'settings') ctx.navigate('#/settings/data');
       else if (from === 'records') ctx.navigate('#/records');
+      else if (from === 'reconcile') ctx.navigate(`#/reconcile/${month.label}`);
       else ctx.navigate('#/dashboard');
       return;
     }
@@ -397,7 +463,10 @@ export function renderReport(ctx) {
       return;
     }
     const m = target.dataset.reportMonth;
-    if (m) ctx.navigate(`#/report/${m}${from === 'settings' ? '?from=settings' : from === 'records' ? '?from=records' : ''}`);
+    if (m) {
+      const suffix = from === 'settings' ? '?from=settings' : from === 'records' ? '?from=records' : from === 'reconcile' ? '?from=reconcile' : '';
+      ctx.navigate(`#/report/${m}${suffix}`);
+    }
   };
 
   return () => { view.onclick = null; };

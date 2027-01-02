@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.20.2';
+export const APP_VERSION = '1.21.0';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -361,6 +361,8 @@ export function createDefaultSettings() {
     lastSnapshotAt: null,
     snapshotAuto: true,
     folderBackupDir: null,
+    /* 本月对账：已确认异常（按日期+类型）、月度工时单生成记录（按月份）、处理日志（按月份） */
+    reconcile: { acks: {}, reports: {}, log: {} },
     onboarded: false,
     createdAt: new Date().toISOString(),
   };
@@ -440,6 +442,14 @@ export function normalizeSettings(input = {}) {
   merged.sceneTemplate = SCENE_TEMPLATE_IDS.includes(merged.sceneTemplate) ? merged.sceneTemplate : null;
   if (typeof merged.lastSnapshotAt !== 'string' || !merged.lastSnapshotAt) merged.lastSnapshotAt = null;
   merged.snapshotAuto = merged.snapshotAuto !== false;
+  /* 对账状态：只接受纯对象，避免旧备份或脏数据把对账页拖垮 */
+  const srcRecon = s.reconcile && typeof s.reconcile === 'object' ? s.reconcile : {};
+  const objOr = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  merged.reconcile = {
+    acks: objOr(srcRecon.acks),
+    reports: objOr(srcRecon.reports),
+    log: objOr(srcRecon.log),
+  };
   return merged;
 }
 

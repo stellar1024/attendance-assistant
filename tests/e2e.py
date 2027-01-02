@@ -337,8 +337,8 @@ async def run(url, args, data_dir=None):
         # 「关于」抽取为侧栏导航入口（设置下方），左下角不再保留弹窗入口
         c.eq(await page.locator('#sidebar-about').count(), 0, '左下角已移除旧「关于」弹窗入口')
         nav_hrefs = await page.evaluate("[...document.querySelectorAll('.nav-item')].map(a => a.getAttribute('href'))")
-        c.eq(len(nav_hrefs), 6, '侧栏共 6 个页签（首页/考勤/统计/工具/设置/关于）')
-        c.ok(nav_hrefs == ['#/dashboard', '#/records', '#/analytics', '#/tools', '#/settings', '#/about'], '侧栏页签顺序正确', nav_hrefs)
+        c.eq(len(nav_hrefs), 7, '侧栏共 7 个页签（首页/考勤/对账/统计/工具/设置/关于）')
+        c.ok(nav_hrefs == ['#/dashboard', '#/records', '#/reconcile', '#/analytics', '#/tools', '#/settings', '#/about'], '侧栏页签顺序正确', nav_hrefs)
         await page.click('.nav-item[href="#/about"]')
         await page.wait_for_selector('.view-about')
         c.ok(await page.evaluate("location.hash") == '#/about', '关于页路由 #/about')
@@ -380,7 +380,7 @@ async def run(url, args, data_dir=None):
         full_count = await page.locator('.changelog-full .changelog-item').count()
         c.ok(full_count >= 21, '独立版本记录页展示全部版本', full_count)
         c.eq(await page.locator('.changelog-full .changelog-node').count(), full_count, '完整版本记录页每个版本都带时间轴节点')
-        c.ok('v1.20.2' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.20.2')
+        c.ok('v1.21.0' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.0')
         await shot(page, '33-changelog.png')
         await page.click('.changelog-toolbar a[href="#/about"]')
         await page.wait_for_selector('.view-about:not(.view-changelog)')
@@ -2043,6 +2043,135 @@ async def run(url, args, data_dir=None):
         await page.click('[data-report-back]')
         await page.wait_for_selector('.view-settings')
         c.eq(await page.evaluate('location.hash'), '#/settings/data', '工时单返回设置页（数据与备份）')
+
+        # ------------------------------------------------------------------
+        print('\n[8b2] 本月对账')
+        await page.goto(f'{url}#/reconcile')
+        await page.wait_for_selector('.view-reconcile')
+        await page.wait_for_timeout(700)
+        c.eq(await page.evaluate('location.hash'), '#/reconcile/2026-12', '对账默认进入当月并规范化为 #/reconcile/YYYY-MM')
+        recon = await page.evaluate("""() => ({
+          title: document.querySelector('#page-title').textContent.trim(),
+          lead: document.querySelector('.page-lead .page-sub').textContent.trim(),
+          kpis: [...document.querySelectorAll('.recon-kpi-value')].map((e) => e.textContent.trim()),
+          issues: [...document.querySelectorAll('.recon-issue')].map((e) => e.dataset.issueCard),
+          days: document.querySelectorAll('.recon-day-row').length,
+          reviewed: document.querySelector('.recon-progress-main').textContent.trim(),
+          pill: document.querySelector('.recon-pill').textContent.trim(),
+          pillReady: document.querySelector('.recon-pill').classList.contains('ready'),
+          sources: [...document.querySelectorAll('.recon-source-row')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()),
+          actions: [...document.querySelectorAll('.recon-issue')].map((e) => e.querySelector('[data-recon-act]')?.dataset.reconAct || ''),
+        })""")
+        c.eq(recon['title'], '对账', '对账页标题为「对账」')
+        c.eq(recon['issues'], ['2026-12-01|late', '2026-12-09|late', '2026-12-17|late', '2026-12-23|short'], '演示数据当月推导 4 项待处理异常（3 迟到 + 1 工时不足）')
+        c.eq(recon['days'], 23, '逐日明细覆盖当月 23 个有记录的日期')
+        c.eq(recon['kpis'][3], '4 项', '待处理异常 KPI 为 4 项')
+        c.ok('19 / 23' in recon['reviewed'] and '19 / 23' in recon['lead'], '核对进度显示 19 / 23 天', recon['lead'])
+        c.ok(not recon['pillReady'] and '未就绪' in recon['pill'], '仍有待处理异常时工时单状态为「未就绪」', recon['pill'])
+        c.ok(recon['actions'] == ['ack', 'ack', 'ack', 'ack'], '迟到 / 工时不足异常的主操作为确认', recon['actions'])
+        c.ok(any('演示数据' in x and '23' in x for x in recon['sources']), '来源统计包含演示数据 23 条', recon['sources'])
+        await shot(page, '31-reconcile.png', full_page=True)
+
+        # 展开异常推导：原始打卡 / 规则推导 / 来源 / 处理后结果
+        await page.locator('.recon-issue [data-recon-expand]').first.click()
+        await page.wait_for_selector('.recon-issue-detail')
+        detail = (await page.inner_text('.recon-issue-detail')).replace('\n', ' | ')
+        c.ok('09:40' in detail and '18:12' in detail and '规则' in detail and '来源' in detail and '处理后' in detail, '展开异常项显示原始打卡、规则推导、来源与处理后结果', detail[:90])
+        await page.locator('.recon-issue [data-recon-expand]').first.click()
+        await page.wait_for_timeout(250)
+
+        # 逐日明细：点击某天展开计算过程与来源
+        await page.click('[data-recon-day="2026-12-23"]')
+        await page.wait_for_selector('.recon-day-detail')
+        day_detail = (await page.inner_text('.recon-day-detail')).replace('\n', ' | ')
+        c.ok('7 小时 57 分钟' in day_detail and '8 小时' in day_detail and '来源' in day_detail, '逐日明细展开显示计入、规则计算与来源', day_detail[:90])
+        await page.click('[data-recon-day="2026-12-23"]')
+        await page.wait_for_timeout(250)
+
+        # 筛选：仅异常 / 未核对 / 全部
+        await page.click('[data-recon-tab="issue"]')
+        await page.wait_for_timeout(250)
+        c.eq(await page.locator('.recon-day-row').count(), 4, '「仅异常」筛选只保留 4 个异常日')
+        await page.click('[data-recon-tab="unreviewed"]')
+        await page.wait_for_timeout(250)
+        c.eq(await page.locator('.recon-day-row').count(), 4, '「未核对」筛选只保留 4 个未核对日')
+        await page.click('[data-recon-tab="all"]')
+        await page.wait_for_timeout(250)
+        c.eq(await page.locator('.recon-day-row').count(), 23, '切回「全部」显示 23 天')
+
+        # 逐条确认异常 → 全部清零
+        for _ in range(4):
+            await page.locator('.recon-issue [data-recon-act="ack"]').first.click()
+            await page.wait_for_timeout(450)
+        await wait_until(lambda: Then(lambda: page.locator('.recon-issue').count(), lambda n: n == 0), desc='reconcile issues cleared')
+        cleared = await page.evaluate("""() => ({
+          empty: document.querySelectorAll('.recon-issues-card .recon-empty-block').length,
+          resolved: document.querySelectorAll('.recon-resolved-item').length,
+          kpi: document.querySelectorAll('.recon-kpi-value')[3].textContent.trim(),
+          pill: document.querySelector('.recon-pill').textContent.trim(),
+          ready: document.querySelector('.recon-pill').classList.contains('ready'),
+          reviewed: document.querySelector('.recon-progress-main').textContent.trim(),
+        })""")
+        c.eq(cleared['empty'], 1, '异常清零后异常卡片显示「已核对」空态')
+        c.eq(cleared['resolved'], 4, '已处理记录列出 4 条确认动作')
+        c.eq(cleared['kpi'], '0 项', '待处理异常 KPI 归零')
+        c.ok(cleared['ready'] and '已就绪' in cleared['pill'], '异常清零后工时单状态变为「已就绪」', cleared['pill'])
+        c.ok('23 / 23' in cleared['reviewed'], '核对进度达到 23 / 23', cleared['reviewed'])
+
+        # 生成月度工时单：弹窗 → 跳转月报 → 对账摘要（已核对 + 校验码 + 处理记录）
+        await page.click('[data-recon-generate]')
+        await page.wait_for_selector('.modal [data-recon-modal-ok]')
+        modal_txt = (await page.inner_text('.modal')).replace('\n', ' | ')
+        c.ok('工时单' in modal_txt and '23 / 23' in modal_txt, '生成弹窗展示核对进度与月度汇总', modal_txt[:90])
+        await page.click('.modal [data-recon-modal-ok]')
+        await page.wait_for_selector('.view-report')
+        await page.wait_for_timeout(600)
+        c.eq(await page.evaluate('location.hash'), '#/report/2026-12?from=reconcile', '生成后跳转月度工时单并携带来源')
+        rep_recon = await page.evaluate("""() => ({
+          pill: document.querySelector('.report-recon-pill')?.textContent.trim() || '',
+          verified: !!document.querySelector('.report-recon-pill.verified'),
+          digest: document.querySelector('.report-recon-section .recon-mono')?.textContent.trim() || '',
+          logItems: document.querySelectorAll('.report-recon-log > div').length,
+          values: [...document.querySelectorAll('.report-recon-item .report-recon-v')].map((e) => e.textContent.trim()),
+          back: document.querySelector('[data-report-back]')?.textContent.trim() || '',
+        })""")
+        c.ok(rep_recon['verified'] and '已核对' in rep_recon['pill'], '工时单对账摘要显示已核对状态', rep_recon['pill'])
+        c.ok(re.match(r'^[A-Z2-9]{4}-[A-Z2-9]{4}$', rep_recon['digest']) is not None, '工时单对账摘要展示 8 位数据校验码', rep_recon['digest'])
+        c.eq(rep_recon['logItems'], 4, '工时单对账摘要列出 4 条异常处理记录')
+        c.ok(rep_recon['values'][3] == '4' and rep_recon['values'][4] == '0', '对账摘要已处理 4 / 待处理 0', rep_recon['values'])
+        c.ok('对账' in rep_recon['back'], '从对账进入工时单时返回按钮指向「对账」', rep_recon['back'])
+        await shot(page, '31b-report-reconcile.png', full_page=True)
+
+        # 返回对账页
+        await page.click('[data-report-back]')
+        await page.wait_for_selector('.view-reconcile')
+        c.eq(await page.evaluate('location.hash'), '#/reconcile/2026-12', '工时单返回按钮回到本月对账')
+        c.eq(await page.locator('.recon-issue').count(), 0, '返回后对账状态保持已确认')
+
+        # 月份切换：上月有数据，空月份显示空态，非法月份回退到上次有效月份
+        await page.click('[data-recon-month="-1"]')
+        await page.wait_for_timeout(700)
+        c.eq(await page.evaluate('location.hash'), '#/reconcile/2026-11', '对账月份切换到上月')
+        c.ok(await page.locator('.recon-day-row').count() >= 20, '上月对账展示逐日明细', await page.locator('.recon-day-row').count())
+        await page.click('[data-recon-month="1"]')
+        await page.wait_for_timeout(700)
+        c.eq(await page.evaluate('location.hash'), '#/reconcile/2026-12', '月份切换回当月')
+        await page.goto(f'{url}#/reconcile/2025-12')
+        await page.wait_for_timeout(700)
+        c.eq(await page.locator('.recon-empty-card').count(), 1, '无记录月份显示空态')
+        c.eq(await page.locator('[data-recon-empty]').count(), 3, '空态提供导入表格 / 补录 / 查看记录入口')
+        await page.goto(f'{url}#/reconcile/2026-12')
+        await page.wait_for_timeout(700)
+        c.eq(await page.locator('.recon-day-row').count(), 23, '回到当月仍展示 23 天明细')
+        await page.goto(f'{url}#/reconcile/2026-13')
+        await page.wait_for_timeout(600)
+        c.eq(await page.evaluate('location.hash'), '#/reconcile/2026-12', '非法月份参数回退到有效月份')
+
+        # 侧栏导航入口进入对账
+        await page.click('a[data-nav-link="reconcile"]')
+        await page.wait_for_selector('.view-reconcile')
+        c.ok(await page.locator('.nav-item.active[href="#/reconcile"]').count() == 1, '侧栏「对账」入口可进入并高亮')
+
         # 报表段在浅色下截图后切回深色：后续记录表格 / 统计截图沿用 -dark 命名，
         # 末尾再切回浅色（light again）供离线段使用
         await page.click('#theme-btn')
@@ -2098,7 +2227,28 @@ async def run(url, args, data_dir=None):
         await shot(page, '24-english-dashboard.png', full_page=True)
         badges_en = await page.evaluate("""() => [...document.querySelectorAll('.view-dashboard .cal-badge')].map(b => ({ t: b.textContent.trim(), over: b.scrollWidth > b.clientWidth + 1 }))""")
         c.ok(all(not b['over'] for b in badges_en), '英文日历徽章不截断（短名 / 圆点）', str(badges_en[:4]))
+        # 英文界面对账页：标题、状态与处理日志均为英文，不出现中文或全角字符
+        await page.goto(f'{url}#/reconcile/2026-12')
+        await page.wait_for_selector('.view-reconcile')
+        await page.wait_for_timeout(700)
+        c.eq((await page.inner_text('#page-title')).strip(), 'Reconcile', '英文界面顶栏标题为 Reconcile')
+        en_recon = await page.evaluate("""() => {
+          const txt = document.querySelector('.view-reconcile').innerText;
+          return {
+            cjk: (txt.match(/[\u3000-\u9fff\uff00-\uffef]/g) || []).slice(0, 5),
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            pill: document.querySelector('.recon-pill')?.textContent.trim() || '',
+            resolved: document.querySelectorAll('.recon-resolved-item').length,
+          };
+        }""")
+        c.eq(en_recon['cjk'], [], '英文界面对账页不出现中文或全角字符', str(en_recon['cjk']))
+        c.ok(en_recon['overflow'] <= 1, '英文界面对账页无横向溢出', f"overflow={en_recon['overflow']}")
+        c.eq(en_recon['pill'], 'Ready', '英文界面对账页工时单状态为 Ready', en_recon['pill'])
+        c.eq(en_recon['resolved'], 4, '英文界面对账页保留 4 条处理记录')
+        await shot(page, '31c-reconcile-en.png', full_page=True)
         await page.click('#locale-btn')
+        await page.goto(f'{url}#/dashboard')
+        await page.wait_for_selector('.view-dashboard')
         await wait_until(lambda: Then(lambda: page.evaluate('document.documentElement.lang'), lambda v: v == 'zh-CN'), desc='zh dashboard')
         await page.click('#theme-btn')
         await wait_until(lambda: Then(lambda: page.evaluate("document.documentElement.dataset.theme"), lambda v: v == 'light'), desc='light again')
@@ -2245,6 +2395,28 @@ async def run(url, args, data_dir=None):
         overflow = await mpage.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
         c.ok(overflow <= 1, '移动端效率工具无横向溢出', f'overflow={overflow}')
         await shot(mpage, '23-mobile-tools.png', full_page=True)
+
+        # 移动端对账页：无横向溢出，异常展开后仍不溢出
+        await mpage.goto(f'{url}#/reconcile/2026-12')
+        await mpage.wait_for_selector('.view-reconcile')
+        await mpage.wait_for_timeout(700)
+        overflow = await mpage.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+        c.ok(overflow <= 1, '移动端对账页无横向溢出', f'overflow={overflow}')
+        mob_recon = await mpage.evaluate("""() => ({
+          issues: document.querySelectorAll('.recon-issue').length,
+          days: document.querySelectorAll('.recon-day-row').length,
+          kpi: document.querySelectorAll('.recon-kpi-value')[3].textContent.trim(),
+        })""")
+        c.eq(mob_recon['issues'], 4, '移动端对账页展示 4 项待处理异常', mob_recon)
+        c.eq(mob_recon['days'], 23, '移动端逐日明细展示 23 天', mob_recon)
+        await shot(mpage, '25c-mobile-reconcile.png', full_page=True)
+        await mpage.locator('.recon-issue [data-recon-expand]').first.click()
+        await mpage.wait_for_timeout(400)
+        overflow = await mpage.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+        c.ok(overflow <= 1, '移动端展开异常推导后无横向溢出', f'overflow={overflow}')
+        await shot(mpage, '25d-mobile-reconcile-detail.png', full_page=True)
+        await mpage.locator('.recon-issue [data-recon-expand]').first.click()
+        await mpage.wait_for_timeout(250)
 
         await mpage.goto(f'{url}#/settings')
         await mpage.wait_for_selector('.view-settings')

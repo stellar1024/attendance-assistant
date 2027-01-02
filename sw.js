@@ -3,7 +3,7 @@
  * 策略：同源静态资源缓存优先并后台更新；导航请求回退到缓存的 index.html；
  * 绝不拦截本地提醒服务的 /api/* 接口。
  */
-const VERSION = '1.20.2';
+const VERSION = '1.21.0';
 const CACHE = `attendance-assistant-v${VERSION}`;
 
 const PRECACHE = [
@@ -26,6 +26,7 @@ const PRECACHE = [
   './js/import-parse.js',
   './js/import-table.js',
   './js/report.js',
+  './js/reconcile.js',
   './js/notify.js',
   './js/ocr.js',
   './js/ocr-modal.js',
@@ -41,6 +42,7 @@ const PRECACHE = [
   './js/views/tools.js',
   './js/views/settings.js',
   './js/views/about.js',
+  './js/views/reconcile.js',
   './vendor/echarts.min.js',
   './vendor/xlsx.full.min.js',
   './vendor/html2canvas.min.js',

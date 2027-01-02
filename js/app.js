@@ -40,11 +40,12 @@ import { renderAnalytics } from './views/analytics.js';
 import { renderTools } from './views/tools.js';
 import { renderSettings } from './views/settings.js';
 import { renderAbout } from './views/about.js';
+import { renderReconcile } from './views/reconcile.js';
 import { renderReport } from './report.js';
 import { initParticles } from './particles.js';
 import { captureInstallPrompt } from './install.js';
 
-const ROUTES = ['dashboard', 'records', 'analytics', 'tools', 'settings', 'about', 'report'];
+const ROUTES = ['dashboard', 'reconcile', 'records', 'analytics', 'tools', 'settings', 'about', 'report'];
 const SETTINGS_TABS = ['rules', 'appearance', 'links', 'data', 'notify'];
 const DEFAULT_WORK = (() => {
   const d = createDefaultSettings();
@@ -571,6 +572,7 @@ function resetUiForData() {
   state.ui = {
     records: { view: 'calendar', month, filter: 'all', page: 1, pageSize: state.settings?.recordsPageSize || 10 },
     analytics: { mode: 'month', month, year: Number(today.slice(0, 4)) },
+    reconcile: { month, tab: 'all', expanded: new Set(), expandedDay: null },
     dashMonth: month,
   };
   if (keepSettingsTab) state.ui.settings = keepSettingsTab;
@@ -583,6 +585,7 @@ function resetUiForData() {
 
 const VIEW_RENDERERS = {
   dashboard: renderDashboard,
+  reconcile: renderReconcile,
   records: renderRecords,
   analytics: renderAnalytics,
   tools: renderTools,
@@ -615,6 +618,19 @@ function renderView({ keepScroll = false } = {}) {
     state.ui.settings.tab = tab;
     route.sub = tab;
     const canonical = `#/settings/${tab}`;
+    if (location.hash !== canonical) {
+      try { history.replaceState(null, '', canonical); } catch { /* ignore */ }
+    }
+  } else if (route.name === 'reconcile') {
+    /* 对账月份走子路由：深链接 / 刷新保持当前月份，地址栏与界面一致 */
+    const now = new Date();
+    const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    if (!state.ui.reconcile) state.ui.reconcile = { month: curMonth, tab: 'all', expanded: new Set(), expandedDay: null };
+    const requested = route.sub.split('?')[0];
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : (state.ui.reconcile.month || curMonth);
+    state.ui.reconcile.month = month;
+    route.sub = month;
+    const canonical = `#/reconcile/${month}`;
     if (location.hash !== canonical) {
       try { history.replaceState(null, '', canonical); } catch { /* ignore */ }
     }
