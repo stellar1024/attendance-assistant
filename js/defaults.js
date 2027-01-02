@@ -2,7 +2,7 @@ import { BUILTIN_HOLIDAYS } from './holidays-data.js';
 import { todayStr } from './calc.js';
 import { LOGO_PRESET_IDS } from './icons.js';
 
-export const APP_VERSION = '1.21.3';
+export const APP_VERSION = '1.21.4';
 export const DB_NAME = 'attendance-assistant';
 export const DB_VERSION = 2;
 export const DEFAULT_SERVICE_PORT = 47821;
@@ -320,6 +320,8 @@ export function createDefaultSettings() {
     decimalPrecision: 3,
     accentScheme: DEFAULT_ACCENT,
     sidebarStyle: DEFAULT_SIDEBAR_STYLE,
+    /* 侧栏折叠为图标栏（仅桌面端生效，移动端仍为抽屉） */
+    sidebarCollapsed: false,
     logo: null,
     logoPreset: 'classic',
     recordsPageSize: 10,
@@ -431,6 +433,7 @@ export function normalizeSettings(input = {}) {
   merged.decimalPrecision = [1, 2, 3].includes(Number(merged.decimalPrecision)) ? Number(merged.decimalPrecision) : 3;
   if (!ACCENT_IDS.includes(merged.accentScheme)) merged.accentScheme = DEFAULT_ACCENT;
   if (!SIDEBAR_STYLE_IDS.includes(merged.sidebarStyle)) merged.sidebarStyle = DEFAULT_SIDEBAR_STYLE;
+  merged.sidebarCollapsed = Boolean(merged.sidebarCollapsed);
   if (typeof merged.logo !== 'string' || !merged.logo.trim()) merged.logo = null;
   if (!LOGO_PRESET_IDS.includes(merged.logoPreset)) merged.logoPreset = 'classic';
   const pageSize = Number(merged.recordsPageSize);

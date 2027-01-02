@@ -102,10 +102,32 @@ function applyTheme() {
   /* 主体色 / 侧栏风格：由设置驱动的两组外观变量 */
   document.documentElement.dataset.accent = state.settings?.accentScheme || 'jade';
   document.documentElement.dataset.sidebarStyle = state.settings?.sidebarStyle || 'classic';
+  document.documentElement.dataset.sidebarCollapsed = state.settings?.sidebarCollapsed ? 'true' : 'false';
   const meta = document.getElementById('meta-theme-color');
   if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0d0e10' : '#f4f5f7');
   const ti = document.getElementById('theme-ic');
   if (ti) ti.innerHTML = icon(resolved === 'dark' ? 'moon' : 'sun', 18);
+  syncSidebarToggle();
+}
+
+/** 侧栏折叠按钮状态与折叠态导航项悬停提示（随设置与界面语言同步） */
+function syncSidebarToggle() {
+  const collapsed = Boolean(state.settings?.sidebarCollapsed);
+  const btn = els.sidebarToggle;
+  if (btn) {
+    const label = t(collapsed ? 'top.expandSidebar' : 'top.collapseSidebar');
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+    btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  }
+  qsa('[data-nav-link]').forEach((a) => {
+    if (collapsed) {
+      const label = a.querySelector('.nav-label')?.textContent?.trim() || '';
+      if (label) a.setAttribute('title', label);
+    } else {
+      a.removeAttribute('title');
+    }
+  });
 }
 
 function applyFavicon() {
@@ -229,6 +251,7 @@ function applyShell() {
   });
   const title = t(`nav.${navName}`);
   if (els.pageTitle) els.pageTitle.textContent = title;
+  syncSidebarToggle();
   notify.syncDesktopTitle(navName === 'dashboard' ? `${t('app.name')} · ${t('app.tagline')}` : `${title} · ${t('app.name')}`);
 }
 
@@ -715,6 +738,22 @@ function bindShell() {
 
   els.menuBtn.addEventListener('click', openSidebar);
   els.sidebarClose.addEventListener('click', closeSidebar);
+  /* 桌面侧栏折叠：图标栏 / 完整侧栏切换，状态写入设置，刷新后保持 */
+  els.sidebarToggle?.addEventListener('click', async () => {
+    const btn = els.sidebarToggle;
+    if (!btn || btn.disabled) return;
+    const next = clone(ctx.settings);
+    next.sidebarCollapsed = !next.sidebarCollapsed;
+    btn.disabled = true;
+    try {
+      await ctx.saveSettings(next);
+      applyTheme();
+      /* 主内容区宽度变化后，让统计图表等响应式组件重新测量 */
+      window.dispatchEvent(new Event('resize'));
+    } finally {
+      btn.disabled = false;
+    }
+  });
   els.sidebarScrim.addEventListener('click', closeSidebar);
   els.nav.addEventListener('click', (e) => {
     if (e.target.closest('a')) closeSidebar();
@@ -1314,6 +1353,7 @@ function cacheEls() {
   els.sidebarClose = document.getElementById('sidebar-close');
   els.nav = document.getElementById('nav');
   els.menuBtn = document.getElementById('menu-btn');
+  els.sidebarToggle = document.getElementById('sidebar-toggle');
   els.brandLogo = document.getElementById('brand-logo');
   els.brandVersion = document.getElementById('brand-version');
   els.quickOcr = document.getElementById('quick-ocr');

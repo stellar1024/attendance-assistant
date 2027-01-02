@@ -1388,7 +1388,7 @@ html[data-theme="dark"] .calc-rec-time { color: var(--accent-2); }
    本月对账 Reconcile
    异常待办 → 推导展开 → 逐日明细 → 核对进度 / 来源 → 生成月度工时单
    ========================================================================== */
-.view-reconcile { gap: 16px; }
+.view-reconcile { gap: 12px; }
 .recon-actions { gap: 8px; }
 .recon-month-nav {
   display: flex; align-items: center; gap: 2px; background: var(--card);
@@ -1398,18 +1398,18 @@ html[data-theme="dark"] .calc-rec-time { color: var(--accent-2); }
   min-width: 112px; padding: 0 4px; text-align: center; font-size: 13px; font-weight: 650;
   color: var(--ink); font-variant-numeric: tabular-nums;
 }
-.recon-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.recon-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .recon-kpi {
-  position: relative; min-width: 0; padding: 14px 16px 13px; border-radius: var(--radius);
+  position: relative; min-width: 0; padding: 10px 13px 10px; border-radius: var(--radius);
   background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-sm);
 }
 .recon-kpi-label { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .recon-kpi-value {
-  margin-top: 7px; font-size: clamp(19px, 2vw, 24px); font-weight: 700; line-height: 1.15;
+  margin-top: 4px; font-size: clamp(17px, 1.8vw, 21px); font-weight: 700; line-height: 1.15;
   letter-spacing: -0.02em; color: var(--ink); overflow-wrap: break-word;
   word-break: keep-all;
 }
-.recon-kpi-sub { margin-top: 6px; font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
+.recon-kpi-sub { margin-top: 4px; font-size: 11px; color: var(--ink-3); line-height: 1.4; }
 .recon-kpi.alert {
   border-color: color-mix(in srgb, var(--orange) 34%, transparent);
   background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 8%, transparent), transparent 70%), var(--card);
@@ -1421,10 +1421,10 @@ html[data-theme="dark"] .calc-rec-time { color: var(--accent-2); }
 }
 .recon-kpi.clear .recon-kpi-value { color: var(--green-ink); }
 
-.recon-layout { display: grid; grid-template-columns: minmax(0, 1fr) 328px; gap: 16px; align-items: start; }
-.recon-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.recon-issues-card, .recon-days-card { padding: 16px 18px; }
-.recon-card-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 12px; }
+.recon-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
+.recon-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.recon-issues-card, .recon-days-card { padding: 12px 14px; }
+.recon-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 9px; }
 .recon-card-head .card-title { margin: 0; }
 .recon-count {
   display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px;
@@ -1435,38 +1435,38 @@ html[data-theme="dark"] .calc-rec-time { color: var(--accent-2); }
 .recon-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
 /* 异常待办卡片 */
-.recon-issue-list { display: flex; flex-direction: column; gap: 9px; }
+.recon-issue-list { display: flex; flex-direction: column; gap: 7px; }
 .recon-issue {
-  padding: 12px 14px 11px; border-radius: 14px; border: 1px solid var(--line);
+  padding: 10px 12px 9px; border-radius: 13px; border: 1px solid var(--line);
   background: var(--card-2); transition: border-color 0.16s ease, background 0.16s ease;
 }
 .recon-issue:hover { border-color: var(--line-2); background: var(--card); }
 .recon-issue-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .recon-issue-date { font-size: 12px; font-weight: 650; color: var(--ink); }
-.recon-issue-impact { margin-left: auto; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
-.recon-issue-title { margin-top: 8px; font-size: 14px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
-.recon-issue-desc { margin-top: 3px; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+.recon-issue-impact { margin-left: auto; font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.recon-issue-title { margin-top: 5px; font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); line-height: 1.35; }
+.recon-issue-desc { margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
 .recon-issue-basis {
-  display: flex; align-items: flex-start; gap: 5px; margin-top: 7px;
-  font-size: 11.5px; line-height: 1.5; color: var(--ink-3);
+  display: flex; align-items: flex-start; gap: 5px; margin-top: 5px;
+  font-size: 11px; line-height: 1.45; color: var(--ink-3);
 }
 .recon-issue-basis svg { flex: none; margin-top: 2px; }
-.recon-issue-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
-.recon-issue-actions .btn { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 9px; }
+.recon-issue-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.recon-issue-actions .btn { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
 .recon-issue-actions .text-btn { font-size: 12px; }
 .recon-issue-detail {
-  display: flex; flex-direction: column; gap: 6px; margin-top: 11px; padding-top: 10px;
+  display: flex; flex-direction: column; gap: 5px; margin-top: 8px; padding-top: 8px;
   border-top: 1px dashed var(--line-2);
 }
-.recon-calc-row { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px; font-size: 12px; line-height: 1.55; }
+.recon-calc-row { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px; font-size: 12px; line-height: 1.5; }
 .recon-calc-k { color: var(--ink-3); }
 .recon-calc-v { color: var(--ink-2); overflow-wrap: anywhere; }
 .recon-detail-link { margin-top: 2px; }
 .recon-detail-link .text-btn { font-size: 12px; }
 
-.recon-resolved { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.recon-resolved { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); }
 .recon-resolved summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--ink-2); }
-.recon-resolved-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.recon-resolved-list { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
 .recon-resolved-item { display: flex; gap: 8px; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
 .recon-resolved-item b { color: var(--ink); font-weight: 600; }
 .recon-resolved-check {
@@ -1490,13 +1490,13 @@ html[data-theme="dark"] .calc-rec-time { color: var(--accent-2); }
 /* 逐日明细 */
 .recon-tabs { flex: none; }
 .recon-tabs .seg-btn { font-size: 12px; }
-.recon-table-wrap { margin: 0 -4px; overflow-x: auto; }
-table.recon-days { width: 100%; min-width: 540px; border-collapse: collapse; font-size: 12.5px; }
+.recon-table-wrap { margin: 0 -2px; overflow-x: auto; }
+table.recon-days { width: 100%; min-width: 540px; border-collapse: collapse; font-size: 12px; }
 .recon-days th {
-  padding: 7px 8px; text-align: left; white-space: nowrap; font-size: 11px; font-weight: 650;
+  padding: 5px 8px; text-align: left; white-space: nowrap; font-size: 11px; font-weight: 650;
   color: var(--ink-3); border-bottom: 1px solid var(--line);
 }
-.recon-days td { padding: 9px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; color: var(--ink); }
+.recon-days td { padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; color: var(--ink); }
 .recon-days tbody tr:last-child td { border-bottom: 0; }
 .recon-day-row { cursor: pointer; transition: background 0.15s ease; }
 .recon-day-row:hover { background: var(--card-2); }
@@ -1522,56 +1522,56 @@ table.recon-days { width: 100%; min-width: 540px; border-collapse: collapse; fon
 .recon-reviewed.yes { background: var(--green-soft); color: var(--green-ink); }
 .recon-detail-row > td { padding: 0 !important; background: var(--card-2); white-space: normal; }
 .recon-day-detail {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;
-  padding: 12px 14px 14px; border-bottom: 1px solid var(--line);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+  padding: 9px 12px 10px; border-bottom: 1px solid var(--line);
 }
-.recon-dd-block h4 { margin: 0 0 5px; font-size: 11px; font-weight: 650; letter-spacing: 0.03em; color: var(--ink-3); }
-.recon-dd-block p { margin: 2px 0; font-size: 12px; line-height: 1.55; color: var(--ink-2); overflow-wrap: anywhere; }
-.recon-dd-formula { font-size: 12px; line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; }
+.recon-dd-block h4 { margin: 0 0 4px; font-size: 11px; font-weight: 650; letter-spacing: 0.03em; color: var(--ink-3); }
+.recon-dd-block p { margin: 2px 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.recon-dd-formula { font-size: 11.5px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
 .recon-dd-block p.recon-dd-muted { color: var(--ink-3); font-size: 11.5px; }
-.recon-edit-btn { margin-top: 6px; height: 28px; padding: 0 9px; font-size: 11.5px; border-radius: 8px; }
+.recon-edit-btn { margin-top: 5px; height: 26px; padding: 0 9px; font-size: 11.5px; border-radius: 8px; }
 .recon-days-empty {
   display: flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 22px 12px; font-size: 12.5px; color: var(--ink-3);
+  padding: 16px 12px; font-size: 12px; color: var(--ink-3);
 }
 
 /* 右栏 */
-.recon-rail { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 12px; }
-.recon-panel { padding: 16px 16px 14px; border-radius: var(--radius); }
-.recon-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 11px; }
-.recon-panel-head h3 { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--ink); }
-.recon-progress { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.recon-ring { position: relative; display: grid; place-items: center; flex: none; width: 76px; height: 76px; }
-.recon-ring svg { position: absolute; inset: 0; }
-.recon-ring-pct { font-size: 14px; font-weight: 700; color: var(--ink); }
-.recon-progress-main { font-size: 12.5px; font-weight: 650; color: var(--ink); }
-.recon-progress-sub { margin-top: 2px; font-size: 11.5px; line-height: 1.45; color: var(--ink-3); }
+.recon-rail { position: sticky; top: 72px; display: flex; flex-direction: column; gap: 10px; }
+.recon-panel { padding: 12px 13px 11px; border-radius: var(--radius); }
+.recon-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.recon-panel-head h3 { margin: 0; font-size: 13px; font-weight: 700; color: var(--ink); }
+.recon-progress { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.recon-ring { position: relative; display: grid; place-items: center; flex: none; width: 60px; height: 60px; }
+.recon-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.recon-ring-pct { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.recon-progress-main { font-size: 12px; font-weight: 650; color: var(--ink); }
+.recon-progress-sub { margin-top: 2px; font-size: 11px; line-height: 1.45; color: var(--ink-3); }
 .recon-source-stats {
-  display: flex; flex-direction: column; gap: 7px; padding-top: 10px; border-top: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 5px; padding-top: 8px; border-top: 1px solid var(--line);
 }
 .recon-source-row {
-  display: grid; grid-template-columns: 74px minmax(0, 1fr) 24px; align-items: center; gap: 8px;
-  font-size: 11.5px; color: var(--ink-2);
+  display: grid; grid-template-columns: 68px minmax(0, 1fr) 24px; align-items: center; gap: 7px;
+  font-size: 11px; color: var(--ink-2);
 }
 .recon-source-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recon-source-bar { height: 5px; border-radius: 999px; background: var(--card-3); overflow: hidden; }
 .recon-source-bar i { display: block; height: 100%; border-radius: 999px; }
 .recon-source-row b { text-align: right; font-weight: 650; color: var(--ink); }
-.recon-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 650; }
+.recon-pill { display: inline-flex; align-items: center; height: 19px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 650; }
 .recon-pill.ready { background: var(--green-soft); color: var(--green-ink); }
 .recon-pill.wait { background: var(--orange-soft); color: var(--orange-ink); }
-.recon-export-desc { margin-bottom: 10px; font-size: 12px; line-height: 1.55; color: var(--ink-2); }
-.recon-checklist { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.recon-checklist li { display: flex; align-items: flex-start; gap: 6px; font-size: 11.5px; line-height: 1.5; color: var(--ink-2); }
+.recon-export-desc { margin-bottom: 8px; font-size: 11.5px; line-height: 1.5; color: var(--ink-2); }
+.recon-checklist { list-style: none; margin: 0 0 9px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.recon-checklist li { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; line-height: 1.45; color: var(--ink-2); }
 .recon-checklist li svg { flex: none; margin-top: 2px; color: var(--green); }
 .recon-checklist li.pending svg { color: var(--orange); }
 .recon-checklist li b { font-weight: 650; color: var(--ink); }
 .recon-generate { width: 100%; }
-.recon-export-note { margin-top: 7px; text-align: center; font-size: 11px; line-height: 1.45; color: var(--ink-3); }
-.recon-rules { display: flex; flex-direction: column; gap: 7px; }
-.recon-rule { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 11.5px; color: var(--ink-3); }
+.recon-export-note { margin-top: 5px; text-align: center; font-size: 11px; line-height: 1.45; color: var(--ink-3); }
+.recon-rules { display: flex; flex-direction: column; gap: 5px; }
+.recon-rule { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--ink-3); }
 .recon-rule b { font-weight: 600; color: var(--ink-2); text-align: right; }
-.recon-panel-foot { margin-top: 11px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.5; color: var(--ink-3); }
+.recon-panel-foot { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.45; color: var(--ink-3); }
 
 /* 生成弹窗 */
 .recon-modal-body p { margin: 0 0 10px; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
@@ -1583,7 +1583,7 @@ table.recon-days { width: 100%; min-width: 540px; border-collapse: collapse; fon
 .recon-modal-list b { font-weight: 600; color: var(--ink); text-align: right; }
 
 @media (max-width: 1080px) {
-  .recon-layout { grid-template-columns: minmax(0, 1fr) 300px; }
+  .recon-layout { grid-template-columns: minmax(0, 1fr) 284px; }
 }
 @media (max-width: 920px) {
   .recon-layout { grid-template-columns: minmax(0, 1fr); }
@@ -1591,27 +1591,28 @@ table.recon-days { width: 100%; min-width: 540px; border-collapse: collapse; fon
   .recon-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .view-reconcile { gap: 14px; }
+  .view-reconcile { gap: 10px; }
   .recon-actions { width: 100%; justify-content: space-between; }
   .recon-month-nav { flex: 1; justify-content: space-between; }
   .recon-month-label { flex: 1; min-width: 0; }
   .recon-kpis { gap: 8px; }
-  .recon-kpi { padding: 11px 12px; border-radius: 14px; }
-  .recon-kpi-value { font-size: 18px; }
+  .recon-kpi { padding: 9px 10px; }
+  .recon-kpi { border-radius: 14px; }
+  .recon-kpi-value { font-size: 17px; }
   .recon-kpi-sub { font-size: 11px; }
-  .recon-issues-card, .recon-days-card { padding: 14px 12px; }
+  .recon-issues-card, .recon-days-card { padding: 11px 10px; }
   .recon-hint { display: none; }
-  .recon-issue { padding: 11px 11px 10px; }
+  .recon-issue { padding: 9px 10px 8px; }
   .recon-issue-impact { margin-left: 0; width: 100%; white-space: normal; }
   .recon-issue-actions { gap: 6px; }
   .recon-issue-actions .btn { flex: 1 1 auto; }
   .recon-calc-row { grid-template-columns: 52px minmax(0, 1fr); }
   .recon-hide-sm { display: none; }
   table.recon-days { min-width: 0; }
-  .recon-days th, .recon-days td { padding: 8px 5px; font-size: 12px; }
+  .recon-days th, .recon-days td { padding: 6px 4px; font-size: 12px; }
   .recon-days th:first-child, .recon-days td:first-child { padding-left: 8px; }
-  .recon-day-detail { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .recon-panel { padding: 14px 14px 13px; }
+  .recon-day-detail { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .recon-panel { padding: 11px 12px 10px; }
   .recon-tabs { width: 100%; }
   .recon-tabs .seg-btn { flex: 1; }
 }

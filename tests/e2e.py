@@ -380,7 +380,7 @@ async def run(url, args, data_dir=None):
         full_count = await page.locator('.changelog-full .changelog-item').count()
         c.ok(full_count >= 21, '独立版本记录页展示全部版本', full_count)
         c.eq(await page.locator('.changelog-full .changelog-node').count(), full_count, '完整版本记录页每个版本都带时间轴节点')
-        c.ok('v1.21.3' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.3')
+        c.ok('v1.21.4' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.4')
         await shot(page, '33-changelog.png')
         await page.click('.changelog-toolbar a[href="#/about"]')
         await page.wait_for_selector('.view-about:not(.view-changelog)')
@@ -1309,6 +1309,78 @@ async def run(url, args, data_dir=None):
         await wait_until(lambda: Then(lambda: page.evaluate('document.documentElement.dataset.sidebarStyle'), lambda v: v == 'classic'), desc='sidebar classic')
         await page.wait_for_timeout(200)
 
+        # 侧栏折叠：顶栏按钮把桌面侧栏收成图标栏，状态写入设置并在刷新后保持
+        await page.goto(f'{url}#/dashboard')
+        await page.wait_for_selector('.view-dashboard')
+        await page.wait_for_timeout(400)
+        c.ok(await page.locator('#sidebar-toggle').is_visible(), '桌面端顶栏显示侧栏折叠按钮')
+        before_col = await page.evaluate("""() => ({
+          sb: Math.round(document.querySelector('#sidebar').getBoundingClientRect().width),
+          main: Math.round(document.querySelector('.main-col').getBoundingClientRect().width),
+        })""")
+        await page.click('#sidebar-toggle')
+        await wait_until(lambda: Then(lambda: page.evaluate('document.documentElement.dataset.sidebarCollapsed'), lambda v: v == 'true'), desc='sidebar collapsed')
+        await page.wait_for_timeout(350)
+        col = await page.evaluate("""() => {
+          const sb = document.querySelector('#sidebar');
+          const btn = document.querySelector('#sidebar-toggle');
+          const nav = document.querySelector('.nav-item');
+          const navIc = nav.querySelector('.nav-ic').getBoundingClientRect();
+          const navR = nav.getBoundingClientRect();
+          const quick = document.querySelector('.quick-btn');
+          const qIc = quick.querySelector('.quick-ic').getBoundingClientRect();
+          const qR = quick.getBoundingClientRect();
+          const lbl = document.querySelector('.nav-label');
+          const qLbl = quick.querySelector('.qt-label') || [...quick.children].find(e => !e.classList.contains('quick-ic') && !e.classList.contains('quick-grip') && !e.classList.contains('qt-time'));
+          return {
+            sb: Math.round(sb.getBoundingClientRect().width),
+            main: Math.round(document.querySelector('.main-col').getBoundingClientRect().width),
+            setting: window.__attendance.settings.sidebarCollapsed,
+            label: btn.getAttribute('aria-label'), title: btn.getAttribute('title'), expanded: btn.getAttribute('aria-expanded'),
+            navLabelDisplay: getComputedStyle(lbl).display, navTitle: nav.getAttribute('title'),
+            quickLabelDisplay: getComputedStyle(qLbl).display, quickTitle: quick.getAttribute('title'),
+            navCentered: Math.abs((navIc.left + navIc.width / 2) - (navR.left + navR.width / 2)) <= 1,
+            quickCentered: Math.abs((qIc.left + qIc.width / 2) - (qR.left + qR.width / 2)) <= 1,
+            flip: getComputedStyle(btn.querySelector('svg')).transform,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        }""")
+        c.ok(col['sb'] <= 80 and col['main'] > before_col['main'] + 80, '折叠后侧栏收窄为图标栏、主内容区同步变宽', {'before': before_col, 'after': col})
+        c.ok(col['setting'] is True and col['label'] == '展开侧栏' and col['title'] == '展开侧栏' and col['expanded'] == 'false', '折叠按钮文案与设置同步为展开态', col)
+        c.ok(col['navLabelDisplay'] == 'none' and col['quickLabelDisplay'] == 'none' and col['navTitle'] == '首页' and col['quickTitle'], '折叠后隐藏文字并保留悬停提示', col)
+        c.ok(col['navCentered'] and col['quickCentered'] and col['overflow'] <= 1, '折叠后图标居中且页面无横向溢出', col)
+        c.ok('-1' in (col['flip'] or ''), '折叠后按钮图标镜像为展开方向', col['flip'])
+        try:
+            await wait_until(lambda: Then(lambda: page.evaluate("document.querySelector('#toast-root').textContent.trim().length"), lambda n: n == 0), timeout=8, desc='toast cleared before collapsed shot')
+        except AssertionError:
+            pass
+        await shot(page, '13a-sidebar-collapsed.png')
+        await page.reload(wait_until='networkidle')
+        await page.wait_for_selector('.view-dashboard')
+        await page.wait_for_timeout(500)
+        col_reload = await page.evaluate("""() => ({
+          collapsed: document.documentElement.dataset.sidebarCollapsed,
+          sb: Math.round(document.querySelector('#sidebar').getBoundingClientRect().width),
+          setting: window.__attendance.settings.sidebarCollapsed,
+        })""")
+        c.ok(col_reload['collapsed'] == 'true' and col_reload['sb'] <= 80 and col_reload['setting'] is True, '侧栏折叠状态在刷新后保持', col_reload)
+        await page.click('#sidebar-toggle')
+        await wait_until(lambda: Then(lambda: page.evaluate('document.documentElement.dataset.sidebarCollapsed'), lambda v: v == 'false'), desc='sidebar expanded')
+        await page.wait_for_timeout(300)
+        expanded = await page.evaluate("""() => ({
+          sb: Math.round(document.querySelector('#sidebar').getBoundingClientRect().width),
+          setting: window.__attendance.settings.sidebarCollapsed,
+          label: document.querySelector('#sidebar-toggle').getAttribute('aria-label'),
+          navLabelDisplay: getComputedStyle(document.querySelector('.nav-label')).display,
+          navTitle: document.querySelector('.nav-item').getAttribute('title'),
+          quickLabelDisplay: getComputedStyle(document.querySelector('.quick-btn .qt-label') || document.querySelector('.quick-btn')).display,
+        })""")
+        c.ok(expanded['sb'] >= 220 and expanded['setting'] is False and expanded['label'] == '收起侧栏', '再次点击恢复完整侧栏并保存设置', expanded)
+        c.ok(expanded['navLabelDisplay'] != 'none' and expanded['navTitle'] is None, '展开后恢复显示导航文字并移除折叠态悬停标题', expanded)
+        await page.goto(f'{url}#/settings/appearance')
+        await page.wait_for_selector('.settings-tab[data-tab="appearance"].active')
+        await page.wait_for_timeout(300)
+
         # Logo 标识组：默认经典款，可切换内置标识并恢复默认
         c.eq(await page.locator('.logo-option').count(), 9, '外观设置提供 9 个内置 Logo 标识')
         c.eq(await page.locator('.logo-option.active').get_attribute('data-logo-preset'), 'classic', '默认选中经典款 Logo')
@@ -2094,6 +2166,20 @@ async def run(url, args, data_dir=None):
         c.eq(recon['issues'], ['2026-12-01|late', '2026-12-09|late', '2026-12-17|late', '2026-12-23|short'], '演示数据当月推导 4 项待处理异常（3 迟到 + 1 工时不足）')
         c.eq(recon['days'], 23, '逐日明细覆盖当月 23 个有记录的日期')
         c.eq(recon['kpis'][3], '4 项', '待处理异常 KPI 为 4 项')
+        compact = await page.evaluate("""() => {
+          const cs = (sel) => getComputedStyle(document.querySelector(sel));
+          return {
+            viewGap: parseFloat(cs('.view-reconcile').rowGap),
+            kpiPad: parseFloat(cs('.recon-kpi').paddingTop),
+            cardPad: parseFloat(cs('.recon-issues-card').paddingTop),
+            issuePad: parseFloat(cs('.recon-issue').paddingTop),
+            panelPad: parseFloat(cs('.recon-panel').paddingTop),
+            rowH: Math.round(document.querySelector('.recon-day-row').getBoundingClientRect().height),
+            ringW: Math.round(document.querySelector('.recon-ring').getBoundingClientRect().width),
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        }""")
+        c.ok(compact['viewGap'] <= 12 and compact['kpiPad'] <= 10 and compact['cardPad'] <= 12 and compact['issuePad'] <= 10 and compact['panelPad'] <= 12 and compact['rowH'] <= 36 and compact['ringW'] <= 62 and compact['overflow'] <= 1, '对账页采用紧凑排版（间距 / 内边距 / 行高 / 进度环整体收紧）', compact)
         c.ok('19 / 23' in recon['reviewed'] and '19 / 23' in recon['lead'], '核对进度显示 19 / 23 天', recon['lead'])
         c.ok(not recon['pillReady'] and '未就绪' in recon['pill'], '仍有待处理异常时工时单状态为「未就绪」', recon['pill'])
         c.ok(recon['actions'] == ['ack', 'ack', 'ack', 'ack'], '迟到 / 工时不足异常的主操作为确认', recon['actions'])
@@ -2375,6 +2461,7 @@ async def run(url, args, data_dir=None):
         overflow = await mpage.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
         c.ok(overflow <= 1, '移动端工作台无横向溢出', f'overflow={overflow}')
         await shot(mpage, '20-mobile-dashboard.png', full_page=True)
+        c.ok(not await mpage.locator('#sidebar-toggle').is_visible(), '移动端不显示侧栏折叠按钮（继续使用抽屉导航）')
 
         await mpage.click('#menu-btn')
         await mpage.wait_for_timeout(450)
@@ -2472,6 +2559,53 @@ async def run(url, args, data_dir=None):
         c.eq(await mpage.locator('.time-pop').count(), 0, '触摸滑动经过时间输入框不会误弹选择浮层')
         await mpage.click('.record-editor-modal [data-modal-close]')
         await wait_until(lambda: Then(lambda: mpage.locator('.record-editor-modal').count(), lambda n: n == 0), desc='mobile record editor closed')
+
+        # 手机端编辑已有考勤（表格行编辑按钮进入）：点按时间框同样只弹一个自绘浮层，不叠加原生对话框
+        await mpage.locator('.records-table [data-edit]').last.click()
+        await mpage.wait_for_selector('.record-editor-modal')
+        await mpage.wait_for_timeout(300)
+        c.ok('编辑考勤' in await mpage.inner_text('.record-editor-modal .modal-title'), '手机端表格编辑按钮打开「编辑考勤」弹窗')
+        await mpage.evaluate("""() => {
+          window.__tpTouchProbe = { end: [], click: [] };
+          document.addEventListener('touchend', (e) => {
+            if (e.target.closest && e.target.closest('input[type="time"]')) window.__tpTouchProbe.end.push(e.defaultPrevented);
+          }, true);
+          document.addEventListener('click', (e) => {
+            if (e.target.closest && e.target.closest('input[type="time"]')) window.__tpTouchProbe.click.push(e.defaultPrevented);
+          }, true);
+        }""")
+        einp = mpage.locator('.record-editor-modal [data-f="clockIn"]')
+        await einp.scroll_into_view_if_needed()
+        await mpage.wait_for_timeout(150)
+        ebox = await einp.bounding_box()
+        await mpage.touchscreen.tap(ebox['x'] + ebox['width'] / 2, ebox['y'] + ebox['height'] / 2)
+        await mpage.wait_for_selector('.time-pop', state='visible', timeout=2000)
+        edit_probe = await mpage.evaluate("""() => ({
+          end: window.__tpTouchProbe.end, click: window.__tpTouchProbe.click,
+          pops: document.querySelectorAll('.time-pop').length,
+          editors: document.querySelectorAll('.record-editor-modal').length,
+        })""")
+        c.ok(len(edit_probe['end']) >= 1 and all(edit_probe['end']), '编辑已有考勤时触摸点按时间框在 touchend 取消默认行为', edit_probe)
+        c.eq(len(edit_probe['click']), 0, '编辑已有考勤点按时间框不再派发合成 click')
+        c.eq(edit_probe['pops'], 1, '手机端编辑已有考勤只弹出一个自绘时间选择浮层')
+        c.eq(edit_probe['editors'], 1, '时间选择浮层不误关编辑考勤弹窗')
+        await shot(mpage, '26b-mobile-edit-time.png')
+        await mpage.keyboard.press('Escape')
+        await mpage.wait_for_timeout(200)
+        c.eq(await mpage.locator('.time-pop').count(), 0, '编辑已有考勤 Esc 关闭时间浮层')
+        c.eq(await mpage.locator('.record-editor-modal').count(), 1, '编辑已有考勤 Esc 不关闭编辑弹窗')
+        # 点输入框右侧时钟区域：同样只有自绘浮层
+        await mpage.touchscreen.tap(ebox['x'] + ebox['width'] - 8, ebox['y'] + ebox['height'] / 2)
+        await mpage.wait_for_selector('.time-pop', state='visible', timeout=2000)
+        edge_probe = await mpage.evaluate("""() => ({
+          end: window.__tpTouchProbe.end, click: window.__tpTouchProbe.click,
+          pops: document.querySelectorAll('.time-pop').length,
+        })""")
+        c.ok(len(edge_probe['click']) == 0 and edge_probe['pops'] == 1, '手机端点按时间框右侧时钟区域仍只弹一个自绘浮层', edge_probe)
+        await mpage.keyboard.press('Escape')
+        await mpage.wait_for_timeout(150)
+        await mpage.click('.record-editor-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: mpage.locator('.record-editor-modal').count(), lambda n: n == 0), desc='mobile edit editor closed')
 
         # 节假日调休列表：手机端不限高内滚，整页自然滚动不卡手势
         await mpage.goto(f'{url}#/settings/rules')
@@ -2571,6 +2705,25 @@ async def run(url, args, data_dir=None):
         }""")
         c.ok(c_info['on'] and c_info['timeShown'] and re.match(r'^\d{2}:\d{2}$', c_info['time']) is not None and not c_info['clipped'] and c_info['labelH'] <= 22, '矮视口运行中的倒计时按钮完整显示标签与时间', c_info)
         c.ok(c_info['w'] > c_info['otherW'] + 40, '矮视口运行中的倒计时按钮跨两列', c_info)
+        # 矮视口折叠成图标栏：无需滚动且运行中的计时由浮动胶囊接力
+        await spage.click('#sidebar-toggle')
+        await wait_until(lambda: Then(lambda: spage.evaluate('document.documentElement.dataset.sidebarCollapsed'), lambda v: v == 'true'), desc='short viewport collapsed')
+        await spage.wait_for_timeout(350)
+        s_col = await spage.evaluate("""() => {
+          const sb = document.querySelector('#sidebar');
+          const pill = document.getElementById('timer-pill');
+          const icons = [...document.querySelectorAll('.sidebar-quick .quick-ic')].map(e => e.getBoundingClientRect());
+          return {
+            sbw: Math.round(sb.getBoundingClientRect().width),
+            scroll: sb.scrollHeight - sb.clientHeight,
+            iconsVisible: icons.every(r => r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight),
+            pillVisible: getComputedStyle(pill).display !== 'none',
+          };
+        }""")
+        c.ok(s_col['sbw'] <= 80 and s_col['scroll'] <= 1 and s_col['iconsVisible'], '矮视口折叠侧栏无需滚动且快捷图标完整可见', s_col)
+        c.ok(s_col['pillVisible'], '折叠侧栏后运行中的倒计时由浮动胶囊接力显示')
+        await spage.click('#sidebar-toggle')
+        await wait_until(lambda: Then(lambda: spage.evaluate('document.documentElement.dataset.sidebarCollapsed'), lambda v: v == 'false'), desc='short viewport expanded')
         await sctx.close()
 
         # 窄屏矮视口手机：抽屉侧栏快捷操作保持单列，标签不竖排；运行中的番茄钟完整显示标签与倒计时（中英文）

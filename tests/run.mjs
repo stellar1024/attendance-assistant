@@ -1559,7 +1559,7 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.21.3');
+  eq(APP_VERSION, '1.21.4');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',
@@ -1584,6 +1584,7 @@ test('默认设置包含完整规则与内置节假日', () => {
   eq(s.snapshotAuto, true);
   eq(s.accentScheme, 'jade');
   eq(s.sidebarStyle, 'classic');
+  eq(s.sidebarCollapsed, false);
   ok(validTime('09:00') && validTime('23:59'));
   ok(!validTime('24:00') && !validTime('9:00') && !validTime('') && !validTime(null));
 });
@@ -1597,6 +1598,14 @@ test('主体色与侧栏风格：归一化只接受预置项', () => {
   const s2 = normalizeSettings({ accentScheme: 'neon', sidebarStyle: 'fancy' });
   eq(s2.accentScheme, 'jade');
   eq(s2.sidebarStyle, 'classic');
+});
+
+test('侧栏折叠状态：默认展开，归一化为布尔值', () => {
+  eq(normalizeSettings({}).sidebarCollapsed, false);
+  eq(normalizeSettings({ sidebarCollapsed: true }).sidebarCollapsed, true);
+  eq(normalizeSettings({ sidebarCollapsed: 'yes' }).sidebarCollapsed, true);
+  eq(normalizeSettings({ sidebarCollapsed: 0 }).sidebarCollapsed, false);
+  eq(normalizeSettings({ sidebarCollapsed: null }).sidebarCollapsed, false);
 });
 
 test('场景模板：8 套定义完整，套用后只改 work 规则', () => {
