@@ -1559,7 +1559,7 @@ test('安装状态在无浏览器环境安全降级', async () => {
 
 test('默认设置包含完整规则与内置节假日', () => {
   const s = createDefaultSettings();
-  eq(APP_VERSION, '1.21.0');
+  eq(APP_VERSION, '1.21.1');
   eq(DB_NAME, 'attendance-assistant');
   eq(s.work, {
     start: '08:00', end: '17:30', flexEnd: '09:00', breakEnabled: true, breakStart: '12:00', breakEnd: '13:30',

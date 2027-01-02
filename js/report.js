@@ -36,23 +36,47 @@ function pdfStamp(d) {
   return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
 }
 
-/** 电子印章：低调的圆形电子章（SVG 内联，随报表一起进入 PDF 与打印） */
-function sealSvg(locale) {
+/** 电子印章：仿公章朱红印泥（双环 + 五角星 + 弧形单位名 + 横排章名 + 防伪编号），
+ *  带印泥浓淡渐变、缺墨颗粒与边缘毛糙；SVG 内联，随报表一起进入打印与 PDF */
+function sealSvg(locale, code) {
   const en = locale === 'en';
   const top = t('report.sealTop');
   const bottom = t('report.sealBottom');
-  const topSize = en ? 6.1 : 10;
-  const topSpacing = en ? 0.25 : 0.8;
-  const bottomSize = en ? 6.4 : 8.6;
-  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-    <defs><path id="report-seal-arc" d="M 17 39 A 36 36 0 0 1 83 39"/></defs>
-    <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="2.4"/>
-    <circle cx="50" cy="50" r="40.5" fill="none" stroke="currentColor" stroke-width="1"/>
-    <text font-size="${topSize}" font-weight="700" fill="currentColor" letter-spacing="${topSpacing}">
-      <textPath href="#report-seal-arc" startOffset="50%" text-anchor="middle">${escapeHtml(top)}</textPath>
-    </text>
-    <polygon fill="currentColor" points="50,44.5 51.82,49.49 57.13,49.68 52.95,52.96 54.41,58.07 50,55.1 45.59,58.07 47.05,52.96 42.87,49.68 48.18,49.49"/>
-    <text x="50" y="80" text-anchor="middle" font-size="${bottomSize}" font-weight="650" fill="currentColor" letter-spacing="${en ? 0.6 : 0.9}">${escapeHtml(bottom)}</text>
+  const topSize = en ? 5.6 : 11.6;
+  const topSpacing = en ? 0.15 : 0.5;
+  const bottomSize = en ? 10.6 : 11.2;
+  const bottomSpacing = en ? 2.4 : 1.4;
+  const serial = String(code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  const ink = 'url(#report-seal-ink)';
+  const font = "'Songti SC','STSong','SimSun','Noto Serif CJK SC','Source Han Serif SC',Georgia,serif";
+  const star = '60,43.1 62.79,51.67 71.79,51.67 64.51,56.97 67.29,65.53 60,60.24 52.71,65.53 55.49,56.97 48.21,51.67 57.21,51.67';
+  return `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <defs>
+      <path id="report-seal-arc" d="M 28.2 43.1 A 36 36 0 0 1 91.8 43.1"/>
+      <radialGradient id="report-seal-ink" cx="44%" cy="40%" r="64%">
+        <stop offset="0" stop-color="#d33126"/>
+        <stop offset="0.55" stop-color="#c5251c"/>
+        <stop offset="1" stop-color="#ab1a13"/>
+      </radialGradient>
+      <filter id="report-seal-grain" x="-4%" y="-4%" width="108%" height="108%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="17" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.85 0.55 0.35 0 0.3" result="a"/>
+        <feComponentTransfer in="a" result="a2"><feFuncA type="table" tableValues="0.5 0.8 1 1"/></feComponentTransfer>
+        <feComposite in="SourceGraphic" in2="a2" operator="in" result="tex"/>
+        <feDisplacementMap in="tex" in2="n" scale="0.8" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+    <g filter="url(#report-seal-grain)">
+      <circle cx="60" cy="60" r="55.4" fill="none" stroke="${ink}" stroke-width="3.2"/>
+      <circle cx="60" cy="60" r="50.7" fill="none" stroke="${ink}" stroke-width="0.9"/>
+      <text font-family="${font}" font-size="${topSize}" font-weight="700" fill="${ink}" letter-spacing="${topSpacing}">
+        <textPath href="#report-seal-arc" startOffset="50%" text-anchor="middle">${escapeHtml(top)}</textPath>
+      </text>
+      <polygon fill="${ink}" points="${star}"/>
+      <text x="60" y="82" text-anchor="middle" font-family="${font}" font-size="${bottomSize}" font-weight="700" fill="${ink}" letter-spacing="${bottomSpacing}">${escapeHtml(bottom)}</text>
+      <line x1="43" y1="86.6" x2="77" y2="86.6" stroke="${ink}" stroke-width="0.7" stroke-linecap="round"/>
+      <text x="60" y="96.2" text-anchor="middle" font-family="ui-monospace,'SF Mono',Menlo,Consolas,monospace" font-size="5.8" font-weight="700" fill="${ink}" letter-spacing="0.6">${serial ? `NO.${escapeHtml(serial)}` : ''}</text>
+    </g>
   </svg>`;
 }
 
@@ -419,7 +443,7 @@ export function renderReport(ctx) {
             <p class="report-foot-meta">${escapeHtml(t('app.name'))} · v${APP_VERSION} · ${escapeHtml(generatedAt)}</p>
           </div>
         </footer>
-        <div class="report-seal" role="img" aria-label="${escapeHtml(t('report.sealAria'))}">${sealSvg(ctx.locale)}</div>
+        <div class="report-seal" role="img" aria-label="${escapeHtml(t('report.sealAria'))}">${sealSvg(ctx.locale, reconModel.digest)}</div>
       </article>
     </div>`;
 

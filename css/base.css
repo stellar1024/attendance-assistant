@@ -398,7 +398,7 @@ html[data-sidebar-style="compact"] .brand-tag { display: none; }
 html[data-sidebar-style="compact"] .quick-btn { height: 32px; gap: 8px; font-size: 12.5px; border-radius: 8px; }
 /* 快捷计时按钮：运行中 / 暂停时原位变身，右侧显示实时倒计时 */
 .quick-btn .qt-time {
-  margin-left: auto; display: none;
+  flex: none; margin-left: auto; display: none; white-space: nowrap;
   font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--accent);
 }
 .quick-btn.timer-on .qt-time { display: inline; }
@@ -448,9 +448,13 @@ html[data-sidebar-style="card"] .sidebar-link-empty { border-radius: 12px; }
 .sidebar-quick { display: flex; flex-direction: column; gap: 4px; }
 .quick-btn {
   display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 11px;
+  min-width: 0; white-space: nowrap;
   color: var(--ink-2); font-size: 13px; font-weight: 550; text-align: left;
   transition: background 0.15s ease, color 0.15s ease;
 }
+/* 快捷操作文字保持单行：空间不足时省略号截断，图标 / 计时数字 / 拖拽手柄不收缩，避免窄列里竖排换行 */
+.quick-btn > span:not(.quick-ic):not(.quick-grip):not(.qt-time),
+.quick-btn .qt-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-btn:hover { background: var(--card-3); color: var(--ink); }
 .quick-ic {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -1027,13 +1031,18 @@ html[data-theme="dark"] .toast-error { background: #a53a2c; }
   .nav-group-label { margin: 5px 11px 3px; }
   .quick-btn { height: 26px; gap: 8px; font-size: 12px; }
   .quick-ic { width: 20px; height: 20px; border-radius: 6px; }
-  /* 矮视口：快捷操作 7 项改两列网格，压缩高度避免侧栏滚动 */
-  .sidebar-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  .quick-btn { padding: 0 8px; gap: 6px; font-size: 11.5px; }
   .sidebar-link-item { min-height: 26px; }
   .sidebar-spacer { min-height: 8px; }
   .privacy-card { display: none; }
   .sidebar-foot { padding-top: 6px; }
+}
+/* 矮视口 + 桌面侧栏：快捷操作 7 项改两列网格压缩高度；手机抽屉侧栏保持单列，避免窄列把文字挤成竖排。
+   运行中的计时按钮跨两列，保证「倒计时 04:55」完整可读 */
+@media (max-height: 720px) and (min-width: 921px) {
+  .sidebar-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .quick-btn { padding: 0 6px; gap: 5px; font-size: 11.5px; }
+  .quick-btn .quick-grip { width: 16px; margin-right: -3px; }
+  .quick-btn.timer-on { grid-column: 1 / -1; }
 }
 
 /* ------------------------------- Responsive shell ------------------------------- */

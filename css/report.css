@@ -71,10 +71,10 @@
 }
 .report-foot-text { min-width: 0; }
 .report-foot-meta { margin-top: 3px; }
-/* 电子印章：放大后自然盖在数据右下角（半透明、局部裁切、略微倾斜），不抢数据可读性 */
+/* 电子印章：朱红印泥仿公章，盖在数据右下角（局部裁切、略微倾斜），半透明叠印不抢数据可读性 */
 .report-seal {
-  position: absolute; right: -34px; bottom: -22px; width: 176px; z-index: 2;
-  color: #b83a30; opacity: 0.32; transform: rotate(-12deg);
+  position: absolute; right: -30px; bottom: -20px; width: 184px; z-index: 2;
+  opacity: 0.66; transform: rotate(-11deg);
   pointer-events: none; user-select: none;
 }
 .report-seal svg { display: block; width: 100%; height: auto; }
@@ -99,7 +99,7 @@
   .report-toolbar { gap: 8px; }
   .report-month-label { min-width: 88px; font-size: 14px; }
   .report-foot { gap: 10px; }
-  .report-seal { width: 126px; right: -24px; bottom: -16px; opacity: 0.28; }
+  .report-seal { width: 138px; right: -22px; bottom: -14px; opacity: 0.62; }
 }
 
 /* ------------------------------ 导出 PDF 离屏成像舞台 ------------------------------
@@ -160,7 +160,7 @@
   .report-table thead { display: table-header-group; }
   .report-table tr { break-inside: avoid; }
   .report-table th { position: static; }
-  .report-seal { right: -6mm; bottom: -4mm; width: 150px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .report-seal { right: -5mm; bottom: -3mm; width: 158px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
 /* ------------------------------ 对账摘要 ------------------------------ */

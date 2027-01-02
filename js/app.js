@@ -878,16 +878,18 @@ function renderTimerQuickUI() {
     const isActive = active === key && timer;
     const icEl = btn.querySelector('.quick-ic');
     const timeEl = btn.querySelector('.qt-time');
+    const label = btn.querySelector('.qt-label')?.textContent?.trim() || '';
+    const withLabel = (act) => (label ? `${label} · ${act}` : act);
     btn.classList.toggle('timer-on', Boolean(isActive));
     btn.classList.toggle('timer-paused', Boolean(isActive && timer.status === 'paused'));
     if (isActive) {
       if (icEl) icEl.innerHTML = icon(timer.status === 'running' ? 'pause' : 'play', 17);
       if (timeEl) timeEl.textContent = fmtClock(timer.remainingMs || 0);
-      btn.title = t(timer.status === 'running' ? 'tools.pause' : 'tools.resume');
+      btn.title = withLabel(t(timer.status === 'running' ? 'tools.pause' : 'tools.resume'));
     } else {
       if (icEl) icEl.innerHTML = icon(key === 'pomodoro' ? 'timer' : 'clock', 17);
       if (timeEl) timeEl.textContent = '';
-      btn.title = t('tools.start');
+      btn.title = withLabel(t('tools.start'));
     }
   });
   const pill = document.getElementById('timer-pill');
@@ -901,7 +903,8 @@ function renderTimerQuickUI() {
       const pTime = pill.querySelector('[data-timer-pill-time]');
       if (pIc) pIc.innerHTML = icon(timer.status === 'running' ? 'pause' : 'play', 15);
       if (pTime) pTime.textContent = fmtClock(timer.remainingMs || 0);
-      pill.title = t(timer.status === 'running' ? 'tools.pause' : 'tools.resume');
+      const pillName = t(active === 'pomodoro' ? 'tools.pomodoro' : 'tools.countdown');
+      pill.title = `${pillName} · ${t(timer.status === 'running' ? 'tools.pause' : 'tools.resume')}`;
     } else {
       pill.classList.remove('show');
       delete pill.dataset.timerKey;

@@ -380,7 +380,7 @@ async def run(url, args, data_dir=None):
         full_count = await page.locator('.changelog-full .changelog-item').count()
         c.ok(full_count >= 21, '独立版本记录页展示全部版本', full_count)
         c.eq(await page.locator('.changelog-full .changelog-node').count(), full_count, '完整版本记录页每个版本都带时间轴节点')
-        c.ok('v1.21.0' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.0')
+        c.ok('v1.21.1' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.1')
         await shot(page, '33-changelog.png')
         await page.click('.changelog-toolbar a[href="#/about"]')
         await page.wait_for_selector('.view-about:not(.view-changelog)')
@@ -1962,7 +1962,7 @@ async def run(url, args, data_dir=None):
         c.ok(MONTH_STR in rep['month'] or MONTH_STR in rep['month'].replace('年', '-').replace('月', ''), '工时单默认展示当月', rep['month'])
         c.eq(await page.locator('[data-report-print]').count(), 1, '工时单提供独立的打印按钮')
         c.eq(await page.locator('[data-report-pdf]').count(), 1, '工时单提供独立的存为 PDF 按钮')
-        # 电子印章：放大后半透明盖在数据上，局部裁切
+        # 电子印章：朱红印泥仿公章（双环 + 五角星 + 弧形单位名 + 横排章名 + 防伪编号），带印泥渐变与缺墨纹理
         seal = await page.evaluate("""() => {
           const el = document.querySelector('.report-seal');
           if (!el) return null;
@@ -1973,10 +1973,15 @@ async def run(url, args, data_dir=None):
           return { w: Math.round(r.width), opacity: Number(cs.opacity), pos: cs.position,
                    overlapsTable: r.top < table.bottom && r.bottom > table.top,
                    clipped: r.right > page.right + 4 || r.bottom > page.bottom + 4,
-                   svg: !!el.querySelector('svg'), hasArcText: !!el.querySelector('textPath'), hasStar: !!el.querySelector('polygon') };
+                   svg: !!el.querySelector('svg'), hasArcText: !!el.querySelector('textPath'), hasStar: !!el.querySelector('polygon'),
+                   rings: el.querySelectorAll('circle').length, hasGradient: !!el.querySelector('radialGradient'),
+                   hasInkFilter: !!el.querySelector('feTurbulence, filter'),
+                   serial: [...el.querySelectorAll('text')].map(e => e.textContent).join(' ').trim() };
         }""")
         c.ok(seal and seal['svg'] and seal['hasArcText'] and seal['hasStar'], '工时单渲染电子印章（环形文字 + 五角星）', seal)
-        c.ok(seal and seal['w'] >= 140 and 0.2 <= seal['opacity'] <= 0.45 and seal['pos'] == 'absolute' and seal['overlapsTable'] and seal['clipped'], '电子印章放大、半透明盖在数据上并局部裁切', seal)
+        c.ok(seal and seal['w'] >= 140 and 0.5 <= seal['opacity'] <= 0.8 and seal['pos'] == 'absolute' and seal['overlapsTable'] and seal['clipped'], '电子印章为朱红印泥、半透明盖在数据上并局部裁切', seal)
+        c.ok(seal and seal['rings'] >= 2 and seal['hasGradient'] and seal['hasInkFilter'], '电子印章含双环、印泥渐变与缺墨纹理', seal)
+        c.ok(seal and re.search(r'NO\.[A-Z0-9]{4}-[A-Z0-9]{4}', seal['serial']) is not None, '电子印章带数据指纹防伪编号', seal['serial'] if seal else '')
         # 状态列不换行（单行显示）
         status_nowrap = await page.evaluate("""() => {
           const cell = document.querySelector('.report-table tbody td.rep-status');
@@ -2443,7 +2448,82 @@ async def run(url, args, data_dir=None):
         }""")
         c.ok(s_info['count'] == 4 and s_info['top'] >= 0 and s_info['bottom'] <= s_info['vh'], '矮视口下侧栏快捷入口完整可见', s_info)
         c.ok(s_info['sbScroll'] <= s_info['sbClient'] + 1 and s_info['footBottom'] <= s_info['vh'], '矮视口下侧栏压缩布局无需滚动', s_info)
+        # 矮视口桌面：快捷操作两列网格，中文标签完整单行；运行中的倒计时跨两列显示实时时间
+        q_info = await spage.evaluate("""() => {
+          const box = document.querySelector('.sidebar-quick');
+          const cs = getComputedStyle(box);
+          const items = [...box.querySelectorAll('.quick-btn')].map(b => {
+            const label = b.querySelector('.qt-label') || [...b.children].find(s => !s.classList.contains('quick-ic') && !s.classList.contains('quick-grip') && !s.classList.contains('qt-time'));
+            return { key: b.dataset.quickKey, text: label.textContent.trim(), clipped: label.scrollWidth > label.clientWidth + 1, h: Math.round(label.getBoundingClientRect().height) };
+          });
+          return { display: cs.display, cols: cs.gridTemplateColumns.split(' ').length, items };
+        }""")
+        c.ok(q_info['display'] == 'grid' and q_info['cols'] == 2, '矮视口桌面快捷操作为两列网格', q_info)
+        c.ok(all(not i['clipped'] and i['h'] <= 22 for i in q_info['items']), '矮视口桌面快捷操作标签单行完整不截断', q_info['items'])
+        await spage.click('#quick-countdown')
+        await spage.wait_for_timeout(450)
+        c_info = await spage.evaluate("""() => {
+          const b = document.querySelector('#quick-countdown');
+          const label = b.querySelector('.qt-label');
+          const time = b.querySelector('.qt-time');
+          const other = document.querySelector('#quick-pomodoro');
+          return { on: b.classList.contains('timer-on'), w: Math.round(b.getBoundingClientRect().width), otherW: Math.round(other.getBoundingClientRect().width),
+                   labelH: Math.round(label.getBoundingClientRect().height), clipped: label.scrollWidth > label.clientWidth + 1,
+                   timeShown: getComputedStyle(time).display !== 'none', time: time.textContent.trim() };
+        }""")
+        c.ok(c_info['on'] and c_info['timeShown'] and re.match(r'^\d{2}:\d{2}$', c_info['time']) is not None and not c_info['clipped'] and c_info['labelH'] <= 22, '矮视口运行中的倒计时按钮完整显示标签与时间', c_info)
+        c.ok(c_info['w'] > c_info['otherW'] + 40, '矮视口运行中的倒计时按钮跨两列', c_info)
         await sctx.close()
+
+        # 窄屏矮视口手机：抽屉侧栏快捷操作保持单列，标签不竖排；运行中的番茄钟完整显示标签与倒计时（中英文）
+        nctx = await browser.new_context(viewport={'width': 360, 'height': 640}, device_scale_factor=2, is_mobile=True, has_touch=True, locale='zh-CN')
+        npage = await nctx.new_page()
+        await npage.goto(url, wait_until='networkidle')
+        await npage.wait_for_selector('.onboard-modal')
+        await npage.click('[data-ob-action="skip"]')
+        await npage.wait_for_timeout(600)
+        await npage.click('#menu-btn')
+        await npage.wait_for_timeout(450)
+        m_info = await npage.evaluate("""() => {
+          const box = document.querySelector('.sidebar-quick');
+          const cs = getComputedStyle(box);
+          const items = [...box.querySelectorAll('.quick-btn')].map(b => {
+            const label = b.querySelector('.qt-label') || [...b.children].find(s => !s.classList.contains('quick-ic') && !s.classList.contains('quick-grip') && !s.classList.contains('qt-time'));
+            return { key: b.dataset.quickKey, text: label.textContent.trim(), clipped: label.scrollWidth > label.clientWidth + 1, h: Math.round(label.getBoundingClientRect().height) };
+          });
+          return { display: cs.display, items, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        }""")
+        c.ok(m_info['display'] == 'flex' and all(not i['clipped'] and i['h'] <= 22 for i in m_info['items']), '窄屏手机抽屉侧栏快捷操作单列显示且标签不竖排', m_info['items'])
+        c.ok(m_info['overflow'] <= 1, '窄屏手机打开侧栏无横向溢出', m_info['overflow'])
+        await npage.click('#quick-pomodoro')
+        await npage.wait_for_timeout(450)
+        r_info = await npage.evaluate("""() => {
+          const b = document.querySelector('#quick-pomodoro');
+          const label = b.querySelector('.qt-label');
+          const time = b.querySelector('.qt-time');
+          return { on: b.classList.contains('timer-on'), labelH: Math.round(label.getBoundingClientRect().height), clipped: label.scrollWidth > label.clientWidth + 1,
+                   timeShown: getComputedStyle(time).display !== 'none', time: time.textContent.trim(),
+                   btnH: Math.round(b.getBoundingClientRect().height), btnSh: b.scrollHeight };
+        }""")
+        c.ok(r_info['on'] and r_info['timeShown'] and re.match(r'^\d{2}:\d{2}$', r_info['time']) is not None and r_info['labelH'] <= 22 and not r_info['clipped'] and r_info['btnSh'] <= r_info['btnH'] + 1, '窄屏手机运行中的番茄钟按钮完整显示标签与倒计时', r_info)
+        await shot(npage, '25b-mobile-sidebar-quick.png')
+        # 切换英文：抽屉仍为单列，长标签（如 Export timesheet）完整显示不截断
+        await npage.click('#sidebar-scrim', position={'x': 350, 'y': 400})
+        await npage.wait_for_timeout(400)
+        await npage.click('#locale-btn')
+        await npage.wait_for_timeout(500)
+        await npage.click('#menu-btn')
+        await npage.wait_for_timeout(450)
+        en_quick = await npage.evaluate("""() => {
+          const box = document.querySelector('.sidebar-quick');
+          const items = [...box.querySelectorAll('.quick-btn')].map(b => {
+            const label = b.querySelector('.qt-label') || [...b.children].find(s => !s.classList.contains('quick-ic') && !s.classList.contains('quick-grip') && !s.classList.contains('qt-time'));
+            return { text: label.textContent.trim(), clipped: label.scrollWidth > label.clientWidth + 1, h: Math.round(label.getBoundingClientRect().height) };
+          });
+          return { display: getComputedStyle(box).display, items };
+        }""")
+        c.ok(en_quick['display'] == 'flex' and all(not i['clipped'] and i['h'] <= 22 for i in en_quick['items']), '英文窄屏抽屉快捷操作标签完整单行显示', [i['text'] for i in en_quick['items']])
+        await nctx.close()
 
         await browser.close()
 
