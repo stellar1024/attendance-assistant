@@ -24,7 +24,7 @@
 
 **多通道录入**
 
-- 手动填写上下班、休息时段、备注（点击时间输入框任意位置即可唤起时间选择器）；一键上下班打卡；补录任意日期。
+- 手动填写上下班、休息时段、备注（点击 / 轻触时间输入框任意位置即可唤起自绘时间选择器，手机、平板与桌面统一，不叠加系统原生对话框）；一键上下班打卡；补录任意日期。
 - 拖拽 / 多选 / 从剪贴板读取 / 直接粘贴打卡截图，本地 OCR 批量识别日期与上下班时间；一张截图包含多个日期时自动拆分为多条记录，逐张可校正字段、查看原始识别文本与置信度。
 - 支持从企业微信 / 钉钉 / 飞书等导出的 **CSV / Excel 考勤表**批量导入：列映射向导（按表头自动识别日期 / 上班 / 下班 / 请假 / 备注并记住映射）、预览前 20 行可直接修正、同日期多行可选合并策略（首次上班 + 末次下班 / 取第一条 / 取最后一条）。
 - 写入前给出三条保护：低置信度或缺少日期标记为「待核对」且禁止提交；已有记录的日期提示冲突（默认跳过，可切换为覆盖或仅补空缺）；人工补全日期后自动解除待核对。
@@ -115,7 +115,7 @@ open launchers/macos/AttendanceAssistant.command       # 或双击
 | --- | --- | --- |
 | **发链接** | 最快上手，即开即用 | 把 <https://stellar1024.github.io/attendance-assistant/> 发给对方；「关于 → 安装到设备」可一键复制链接 |
 | **PWA 安装** | 当成日常应用，桌面图标 + 离线 | Chrome / Edge 点「一键安装」；iPhone 用 Safari「分享 → 添加到主屏幕」；安卓 Chrome「添加到主屏幕」 |
-| **桌面安装包** | 不想开浏览器、给同事发安装文件 | [GitHub Releases](https://github.com/stellar1024/attendance-assistant/releases) 下载 macOS `.dmg`（Intel + Apple Silicon 通用）或 Windows `.msi`（文件名带版本号，如 `AttendanceAssistant-1.21.2-macOS-universal.dmg`），双击即用、离线运行 |
+| **桌面安装包** | 不想开浏览器、给同事发安装文件 | [GitHub Releases](https://github.com/stellar1024/attendance-assistant/releases) 下载 macOS `.dmg`（Intel + Apple Silicon 通用）或 Windows `.msi`（文件名带版本号，如 `AttendanceAssistant-1.21.3-macOS-universal.dmg`），双击即用、离线运行 |
 
 桌面安装包用 [Pake](https://github.com/tw93/Pake)（Tauri）把本应用打包为独立程序，与网页版同一套代码、同一套本地数据逻辑：
 

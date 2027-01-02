@@ -262,9 +262,9 @@ async def run(url, args, data_dir=None):
         await page.wait_for_timeout(400)
         quick_order_back = await page.evaluate("[...document.querySelectorAll('.sidebar-quick .quick-btn')].map(e => e.dataset.quickKey)")
         c.ok(quick_order_back[0] == 'ocr', '快捷操作拖拽可恢复原顺序', quick_order_back)
-        # 快捷按钮风格统一：所有图标徽章同底同色（先把鼠标移开避免 hover 态）
+        # 快捷按钮风格统一：所有图标徽章同底同色（先把鼠标移开避免 hover 态，等过渡结束再读取计算样式）
         await page.mouse.move(760, 420)
-        await page.wait_for_timeout(200)
+        await page.wait_for_timeout(450)
         quick_chip_bg = await page.evaluate("""() => {
           const bgs = [...document.querySelectorAll('.sidebar-quick .quick-ic')].map(e => getComputedStyle(e).backgroundColor);
           return { n: bgs.length, uniq: [...new Set(bgs)] };
@@ -380,7 +380,7 @@ async def run(url, args, data_dir=None):
         full_count = await page.locator('.changelog-full .changelog-item').count()
         c.ok(full_count >= 21, '独立版本记录页展示全部版本', full_count)
         c.eq(await page.locator('.changelog-full .changelog-node').count(), full_count, '完整版本记录页每个版本都带时间轴节点')
-        c.ok('v1.21.2' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.2')
+        c.ok('v1.21.3' in await page.inner_text('.view-changelog'), '版本记录页包含最新版本 v1.21.3')
         await shot(page, '33-changelog.png')
         await page.click('.changelog-toolbar a[href="#/about"]')
         await page.wait_for_selector('.view-about:not(.view-changelog)')
@@ -513,9 +513,19 @@ async def run(url, args, data_dir=None):
         # 时间录入浮层：补录弹窗点击上下班时间即可弹出「时/分」选择（打包版免键入数字）
         await page.click('[data-act="add"]')
         await page.wait_for_selector('.record-editor-modal')
+        # 记录时间输入框 click 的默认行为是否已取消：原生时间选择器由这次 click 的默认行为唤起，
+        # 取消后浏览器不会再弹原生对话框，只剩自绘浮层一个（避免桌面时钟图标 / 安卓端双弹层）
+        await page.evaluate("""() => {
+          window.__tpClickPrevented = [];
+          document.addEventListener('click', (e) => {
+            if (e.target.closest && e.target.closest('input[type="time"]')) window.__tpClickPrevented.push(e.defaultPrevented);
+          }, true);
+        }""")
         await page.click('.record-editor-modal [data-f="clockIn"]')
         await page.wait_for_selector('.time-pop', state='visible', timeout=2000)
         c.ok(await page.locator('.time-pop').is_visible(), '补录弹窗时间输入弹出「时/分」选择浮层')
+        c.eq(await page.evaluate('window.__tpClickPrevented.slice(-1)[0]'), True, '时间输入框的 click 已取消默认行为（原生选择器不会叠加弹出）')
+        c.eq(await page.locator('.time-pop').count(), 1, '页面上只存在一个时间选择浮层')
         await page.locator('.time-pop-col').nth(0).locator('.time-pop-opt', has_text='08').first.click()
         await page.locator('.time-pop-col').nth(1).locator('.time-pop-opt', has_text='58').first.click()
         await page.locator('.time-pop [data-tp-ok]').click()
@@ -2413,6 +2423,55 @@ async def run(url, args, data_dir=None):
         overflow = await mpage.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
         c.ok(overflow <= 1, '移动端表格视图在卡片内横向滚动', f'overflow={overflow}')
         await shot(mpage, '26-mobile-records-table.png')
+
+        # 触摸端（安卓平板 / 手机同路径）编辑考勤点按时间输入框：触摸 tap 在 touchend 直接接管，
+        # 不派发合成 click，原生时间对话框无从唤起，只弹出唯一的自绘「时/分」浮层
+        await mpage.click('[data-act="add"]')
+        await mpage.wait_for_selector('.record-editor-modal')
+        await mpage.wait_for_timeout(250)
+        await mpage.evaluate("""() => {
+          window.__tpTouchProbe = { end: [], click: [] };
+          document.addEventListener('touchend', (e) => {
+            if (e.target.closest && e.target.closest('input[type="time"]')) window.__tpTouchProbe.end.push(e.defaultPrevented);
+          }, true);
+          document.addEventListener('click', (e) => {
+            if (e.target.closest && e.target.closest('input[type="time"]')) window.__tpTouchProbe.click.push(e.defaultPrevented);
+          }, true);
+        }""")
+        mclock = mpage.locator('.record-editor-modal [data-f="clockIn"]')
+        await mclock.scroll_into_view_if_needed()
+        await mpage.wait_for_timeout(150)
+        mbox = await mclock.bounding_box()
+        await mpage.touchscreen.tap(mbox['x'] + mbox['width'] / 2, mbox['y'] + mbox['height'] / 2)
+        await mpage.wait_for_selector('.time-pop', state='visible', timeout=2000)
+        touch_probe = await mpage.evaluate("""() => ({
+          end: window.__tpTouchProbe.end, click: window.__tpTouchProbe.click,
+          pops: document.querySelectorAll('.time-pop').length,
+        })""")
+        c.ok(len(touch_probe['end']) >= 1 and all(touch_probe['end']), '触摸点按时间输入框在 touchend 取消默认行为（原生对话框不唤起）', touch_probe)
+        c.eq(len(touch_probe['click']), 0, '触摸点按时间输入框不再派发合成 click（原生选择器的触发入口已掐断）', touch_probe)
+        c.eq(touch_probe['pops'], 1, '触摸点按只弹出一个自绘时间选择浮层（不与原生选择器叠加）')
+        await mpage.keyboard.press('Escape')
+        await mpage.wait_for_timeout(200)
+        c.eq(await mpage.locator('.time-pop').count(), 0, 'Esc 关闭时间选择浮层')
+        c.eq(await mpage.locator('.record-editor-modal').count(), 1, 'Esc 只关闭浮层，不误关编辑考勤弹窗')
+        # 滚动列表经过时间输入框（触摸位移超过阈值）不应误弹
+        await mpage.evaluate("""() => {
+          const input = document.querySelector('.record-editor-modal [data-f="clockIn"]');
+          const r = input.getBoundingClientRect();
+          const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          const fire = (type, tx, ty, active) => {
+            const t = new Touch({ identifier: 7, target: input, clientX: tx, clientY: ty });
+            input.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: active ? [t] : [], targetTouches: active ? [t] : [], changedTouches: [t] }));
+          };
+          fire('touchstart', x, y, true);
+          fire('touchmove', x, y + 60, true);
+          fire('touchend', x, y + 60, false);
+        }""")
+        await mpage.wait_for_timeout(200)
+        c.eq(await mpage.locator('.time-pop').count(), 0, '触摸滑动经过时间输入框不会误弹选择浮层')
+        await mpage.click('.record-editor-modal [data-modal-close]')
+        await wait_until(lambda: Then(lambda: mpage.locator('.record-editor-modal').count(), lambda n: n == 0), desc='mobile record editor closed')
 
         # 节假日调休列表：手机端不限高内滚，整页自然滚动不卡手势
         await mpage.goto(f'{url}#/settings/rules')
